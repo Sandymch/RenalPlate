@@ -75,7 +75,9 @@ watch(() => route.fullPath, closeMenu)
     --header-padding: clamp(1rem, 3vw, 2rem);
     width: 100%;
     color: var(--ink, #24304a);
-    background: var(--brand-lavender, #c9beff);
+    background: linear-gradient(115deg,
+            var(--brand-lavender, #c9beff),
+            var(--brand-pink, #ffdbfd));
     border-bottom: 1px solid var(--line, #dce1ea);
 }
 
@@ -199,17 +201,20 @@ watch(() => route.fullPath, closeMenu)
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
-    background: var(--brand-lavender, #c9beff);
+    background: linear-gradient(115deg,
+            var(--brand-lavender, #c9beff),
+            var(--brand-pink, #ffdbfd));
 }
 
 .drawer-nav {
     display: grid;
     gap: 0.25rem;
-    padding: 0.75rem;
+    padding-block: 0.75rem;
 }
 
 .drawer-nav .header-link {
-    border-radius: 10px;
+    padding-inline: 1.5rem;
+    border-radius: 0;
 }
 
 .drawer-nav .header-link:hover {
@@ -217,7 +222,7 @@ watch(() => route.fullPath, closeMenu)
 }
 
 .drawer-nav .header-link.router-link-active {
-    background: var(--brand-lavender, #c9beff);
+    background-color: #f0edff;
 }
 
 .app-header :focus-visible {
