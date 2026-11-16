@@ -1,271 +1,135 @@
 :root {
-  --brand: #6367ff;
-  --brand-action: #494dd8;
-  --brand-secondary: #8494ff;
-  --brand-lavender: #c9beff;
-  --brand-pink: #ffdbfd;
-  --canvas: #f8fafc;
-  --surface: #fff;
-  --ink: #24304a;
-  --muted: #535f76;
-  --line: #dce1ea;
-  --caution-bg: #fff1c9;
-  --caution-ink: #694200;
-  --avoid-bg: #ffe0e3;
-  --avoid-ink: #8e2335;
-  --unknown-bg: #edf0f5;
-  --unknown-ink: #454f64;
-  --radius: 18px;
-  --space: 16px;
-  font: 16px/1.5 Inter, system-ui, sans-serif;
-  color: var(--ink);
-  background: var(--canvas);
+    /* brand colors */
+    --brand: #6367ff;
+    --brand-action: #494dd8;
+    --brand-action-hover: #3e42bd;
+    --brand-secondary: #8494ff;
+    --brand-lavender: #c9beff;
+    --brand-pink: #ffdbfd;
+
+    /* background, surface, and border colors */
+    --canvas: #f8fafc;
+    --surface: #ffffff;
+    --ink: #24304a;
+    --muted: #535f76;
+    --line: #dce1ea;
+
+    /* meal tags */
+    --caution-bg: #fff1c9;
+    --caution-ink: #694200;
+    --avoid-bg: #ffe0e3;
+    --avoid-ink: #8e2335;
+    --unknown-bg: #edf0f5;
+    --unknown-ink: #454f64;
+
+    --radius: 18px;
+    --space: 16px;
+
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.5;
+    color: var(--ink);
+    background-color: var(--canvas);
 }
 
-* {
-  box-sizing: border-box;
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
 }
 
 body {
-  margin: 0;
+    margin: 0;
 }
 
 #app {
-  max-width: 520px;
-  margin: 0 auto;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
 }
 
-header {
-  padding: 24px 20px 20px;
-  background: linear-gradient(115deg, var(--brand-lavender), var(--brand-pink));
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
 }
 
-header strong {
-  display: block;
-  font-size: 1.4rem;
+button {
+    cursor: pointer;
 }
 
-header small {
-  color: var(--muted);
+button:disabled {
+    cursor: default;
+    opacity: 0.6;
 }
 
-nav {
-  display: flex;
-  gap: 4px;
-  padding: 8px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+:focus-visible {
+    outline: 2px solid var(--brand-action);
+    outline-offset: 3px;
 }
 
-nav button {
-  flex: 1;
-  border: 0;
-  background: transparent;
-  padding: 8px 3px;
-  font-size: .86rem;
-}
-
-nav .selected {
-  background: var(--brand-lavender);
-  color: var(--ink);
-}
-
-main {
-  padding: 22px 18px 32px;
-}
-
-h1 {
-  font-size: 1.8rem;
-  line-height: 1.2;
-  margin: 0 0 8px;
-}
-
-p {
-  margin: 0 0 16px;
-  color: var(--muted);
-}
-
+/* sharing card and button*/
 .card {
-  padding: var(--space);
-  margin-bottom: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.card p {
-  margin: 5px 0 0;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.metric+.metric {
-  margin-top: 16px;
-}
-
-progress {
-  display: block;
-  width: 100%;
-  height: 10px;
-  margin-top: 8px;
-  border: 0;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--unknown-bg);
-  accent-color: var(--brand);
-}
-
-progress::-webkit-progress-bar {
-  background: var(--unknown-bg);
-}
-
-progress::-webkit-progress-value {
-  background: var(--brand);
-}
-
-.metric:nth-child(2) progress {
-  accent-color: var(--brand-secondary);
-}
-
-.metric:nth-child(2) progress::-webkit-progress-value {
-  background: var(--brand-secondary);
-}
-
-button,
-input {
-  font: inherit;
-  color: inherit;
-}
-
-button,
-.upload {
-  cursor: pointer;
-  border-radius: 12px;
-  min-height: 44px;
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--surface);
 }
 
 .primary,
 .secondary {
-  display: block;
-  width: 100%;
-  text-align: center;
-  padding: 10px;
-  border: 1px solid var(--brand-action);
-  font-weight: 650;
-  border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--brand-action);
+    border-radius: 12px;
+    font-weight: 650;
+    text-align: center;
+    text-decoration: none;
 }
 
 .primary {
-  color: white;
-  background: var(--brand-action);
+    color: #ffffff;
+    background-color: var(--brand-action);
+}
+
+.primary:hover:not(:disabled) {
+    background-color: var(--brand-action-hover);
+    border-color: var(--brand-action-hover);
 }
 
 .secondary {
-  color: var(--brand-action);
-  background: var(--surface);
+    color: var(--brand-action);
+    background-color: var(--surface);
 }
 
-:focus-visible,
-.upload:focus-within {
-  outline: 3px solid var(--brand);
-  outline-offset: 2px;
+.secondary:hover:not(:disabled) {
+    background-color: var(--canvas);
 }
 
-form label {
-  display: block;
-  margin-bottom: 14px;
-}
-
-input[type=number] {
-  width: 100%;
-  display: block;
-  padding: 8px;
-  min-height: 44px;
-  border: 1px solid var(--line);
-  background: var(--canvas);
-  border-radius: 8px;
-}
-
-.upload {
-  position: relative;
-}
-
-.upload+.upload {
-  margin-top: 10px;
-}
-
-.upload input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.photos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.photos figure {
-  margin: 0;
-  width: 96px;
-}
-
-.photos img {
-  display: block;
-  width: 96px;
-  height: 90px;
-  object-fit: cover;
-  border-radius: 8px;
-}
-
-.photos button {
-  width: 100%;
-  background: var(--surface);
-  border: 0;
-  text-decoration: underline;
-}
-
-.portion {
-  width: 90px;
-  font-size: .8rem;
-  color: var(--muted);
-}
-
-.dish-detail,
-.note {
-  color: var(--muted);
-  font-size: .9rem;
-}
-
+/* meal tags with text */
 .badge {
-  display: inline-block;
-  margin-top: 8px;
-  padding: 4px 9px;
-  border-radius: 8px;
-  font-size: .83rem;
-  font-weight: 650;
+    display: inline-block;
+    padding: 0.25rem 0.625rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 650;
 }
 
 .badge.caution {
-  background: var(--caution-bg);
-  color: var(--caution-ink);
+    color: var(--caution-ink);
+    background-color: var(--caution-bg);
 }
 
 .badge.avoid {
-  background: var(--avoid-bg);
-  color: var(--avoid-ink);
+    color: var(--avoid-ink);
+    background-color: var(--avoid-bg);
 }
 
 .badge.unknown {
-  background: var(--unknown-bg);
-  color: var(--unknown-ink);
+    color: var(--unknown-ink);
+    background-color: var(--unknown-bg);
 }
