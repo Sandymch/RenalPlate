@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import GlassCard from '../components/ui/GlassCard.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -60,6 +60,7 @@ function feedbackFor(section) {
 }
 
 function startEdit(section, values) {
+    carePrompt.value = null
     editing.value = section
     draft.value = { ...values }
     errors.value = {}
@@ -142,7 +143,38 @@ const referenceEnergyNote = computed(() => {
     return 'Add your sex in Health Details to see energy.'
 })
 
-// ---- Care team recommendations (dated records, latest 3; D-032, D-034) ----
+// ---- Care team recommendations (dated records, latest 3, Show all; D-032, D-034, D-038) ----
+const careShowAll = ref(false)
+const careAll = ref([])
+const careLoadingAll = ref(false)
+const carePrompt = ref(null) // record just added, waiting for "Use it as your current goal?" (D-038)
+const carePromptEl = ref(null)
+
+const careRecords = computed(() => (careShowAll.value ? careAll.value : careTeam.value.items))
+
+async function refreshCareTeam() {
+    careTeam.value = (await api.listCareTeamRecommendations({ limit: 3 })).data
+    if (careShowAll.value) careAll.value = (await api.listCareTeamRecommendations()).data.items
+}
+
+async function toggleCareShowAll() {
+    if (careShowAll.value) {
+        careShowAll.value = false
+        return
+    }
+    careLoadingAll.value = true
+    feedbackSection.value = 'care'
+    feedback.value = ''
+    try {
+        careAll.value = (await api.listCareTeamRecommendations()).data.items
+        careShowAll.value = true
+    } catch (error) {
+        feedback.value = error instanceof ApiError ? error.message : 'Recommendations could not be loaded.'
+    } finally {
+        careLoadingAll.value = false
+    }
+}
+
 function editCareTeam(record) {
     if (record) {
         startEdit(`care:${record.id}`, {
@@ -154,24 +186,79 @@ function editCareTeam(record) {
     }
 }
 
-function saveCareTeam() {
+async function saveCareTeam() {
     const id = editing.value.startsWith('care:') ? editing.value.slice(5) : null
-    return submit('care', async () => {
+    let created = null
+    const ok = await submit('care', async () => {
         if (id) await api.updateCareTeamRecommendation(id, draft.value)
-        else await api.createCareTeamRecommendation(draft.value)
-        careTeam.value = (await api.listCareTeamRecommendations({ limit: 3 })).data
+        else created = (await api.createCareTeamRecommendation(draft.value)).data
+        await refreshCareTeam()
     }, id ? 'Recommendation updated.' : 'Recommendation added.')
+    // D-038: a new recommendation never replaces the current goal by itself; ask first
+    if (ok && created) {
+        carePrompt.value = created
+        await nextTick()
+        carePromptEl.value?.focus()
+    }
+}
+
+function dismissCarePrompt() {
+    carePrompt.value = null
+    feedback.value = ''
+    nextTick(() => document.getElementById('care-add-button')?.focus())
+}
+
+async function reviewCarePrompt() {
+    const record = carePrompt.value
+    carePrompt.value = null
+    feedback.value = ''
+    reviewedCare.value = record
+    selectedMethod.value = 'care_team'
+    selectedCareId.value = record.id
+    goalError.value = ''
+    await nextTick()
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    document.getElementById('set-goal-card')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    document.getElementById('goal-method-care_team')?.focus({ preventScroll: true })
 }
 
 // ---- Set current goal: choose one method (interim version; preview panel comes in step 7) ----
-const newestDatedCareTeam = computed(() =>
-    careTeam.value.items.find((r) => r.recommendedOn && (r.energyKcal !== null || r.proteinG !== null)) ?? null)
+const isUsableCare = (r) => Boolean(r.recommendedOn) && (r.energyKcal != null || r.proteinG != null)
+const reviewedCare = ref(null) // a record opened from the D-038 prompt that may be older than the latest 3
+const selectedCareId = ref('')
+
+// newest dated record first, the other recent ones selectable (D-032)
+const careChoices = computed(() => {
+    const list = careTeam.value.items.filter(isUsableCare)
+    const extra = reviewedCare.value
+    if (extra && isUsableCare(extra) && !list.some((r) => r.id === extra.id)) list.push(extra)
+    return list
+})
+
+// the newest record is the default; a record opened from the prompt keeps its selection
+watch(careChoices, (list, previous) => {
+    const newestChanged = list[0]?.id !== previous?.[0]?.id
+    const keepReviewed = reviewedCare.value && selectedCareId.value === reviewedCare.value.id
+    if ((newestChanged && !keepReviewed) || !list.some((r) => r.id === selectedCareId.value)) {
+        selectedCareId.value = list[0]?.id ?? ''
+    }
+}, { immediate: true })
+
+const selectedCare = computed(() => careChoices.value.find((r) => r.id === selectedCareId.value) ?? null)
+
+function careChoiceLabel(record, index) {
+    const values = [
+        record.energyKcal != null ? `${record.energyKcal} kcal` : null,
+        record.proteinG != null ? `${record.proteinG} g protein` : null,
+    ].filter(Boolean).join(', ')
+    return `${formatDate(record.recommendedOn)} · ${values}${index === 0 ? ' (newest)' : ''}`
+}
 
 const goalOptions = computed(() => {
     const r = reference.value
     const calculatedUsable = r && (r.status === 'ok' || r.status === 'partial') &&
         (r.energy || r.protein?.kind === 'value' || r.protein?.kind === 'range')
-    const care = newestDatedCareTeam.value
+    const care = selectedCare.value
     return [
         {
             value: 'calculated',
@@ -209,10 +296,12 @@ function saveGoal() {
     const body = option.value === 'calculated'
         ? { sourceType: 'calculated', rulesVersion: RULES_VERSION }
         : { sourceType: 'care_team', sourceRef: { careTeamRecommendationId: option.careTeamRecommendationId } }
+    carePrompt.value = null
     return submit('goal', async () => {
         await api.createGoalPlan(body)
         plans.value = (await api.listGoalPlans()).data
         selectedMethod.value = ''
+        reviewedCare.value = null
     }, 'Current goal saved.')
 }
 
@@ -432,9 +521,10 @@ function historyLine(plan, nutrient) {
                         </GlassCard>
 
                         <GlassCard icon="pi-users" title="Care team recommendation"
-                            subtitle="Dated targets or notes from your care team. Latest 3 shown.">
+                            subtitle="Dated targets or notes from your care team, newest first.">
                             <template #actions>
-                                <button v-if="!editing.startsWith('care')" class="secondary" type="button" @click="editCareTeam(null)">
+                                <button v-if="!editing.startsWith('care')" id="care-add-button" class="secondary" type="button"
+                                    aria-label="Add care team recommendation" @click="editCareTeam(null)">
                                     <i class="pi pi-plus" aria-hidden="true"></i>
                                     Add
                                 </button>
@@ -486,8 +576,8 @@ function historyLine(plan, nutrient) {
                                 </div>
                             </form>
 
-                            <ul v-else-if="careTeam.items.length" class="record-list">
-                                <li v-for="record in careTeam.items" :key="record.id" class="record">
+                            <ul v-else-if="careRecords.length" id="care-record-list" class="record-list">
+                                <li v-for="record in careRecords" :key="record.id" class="record">
                                     <div class="record__head">
                                         <strong v-if="record.recommendedOn">{{ formatDate(record.recommendedOn) }}</strong>
                                         <strong v-else class="record__undated">
@@ -510,17 +600,33 @@ function historyLine(plan, nutrient) {
 
                             <p v-else class="inset-note">No recommendation added.</p>
 
-                            <p class="section-feedback" role="status">{{ feedbackFor('care') }}</p>
+                            <button v-if="!editing.startsWith('care') && careTeam.total > 3" class="link-button show-all" type="button"
+                                aria-controls="care-record-list" :aria-expanded="careShowAll" :disabled="careLoadingAll"
+                                @click="toggleCareShowAll">
+                                {{ careLoadingAll ? 'Loading…' : (careShowAll ? 'Show latest 3' : `Show all (${careTeam.total})`) }}
+                            </button>
+
+                            <div v-if="carePrompt" ref="carePromptEl" class="care-prompt" role="status" tabindex="-1">
+                                <p>
+                                    <strong>Recommendation added.</strong>
+                                    Use it as your current goal? Your current goal stays the same until you save a new one.
+                                </p>
+                                <div class="care-prompt__actions">
+                                    <button class="primary" type="button" @click="reviewCarePrompt">Review</button>
+                                    <button class="secondary" type="button" @click="dismissCarePrompt">Not now</button>
+                                </div>
+                            </div>
+                            <p v-else class="section-feedback" role="status">{{ feedbackFor('care') }}</p>
                         </GlassCard>
 
-                        <GlassCard icon="pi-bullseye" title="Set current goal"
+                        <GlassCard id="set-goal-card" icon="pi-bullseye" title="Set current goal"
                             subtitle="Choose where your daily targets come from, then save.">
                             <form novalidate @submit.prevent="saveGoal">
                                 <fieldset class="option-group" :aria-describedby="goalError ? 'goal-error' : undefined">
                                     <legend class="sr-only">Goal method</legend>
                                     <label v-for="option in goalOptions" :key="option.value"
                                         class="option-card" :class="{ 'is-disabled': option.disabledReason, 'is-selected': selectedMethod === option.value }">
-                                        <input v-model="selectedMethod" type="radio" name="goal-method" :value="option.value"
+                                        <input :id="`goal-method-${option.value}`" v-model="selectedMethod" type="radio" name="goal-method" :value="option.value"
                                             :disabled="Boolean(option.disabledReason)" @change="goalError = ''">
                                         <span class="option-card__body">
                                             <span class="option-card__title">{{ option.title }}</span>
@@ -536,6 +642,15 @@ function historyLine(plan, nutrient) {
                                     </label>
                                 </fieldset>
                                 <p v-if="goalError" id="goal-error" class="field-error" role="alert">{{ goalError }}</p>
+
+                                <div v-if="selectedMethod === 'care_team' && careChoices.length > 1" class="field care-choice">
+                                    <label class="field-label" for="field-care-choice">Which recommendation?</label>
+                                    <select id="field-care-choice" v-model="selectedCareId">
+                                        <option v-for="(record, index) in careChoices" :key="record.id" :value="record.id">
+                                            {{ careChoiceLabel(record, index) }}
+                                        </option>
+                                    </select>
+                                </div>
 
                                 <div class="form-actions">
                                     <button class="primary" :disabled="saving === 'goal'">
@@ -984,6 +1099,44 @@ summary {
     font-weight: 650;
     text-decoration: underline;
     text-underline-offset: 3px;
+}
+
+.show-all {
+    margin-top: 0.75rem;
+}
+
+.care-prompt {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.875rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid rgb(106 82 158 / 30%);
+    border-radius: 14px;
+    color: var(--rp-text);
+    background: rgb(233 225 250 / 70%);
+}
+
+.care-prompt:focus-visible {
+    outline: 3px solid rgb(106 82 158 / 45%);
+    outline-offset: 2px;
+}
+
+.care-prompt p {
+    margin: 0;
+}
+
+.care-prompt__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.care-choice {
+    margin-bottom: 1rem;
+}
+
+#set-goal-card {
+    scroll-margin-top: 6rem;
 }
 
 .care-form {
