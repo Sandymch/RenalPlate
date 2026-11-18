@@ -18,7 +18,7 @@ watch(() => route.fullPath, closeMenu)
 
 <template>
     <header class="app-header">
-        <div class="brand-row">
+        <div class="nav-shell glass glass--nav">
             <button class="menu-toggle" type="button" aria-label="Open navigation" aria-haspopup="dialog"
                 aria-controls="mobile-navigation" @click="openMenu">
                 <span class="hamburger" aria-hidden="true"></span>
@@ -28,14 +28,26 @@ watch(() => route.fullPath, closeMenu)
                 <i class="pi pi-home brand-icon" aria-hidden="true"></i>
                 <span>RenalPlate</span>
             </RouterLink>
-        </div>
 
-        <nav class="desktop-nav" aria-label="Main navigation">
-            <RouterLink class="header-link" to="/nutrition-goals">Nutrition Goals</RouterLink>
-            <RouterLink class="header-link" to="/meal-records">Meal Records</RouterLink>
-            <RouterLink class="header-link" to="/learning">Learning</RouterLink>
-            <RouterLink class="header-link account-link" to="/account">Account</RouterLink>
-        </nav>
+            <nav class="desktop-nav" aria-label="Main navigation">
+                <RouterLink class="nav-link" to="/nutrition-goals">
+                    <i class="pi pi-bullseye" aria-hidden="true"></i>
+                    Nutrition Goals
+                </RouterLink>
+                <RouterLink class="nav-link" to="/meal-records">
+                    <i class="pi pi-list" aria-hidden="true"></i>
+                    Meal Records
+                </RouterLink>
+                <RouterLink class="nav-link" to="/learning">
+                    <i class="pi pi-book" aria-hidden="true"></i>
+                    Learning
+                </RouterLink>
+            </nav>
+
+            <RouterLink class="account-link" to="/account" aria-label="Account">
+                <i class="pi pi-user" aria-hidden="true"></i>
+            </RouterLink>
+        </div>
 
         <dialog id="mobile-navigation" ref="drawer" class="drawer" aria-label="Navigation menu" @click.self="closeMenu">
             <div class="drawer-panel">
@@ -52,16 +64,20 @@ watch(() => route.fullPath, closeMenu)
                 </div>
 
                 <nav class="drawer-nav" aria-label="Mobile navigation">
-                    <RouterLink class="header-link" to="/nutrition-goals" @click="closeMenu">
+                    <RouterLink class="nav-link" to="/nutrition-goals" @click="closeMenu">
+                        <i class="pi pi-bullseye" aria-hidden="true"></i>
                         Nutrition Goals
                     </RouterLink>
-                    <RouterLink class="header-link" to="/meal-records" @click="closeMenu">
+                    <RouterLink class="nav-link" to="/meal-records" @click="closeMenu">
+                        <i class="pi pi-list" aria-hidden="true"></i>
                         Meal Records
                     </RouterLink>
-                    <RouterLink class="header-link" to="/learning" @click="closeMenu">
+                    <RouterLink class="nav-link" to="/learning" @click="closeMenu">
+                        <i class="pi pi-book" aria-hidden="true"></i>
                         Learning
                     </RouterLink>
-                    <RouterLink class="header-link" to="/account" @click="closeMenu">
+                    <RouterLink class="nav-link" to="/account" @click="closeMenu">
+                        <i class="pi pi-user" aria-hidden="true"></i>
                         Account
                     </RouterLink>
                 </nav>
@@ -72,70 +88,96 @@ watch(() => route.fullPath, closeMenu)
 
 <style scoped>
 .app-header {
-    --header-padding: clamp(1rem, 3vw, 2rem);
-    width: 100%;
-    color: var(--ink, #24304a);
-    background: linear-gradient(115deg,
-            var(--brand-lavender, #c9beff),
-            var(--brand-pink, #ffdbfd));
-    border-bottom: 1px solid var(--line, #dce1ea);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding: 0.875rem clamp(0.75rem, 2.5vw, 1.5rem) 0;
 }
 
-.brand-row,
-.desktop-nav {
+.nav-shell {
     display: flex;
     align-items: center;
-    padding-inline: var(--header-padding);
-}
-
-.brand-row {
+    gap: 1rem;
+    max-width: 1344px;
     min-height: 64px;
-    gap: 0.75rem;
+    margin-inline: auto;
+    padding: 0.5rem 0.75rem 0.5rem 1.5rem;
+    border-radius: 999px;
+    color: var(--rp-ink);
 }
 
 .brand {
-    color: inherit;
-    font-size: 1.375rem;
-    font-weight: 750;
-    text-decoration: none;
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
+    color: var(--rp-ink);
+    font-family: var(--font-display);
+    font-size: 1.3125rem;
+    font-weight: 750;
+    text-decoration: none;
 }
 
 .brand-icon {
-    color: var(--brand-action, #494dd8);
+    color: var(--rp-lavender-strong);
     font-size: 1.125rem;
 }
 
 .desktop-nav {
-    gap: 0.5rem;
+    display: flex;
+    flex: 1;
+    justify-content: center;
+    gap: 0.375rem;
 }
 
-.header-link {
-    display: flex;
+.nav-link {
+    display: inline-flex;
     align-items: center;
+    gap: 0.5rem;
     min-height: 44px;
-    padding-inline: 0.875rem;
-    color: inherit;
+    padding-inline: 1.125rem;
+    border-radius: 999px;
+    color: var(--rp-ink);
+    font-size: 0.9375rem;
     font-weight: 600;
     text-decoration: none;
+    transition: background-color 180ms ease, color 180ms ease;
 }
 
-.desktop-nav .header-link {
-    border-bottom: 3px solid transparent;
+.nav-link .pi {
+    font-size: 1rem;
 }
 
-.desktop-nav .header-link.router-link-active {
-    border-bottom-color: var(--brand, #6367ff);
+.nav-link:hover {
+    background: rgb(255 255 255 / 70%);
+}
+
+.nav-link.router-link-active {
+    color: var(--rp-lavender-strong);
+    background: var(--rp-lavender-soft);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 80%), 0 2px 8px rgb(106 82 158 / 12%);
 }
 
 .account-link {
-    margin-inline-start: auto;
+    display: inline-grid;
+    width: 46px;
+    height: 46px;
+    place-items: center;
+    border: 1px solid rgb(255 255 255 / 90%);
+    border-radius: 50%;
+    color: var(--rp-ink);
+    background: rgb(255 255 255 / 75%);
+    box-shadow: 0 2px 8px rgb(52 45 92 / 8%);
+    text-decoration: none;
+    transition: background-color 180ms ease, box-shadow 180ms ease;
 }
 
-.header-link:hover {
-    background: rgb(255 255 255 / 40%);
+.account-link:hover {
+    background: var(--rp-white);
+}
+
+.account-link.router-link-active {
+    color: var(--rp-lavender-strong);
+    background: var(--rp-lavender-soft);
 }
 
 .menu-toggle,
@@ -145,10 +187,10 @@ watch(() => route.fullPath, closeMenu)
     min-height: 44px;
     place-items: center;
     padding: 0;
-    border: 1px solid var(--line, #dce1ea);
-    border-radius: 10px;
+    border: 1px solid rgb(255 255 255 / 90%);
+    border-radius: 14px;
     color: inherit;
-    background: var(--surface, #fff);
+    background: rgb(255 255 255 / 75%);
     font: inherit;
     cursor: pointer;
 }
@@ -179,12 +221,14 @@ watch(() => route.fullPath, closeMenu)
     margin: 0;
     padding: 0;
     border: 0;
-    color: var(--ink, #24304a);
-    background: var(--surface, #fff);
+    border-radius: 0 24px 24px 0;
+    color: var(--rp-ink);
+    background: rgb(255 255 255 / 94%);
+    box-shadow: 0 12px 36px rgb(52 45 92 / 16%);
 }
 
 .drawer::backdrop {
-    background: rgb(36 48 74 / 45%);
+    background: rgb(32 58 57 / 35%);
 }
 
 .drawer[open] {
@@ -200,33 +244,22 @@ watch(() => route.fullPath, closeMenu)
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    background: linear-gradient(115deg,
-            var(--brand-lavender, #c9beff),
-            var(--brand-pink, #ffdbfd));
+    padding: 1rem 1rem 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--rp-border);
 }
 
 .drawer-nav {
     display: grid;
     gap: 0.25rem;
-    padding-block: 0.75rem;
+    padding: 0.75rem;
 }
 
-.drawer-nav .header-link {
-    padding-inline: 1.5rem;
-    border-radius: 0;
-}
-
-.drawer-nav .header-link:hover {
-    background: var(--canvas, #f8fafc);
-}
-
-.drawer-nav .header-link.router-link-active {
-    background-color: #f0edff;
+.drawer-nav .nav-link {
+    border-radius: 14px;
 }
 
 .app-header :focus-visible {
-    outline: 2px solid var(--brand-action, #494dd8);
+    outline: 2px solid var(--rp-lavender-strong);
     outline-offset: 2px;
 }
 
@@ -240,8 +273,21 @@ watch(() => route.fullPath, closeMenu)
     }
 }
 
-@media (max-width: 700px) {
-    .desktop-nav {
+@media (max-width: 1100px) {
+    .nav-link {
+        padding-inline: 0.875rem;
+    }
+}
+
+@media (max-width: 768px) {
+    .nav-shell {
+        gap: 0.75rem;
+        padding: 0.5rem 0.75rem;
+        border-radius: 22px;
+    }
+
+    .desktop-nav,
+    .account-link {
         display: none;
     }
 

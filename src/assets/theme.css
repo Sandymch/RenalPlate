@@ -1,20 +1,52 @@
 :root {
-    /* brand colors */
-    --brand: #6367ff;
-    --brand-action: #494dd8;
-    --brand-action-hover: #3e42bd;
+    /* RenalPlate glass palette (D-019, D-020) */
+    --rp-ink: #203a39;
+    --rp-text: #344b52;
+    --rp-muted: #58676f;              /* darker than #667781: 4.5:1 on glass (D-020) */
+    --rp-lavender: #8067b2;           /* accents only: icons, borders, large display */
+    --rp-lavender-strong: #6a529e;    /* text, links, primary buttons (D-020) */
+    --rp-lavender-strong-hover: #5a4489;
+    --rp-lavender-soft: #e9e1fa;
+    --rp-mint: #ddefea;
+    --rp-canvas: #f7f8fb;
+    --rp-white: #ffffff;
+    --rp-border: #d1d8e2;             /* decorative dividers only */
+    --rp-field-border: #7d8797;       /* inputs, selects, textareas: 3:1 (D-020) */
+
+    /* glass surfaces, selective transparency (D-025) */
+    --glass-nav-bg: rgb(255 255 255 / 58%);
+    --glass-summary-bg: rgb(255 255 255 / 52%);
+    --glass-card-bg: rgb(255 255 255 / 60%);
+    --glass-field-bg: rgb(255 255 255 / 92%);
+    --glass-border: rgb(255 255 255 / 85%);
+    --glass-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 70%),
+        0 1px 2px rgb(52 45 92 / 4%),
+        0 12px 36px rgb(52 45 92 / 8%);
+    --glass-blur: 18px;
+    --glass-blur-card: 12px;
+    --glass-radius: 24px;
+
+    /* typography (D-021) */
+    --font-display: 'Manrope Variable', 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-body: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    /* legacy names, repointed so existing components follow the new theme */
+    --brand: var(--rp-lavender);
+    --brand-action: var(--rp-lavender-strong);
+    --brand-action-hover: var(--rp-lavender-strong-hover);
     --brand-secondary: #8494ff;
     --brand-lavender: #c9beff;
     --brand-pink: #ffdbfd;
 
     /* background, surface, and border colors */
-    --canvas: #f8fafc;
-    --surface: #ffffff;
-    --ink: #24304a;
-    --muted: #535f76;
-    --line: #dce1ea;
+    --canvas: var(--rp-canvas);
+    --surface: var(--rp-white);
+    --ink: var(--rp-ink);
+    --muted: var(--rp-muted);
+    --line: var(--rp-border);
 
-    /* meal tags */
+    /* meal tags (unchanged: clinical alert semantics) */
     --caution-bg: #fff1c9;
     --caution-ink: #694200;
     --avoid-bg: #ffe0e3;
@@ -25,10 +57,10 @@
     --radius: 18px;
     --space: 16px;
 
-    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--font-body);
     line-height: 1.5;
-    color: var(--ink);
-    background-color: var(--canvas);
+    color: var(--rp-text);
+    background-color: var(--rp-canvas);
 }
 
 *,
@@ -37,8 +69,61 @@
     box-sizing: border-box;
 }
 
+html {
+    background-color: var(--rp-canvas);
+}
+
 body {
     margin: 0;
+    min-height: 100dvh;
+}
+
+/* atmospheric mint and lavender background, fixed behind all content */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(55% 50% at 6% 12%, rgb(202 235 225 / 80%), transparent 70%),
+        radial-gradient(50% 45% at 92% 10%, rgb(211 194 246 / 75%), transparent 70%),
+        radial-gradient(45% 40% at 78% 96%, rgb(222 212 250 / 65%), transparent 70%),
+        radial-gradient(40% 40% at 4% 94%, rgb(208 236 227 / 60%), transparent 70%),
+        radial-gradient(70% 22% at 62% 34%, rgb(255 255 255 / 55%), transparent 70%),
+        var(--rp-canvas);
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+h1,
+h2,
+h3 {
+    font-family: var(--font-display);
+    color: var(--rp-ink);
+    letter-spacing: -0.01em;
+}
+
+h1 {
+    font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.25rem);
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+h2,
+h3 {
+    font-weight: 650;
+    line-height: 1.3;
 }
 
 #app {
@@ -82,18 +167,21 @@ button:disabled {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.5rem;
     min-height: 44px;
-    padding: 0.625rem 1rem;
+    padding: 0.625rem 1.125rem;
     border: 1px solid var(--brand-action);
-    border-radius: 12px;
+    border-radius: 14px;
     font-weight: 650;
     text-align: center;
     text-decoration: none;
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .primary {
     color: #ffffff;
     background-color: var(--brand-action);
+    box-shadow: 0 6px 18px rgb(106 82 158 / 24%);
 }
 
 .primary:hover:not(:disabled) {
@@ -103,11 +191,20 @@ button:disabled {
 
 .secondary {
     color: var(--brand-action);
-    background-color: var(--surface);
+    background-color: rgb(255 255 255 / 80%);
+    border-color: rgb(106 82 158 / 28%);
+    box-shadow: 0 2px 8px rgb(52 45 92 / 6%);
 }
 
 .secondary:hover:not(:disabled) {
-    background-color: var(--canvas);
+    background-color: var(--rp-white);
+    border-color: rgb(106 82 158 / 50%);
+    box-shadow: 0 6px 16px rgb(52 45 92 / 10%);
+}
+
+.secondary .pi,
+.primary .pi {
+    font-size: 0.875rem;
 }
 
 /* meal tags with text */
@@ -132,4 +229,103 @@ button:disabled {
 .badge.unknown {
     color: var(--unknown-ink);
     background-color: var(--unknown-bg);
+}
+
+/* numbers that should line up (nutrition values) */
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* glass surfaces (D-019, D-025): opacity differs per surface; blur only on nav and summary */
+.glass {
+    background: var(--glass-card-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--glass-radius);
+    box-shadow: var(--glass-shadow);
+}
+
+.glass--nav {
+    background: var(--glass-nav-bg);
+}
+
+.glass--summary {
+    background: var(--glass-summary-bg);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass {
+        -webkit-backdrop-filter: blur(var(--glass-blur-card)) saturate(140%);
+        backdrop-filter: blur(var(--glass-blur-card)) saturate(140%);
+    }
+
+    .glass--nav,
+    .glass--summary {
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+        backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    }
+}
+
+/* small rounded tile that holds a section icon */
+.icon-tile {
+    display: inline-grid;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid rgb(255 255 255 / 90%);
+    border-radius: 14px;
+    color: var(--rp-lavender-strong);
+    background: linear-gradient(145deg, rgb(255 255 255 / 95%), rgb(233 225 250 / 70%));
+    box-shadow: 0 4px 12px rgb(52 45 92 / 8%);
+}
+
+.icon-tile .pi {
+    font-size: 1.125rem;
+}
+
+/* fallback when blur is unsupported: more opaque so text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root {
+        --glass-nav-bg: rgb(255 255 255 / 92%);
+        --glass-summary-bg: rgb(255 255 255 / 92%);
+        --glass-card-bg: rgb(255 255 255 / 95%);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    :root {
+        --glass-nav-bg: var(--rp-white);
+        --glass-summary-bg: var(--rp-white);
+        --glass-card-bg: var(--rp-white);
+        --glass-field-bg: var(--rp-white);
+    }
+
+    .glass,
+    .glass--nav,
+    .glass--summary {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --glass-nav-bg: var(--rp-white);
+        --glass-summary-bg: var(--rp-white);
+        --glass-card-bg: var(--rp-white);
+        --glass-field-bg: var(--rp-white);
+        --glass-border: var(--rp-field-border);
+        --rp-border: var(--rp-field-border);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

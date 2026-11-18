@@ -21,13 +21,15 @@ import AppFooter from './AppFooter.vue'
     flex-direction: column;
     min-height: 100dvh;
     width: 100%;
-    background: var(--canvas, #f8fafc);
+    background: transparent;
     color: var(--ink, #24304a);
 }
 
 .screen-content {
     flex: 1;
     width: 100%;
-    padding: 1.25rem clamp(1rem, 3vw, 2rem) 2rem;
+    max-width: 1280px;
+    margin-inline: auto;
+    padding: clamp(1.5rem, 3vw, 2.25rem) clamp(1rem, 3vw, 2rem) 3rem;
 }
 </style>

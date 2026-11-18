@@ -12,9 +12,8 @@ const currentYear = new Date().getFullYear()
 
 <style scoped>
 .app-footer {
-    background: var(--surface, #ffffff);
-    color: var(--muted, #535f76);
-    border-top: 1px solid var(--line, #dce1ea);
+    color: var(--rp-muted);
+    background: transparent;
 }
 
 .footer-text {
