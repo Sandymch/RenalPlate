@@ -24,19 +24,22 @@ const loadError = ref('')
 const profile = ref(null)
 const careTeam = ref({ items: [], total: 0 })
 const plans = ref({ items: [], activePlanId: null })
+const customGoal = ref(null)
 
 async function loadAll() {
     loading.value = true
     loadError.value = ''
     try {
-        const [p, c, g] = await Promise.all([
+        const [p, c, g, u] = await Promise.all([
             api.getProfile(),
             api.listCareTeamRecommendations({ limit: 3 }),
             api.listGoalPlans(),
+            api.getCustomGoal(),
         ])
         profile.value = p.data
         careTeam.value = c.data
         plans.value = g.data
+        customGoal.value = u.data
     } catch (error) {
         loadError.value = error instanceof ApiError ? error.message : 'Your goals could not be loaded.'
     } finally {
@@ -222,7 +225,19 @@ async function reviewCarePrompt() {
     document.getElementById('goal-method-care_team')?.focus({ preventScroll: true })
 }
 
-// ---- Set current goal: choose one method (interim version; preview panel comes in step 7) ----
+// ---- Custom goal: user-defined, both values required (D-033) ----
+function editCustomGoal() {
+    const g = customGoal.value
+    startEdit('custom', { energyKcal: asText(g?.energyKcal), proteinG: asText(g?.proteinG), note: g?.note ?? '' })
+}
+
+function saveCustomGoal() {
+    return submit('custom', async () => {
+        customGoal.value = (await api.putCustomGoal(draft.value)).data
+    }, 'Custom goal saved. Choose it in Set current goal to use it.')
+}
+
+// ---- Set current goal: choose, preview, confirm (D-022, D-041, D-050) ----
 const isUsableCare = (r) => Boolean(r.recommendedOn) && (r.energyKcal != null || r.proteinG != null)
 const reviewedCare = ref(null) // a record opened from the D-038 prompt that may be older than the latest 3
 const selectedCareId = ref('')
@@ -259,15 +274,20 @@ const goalOptions = computed(() => {
     const calculatedUsable = r && (r.status === 'ok' || r.status === 'partial') &&
         (r.energy || r.protein?.kind === 'value' || r.protein?.kind === 'range')
     const care = selectedCare.value
+    const custom = customGoal.value
+    const active = current.value
     return [
         {
             value: 'calculated',
             title: 'Calculated reference',
             energy: calculatedUsable ? energyText(r.energy) : null,
             protein: calculatedUsable ? proteinText(r.protein) : null,
+            energyNote: calculatedUsable && !r.energy ? 'Not available' : null,
             proteinNote: calculatedUsable && r.protein?.kind === 'pending' ? 'Pending confirmation' : null,
             meta: `Team-provided workbook · ${RULES_VERSION}`,
             disabledReason: calculatedUsable ? '' : (referenceMessage.value || 'Add your health details first.'),
+            isCurrent: Boolean(calculatedUsable && active?.sourceType === 'calculated' &&
+                energyText(active.energy) === energyText(r.energy) && proteinText(active.protein) === proteinText(r.protein)),
         },
         {
             value: 'care_team',
@@ -277,32 +297,104 @@ const goalOptions = computed(() => {
             proteinNote: care && care.proteinG == null ? 'Not provided by care team' : null,
             energyNote: care && care.energyKcal == null ? 'Not provided by care team' : null,
             meta: care ? `Recommended on ${formatDate(care.recommendedOn)}` : '',
-            disabledReason: care ? '' : 'Add a dated care team recommendation first.',
+            disabledReason: care ? '' : (careTeam.value.items.length
+                ? 'Add a date to your care team recommendation first.'
+                : 'Add a dated care team recommendation first.'),
             careTeamRecommendationId: care?.id ?? null,
+            isCurrent: Boolean(care && active?.sourceType === 'care_team' &&
+                active.sourceRef?.careTeamRecommendationId === care.id),
+        },
+        {
+            value: 'custom',
+            title: 'Your own goal',
+            energy: custom ? String(custom.energyKcal) : null,
+            protein: custom ? String(custom.proteinG) : null,
+            meta: custom ? `User-defined · saved ${formatDate(custom.updatedAt.slice(0, 10))}` : '',
+            disabledReason: custom ? '' : 'Add your own goal first.',
+            isCurrent: Boolean(custom && active?.sourceType === 'custom' &&
+                active.energy?.value === custom.energyKcal && active.protein?.value === custom.proteinG),
         },
     ]
 })
 
 const selectedMethod = ref('')
 const goalError = ref('')
+const previewOpen = ref(false)
+const previewHeading = ref(null)
 
-function saveGoal() {
+const selectedOption = computed(() => goalOptions.value.find((o) => o.value === selectedMethod.value) ?? null)
+
+// close the preview whenever the choice changes, so it never shows stale values
+watch([selectedMethod, selectedCareId], () => { previewOpen.value = false })
+
+const previewNotes = computed(() => {
+    const option = selectedOption.value
+    if (!option) return []
+    const notes = []
+    if (!option.energy) notes.push(`Energy: ${option.energyNote || 'Not available'}. Home will not show an energy bar.`)
+    if (!option.protein) notes.push(`Protein: ${option.proteinNote || 'Not available'}. Home will not show a protein bar.`)
+    if (option.value === 'calculated') {
+        notes.push('Reference only, from the team-provided workbook. Check these targets with your care team.')
+    }
+    if (option.value === 'custom') notes.push('You set these values yourself. Check them with your care team when you can.')
+    return notes
+})
+
+async function reviewGoal() {
     goalError.value = ''
-    const option = goalOptions.value.find((o) => o.value === selectedMethod.value)
+    feedback.value = ''
+    const option = selectedOption.value
     if (!option || option.disabledReason) {
-        goalError.value = 'Choose a goal method.'
+        goalError.value = 'Choose where your goal comes from.'
         return
     }
-    const body = option.value === 'calculated'
-        ? { sourceType: 'calculated', rulesVersion: RULES_VERSION }
-        : { sourceType: 'care_team', sourceRef: { careTeamRecommendationId: option.careTeamRecommendationId } }
+    if (option.isCurrent) {
+        goalError.value = 'This is already your current goal.'
+        return
+    }
+    previewOpen.value = true
+    await nextTick()
+    previewHeading.value?.focus()
+}
+
+function backFromPreview() {
+    previewOpen.value = false
+    nextTick(() => document.getElementById(`goal-method-${selectedMethod.value}`)?.focus())
+}
+
+async function confirmGoal() {
+    const option = selectedOption.value
+    if (!option || option.disabledReason) return
+    const body = {
+        calculated: { sourceType: 'calculated', rulesVersion: RULES_VERSION },
+        care_team: { sourceType: 'care_team', sourceRef: { careTeamRecommendationId: option.careTeamRecommendationId } },
+        custom: { sourceType: 'custom' },
+    }[option.value]
     carePrompt.value = null
-    return submit('goal', async () => {
+    const ok = await submit('goal', async () => {
         await api.createGoalPlan(body)
         plans.value = (await api.listGoalPlans()).data
+    }, 'Current goal saved. History updated.')
+    if (ok) {
+        previewOpen.value = false
         selectedMethod.value = ''
         reviewedCare.value = null
-    }, 'Current goal saved.')
+        await nextTick()
+        document.getElementById('goal-feedback')?.focus()
+    }
+}
+
+// D-039: a migrated goal stays current, with a notice
+const isLegacyCurrent = computed(() => current.value?.sourceType === 'legacy')
+
+function goToSetGoal() {
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    document.getElementById('set-goal-card')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    // focus the first option that can be chosen; if none can, the card heading (its reasons explain why)
+    const target = document.querySelector('#set-goal-card input[name="goal-method"]:not(:disabled)') ??
+        document.querySelector('#set-goal-card h2')
+    if (target && target.tagName === 'H2') target.setAttribute('tabindex', '-1')
+    target?.focus({ preventScroll: true })
 }
 
 // ---- History ----
@@ -338,6 +430,15 @@ function historyLine(plan, nutrient) {
 
             <template v-else>
                 <CurrentGoalsSummary :plan="current" :reference-protein="reference?.protein ?? null" />
+
+                <div v-if="isLegacyCurrent" class="info-bar legacy-notice">
+                    <i class="pi pi-info-circle" aria-hidden="true"></i>
+                    <span>
+                        Your current goal was set with the previous method. You can keep it, or choose a calculated reference,
+                        a care team recommendation or your own goal.
+                    </span>
+                    <button class="secondary" type="button" @click="goToSetGoal">Review options</button>
+                </div>
 
                 <div class="goal-layout">
                     <div class="goal-main">
@@ -619,9 +720,70 @@ function historyLine(plan, nutrient) {
                             <p v-else class="section-feedback" role="status">{{ feedbackFor('care') }}</p>
                         </GlassCard>
 
+                        <GlassCard icon="pi-sliders-h" title="Your own goal"
+                            subtitle="Targets you set yourself. Both energy and protein are needed.">
+                            <template #actions>
+                                <button v-if="editing !== 'custom'" class="secondary" type="button"
+                                    :aria-label="customGoal ? 'Edit your own goal' : 'Add your own goal'" @click="editCustomGoal">
+                                    <i :class="['pi', customGoal ? 'pi-pencil' : 'pi-plus']" aria-hidden="true"></i>
+                                    {{ customGoal ? 'Edit' : 'Add' }}
+                                </button>
+                            </template>
+
+                            <form v-if="editing === 'custom'" novalidate @submit.prevent="saveCustomGoal">
+                                <p class="form-hint">If your care team gave you these numbers, add them under Care team recommendation instead, so the date is kept.</p>
+                                <div class="fields fields--two">
+                                    <div class="field">
+                                        <label class="field-label" for="field-custom-energy">Energy (kcal/day) <span class="req" aria-hidden="true">*</span></label>
+                                        <input id="field-custom-energy" v-model="draft.energyKcal" type="text" inputmode="numeric" required
+                                            :aria-invalid="Boolean(errors.energyKcal)"
+                                            :aria-describedby="errors.energyKcal ? 'custom-energy-error' : undefined"
+                                            @input="delete errors.energyKcal">
+                                        <span v-if="errors.energyKcal" id="custom-energy-error" class="field-error" role="alert">{{ errors.energyKcal }}</span>
+                                    </div>
+                                    <div class="field">
+                                        <label class="field-label" for="field-custom-protein">Protein (g/day) <span class="req" aria-hidden="true">*</span></label>
+                                        <input id="field-custom-protein" v-model="draft.proteinG" type="text" inputmode="decimal" required
+                                            :aria-invalid="Boolean(errors.proteinG)"
+                                            :aria-describedby="errors.proteinG ? 'custom-protein-error' : undefined"
+                                            @input="delete errors.proteinG">
+                                        <span v-if="errors.proteinG" id="custom-protein-error" class="field-error" role="alert">{{ errors.proteinG }}</span>
+                                    </div>
+                                </div>
+                                <div class="field notes-field">
+                                    <label class="field-label" for="field-custom-note">Notes <small>Optional</small></label>
+                                    <textarea id="field-custom-note" v-model="draft.note" :aria-invalid="Boolean(errors.note)"
+                                        :aria-describedby="errors.note ? 'custom-note-error' : undefined" @input="delete errors.note"></textarea>
+                                    <span v-if="errors.note" id="custom-note-error" class="field-error" role="alert">{{ errors.note }}</span>
+                                </div>
+                                <div class="form-actions">
+                                    <button class="primary" :disabled="saving === 'custom'">{{ saving === 'custom' ? 'Saving…' : 'Save own goal' }}</button>
+                                    <button class="secondary" type="button" @click="cancelEdit">Cancel</button>
+                                </div>
+                            </form>
+
+                            <template v-else-if="customGoal">
+                                <dl class="reference-values">
+                                    <div class="value-tile">
+                                        <dt class="value-tile__label">Energy</dt>
+                                        <dd class="value-tile__value tabular">{{ customGoal.energyKcal }} <small>kcal/day</small></dd>
+                                    </div>
+                                    <div class="value-tile">
+                                        <dt class="value-tile__label">Protein</dt>
+                                        <dd class="value-tile__value tabular">{{ customGoal.proteinG }} <small>g/day</small></dd>
+                                        <dd class="value-tile__source">About {{ formatExchanges(customGoal.proteinG) }} exchanges (7 g each)</dd>
+                                    </div>
+                                </dl>
+                                <p v-if="customGoal.note" class="record__note">{{ customGoal.note }}</p>
+                            </template>
+                            <p v-else class="inset-note">No own goal added.</p>
+
+                            <p class="section-feedback" role="status">{{ feedbackFor('custom') }}</p>
+                        </GlassCard>
+
                         <GlassCard id="set-goal-card" icon="pi-bullseye" title="Set current goal"
-                            subtitle="Choose where your daily targets come from, then save.">
-                            <form novalidate @submit.prevent="saveGoal">
+                            subtitle="Choose where your daily targets come from, review, then confirm.">
+                            <form v-if="!previewOpen" novalidate @submit.prevent="reviewGoal">
                                 <fieldset class="option-group" :aria-describedby="goalError ? 'goal-error' : undefined">
                                     <legend class="sr-only">Goal method</legend>
                                     <label v-for="option in goalOptions" :key="option.value"
@@ -629,7 +791,10 @@ function historyLine(plan, nutrient) {
                                         <input :id="`goal-method-${option.value}`" v-model="selectedMethod" type="radio" name="goal-method" :value="option.value"
                                             :disabled="Boolean(option.disabledReason)" @change="goalError = ''">
                                         <span class="option-card__body">
-                                            <span class="option-card__title">{{ option.title }}</span>
+                                            <span class="option-card__title">
+                                                {{ option.title }}
+                                                <span v-if="option.isCurrent" class="pill">Current</span>
+                                            </span>
                                             <span v-if="option.disabledReason" class="option-card__reason">{{ option.disabledReason }}</span>
                                             <template v-else>
                                                 <span class="option-card__values tabular">
@@ -653,13 +818,52 @@ function historyLine(plan, nutrient) {
                                 </div>
 
                                 <div class="form-actions">
-                                    <button class="primary" :disabled="saving === 'goal'">
-                                        {{ saving === 'goal' ? 'Saving…' : 'Save as current goal' }}
-                                    </button>
+                                    <button class="primary">Review change</button>
                                 </div>
                             </form>
 
-                            <p class="section-feedback" role="status">{{ feedbackFor('goal') }}</p>
+                            <div v-else class="goal-preview">
+                                <h3 ref="previewHeading" class="goal-preview__title" tabindex="-1">Review your new goal</h3>
+                                <table class="goal-preview__table">
+                                    <caption class="sr-only">Current goal compared with the new goal</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col"><span class="sr-only">Nutrient</span></th>
+                                            <th scope="col">Now</th>
+                                            <th scope="col">New</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="tabular">
+                                        <tr>
+                                            <th scope="row">Energy</th>
+                                            <td>{{ energyText(current?.energy) ? `${energyText(current.energy)} kcal/day` : 'Not set' }}</td>
+                                            <td><strong>{{ selectedOption.energy ? `${selectedOption.energy} kcal/day` : (selectedOption.energyNote || 'Not available') }}</strong></td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row">Protein</th>
+                                            <td>{{ proteinText(current?.protein) ? `${proteinText(current.protein)} g/day` : 'Not set' }}</td>
+                                            <td><strong>{{ selectedOption.protein ? `${selectedOption.protein} g/day` : (selectedOption.proteinNote || 'Not available') }}</strong></td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row">Source</th>
+                                            <td>{{ current ? SOURCE_LABELS[current.sourceType] : 'None' }}</td>
+                                            <td><strong>{{ selectedOption.title }}</strong><br><small>{{ selectedOption.meta }}</small></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <ul v-if="previewNotes.length" class="goal-preview__notes">
+                                    <li v-for="note in previewNotes" :key="note">{{ note }}</li>
+                                </ul>
+                                <p class="field-hint">Your earlier goal stays in Goal history.</p>
+                                <div class="form-actions">
+                                    <button class="primary" type="button" :disabled="saving === 'goal'" @click="confirmGoal">
+                                        {{ saving === 'goal' ? 'Saving…' : 'Confirm and save' }}
+                                    </button>
+                                    <button class="secondary" type="button" :disabled="saving === 'goal'" @click="backFromPreview">Back</button>
+                                </div>
+                            </div>
+
+                            <p id="goal-feedback" class="section-feedback" role="status" tabindex="-1">{{ feedbackFor('goal') }}</p>
                         </GlassCard>
                     </div>
 
@@ -1129,6 +1333,77 @@ summary {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
+}
+
+.legacy-notice {
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}
+
+.legacy-notice span {
+    flex: 1 1 16rem;
+}
+
+.reference-values dd {
+    margin: 0;
+}
+
+.goal-preview {
+    display: grid;
+    gap: 0.875rem;
+}
+
+.goal-preview__title {
+    margin: 0;
+    font-size: 1.0625rem;
+}
+
+.goal-preview__title:focus-visible,
+#goal-feedback:focus-visible {
+    outline: 3px solid rgb(106 82 158 / 45%);
+    outline-offset: 2px;
+}
+
+.goal-preview__table {
+    width: 100%;
+    border-collapse: collapse;
+    border-radius: 14px;
+    overflow: hidden;
+    background: rgb(255 255 255 / 72%);
+}
+
+.goal-preview__table th,
+.goal-preview__table td {
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--rp-border);
+    text-align: start;
+    vertical-align: top;
+}
+
+.goal-preview__table thead th {
+    color: var(--rp-muted);
+    font-size: 0.8125rem;
+    font-weight: 650;
+}
+
+.goal-preview__table tbody th {
+    color: var(--rp-ink);
+    font-weight: 650;
+}
+
+.goal-preview__table small {
+    color: var(--rp-muted);
+}
+
+.goal-preview__notes {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0.75rem 1rem 0.75rem 2rem;
+    border-radius: 14px;
+    color: var(--rp-text);
+    background: rgb(233 225 250 / 70%);
 }
 
 .care-choice {
