@@ -1,7 +1,32 @@
 <script setup>
-defineProps({
-    goal: { type: Object, default: null },
-    sourceLabel: { type: Function, required: true },
+import { computed } from 'vue'
+import { energyText, proteinText, formatExchanges, nutrientStatusText, formatDate, formatDateTime } from '../../utils/format.js'
+
+const props = defineProps({
+    plan: { type: Object, default: null }, // GoalPlan v2 or null
+    referenceProtein: { type: Object, default: null }, // calculator protein result, for D-044
+})
+
+// D-044: care team gave no protein → show the workbook reference as information only
+const referenceProteinHint = computed(() => {
+    const plan = props.plan
+    if (plan?.sourceType !== 'care_team' || plan.protein?.kind !== 'none') return null
+    const text = proteinText(props.referenceProtein)
+    return text ? `Reference estimate: about ${text} g/day. Reference only, ask your care team.` : null
+})
+
+const energy = computed(() => energyText(props.plan?.energy))
+const protein = computed(() => proteinText(props.plan?.protein))
+const proteinExchanges = computed(() =>
+    props.plan?.protein?.kind === 'value' ? formatExchanges(props.plan.protein.value) : null)
+
+const note = computed(() => {
+    const plan = props.plan
+    if (!plan) return 'Set your goals to see your daily targets here.'
+    if (plan.sourceType === 'care_team' && plan.sourceRef?.recommendedOn) {
+        return `Care team recommendation from ${formatDate(plan.sourceRef.recommendedOn)}`
+    }
+    return `Set on ${formatDateTime(plan.effectiveAt)}`
 })
 </script>
 
@@ -24,11 +49,11 @@ defineProps({
                     Energy
                 </dt>
                 <dd class="metric__value tabular">
-                    <template v-if="goal">{{ goal.energy.value }}<span class="metric__unit"> kcal/day</span></template>
+                    <template v-if="energy">{{ energy }}<span class="metric__unit"> kcal/day</span></template>
                     <template v-else>Not set</template>
                 </dd>
                 <dd class="metric__source">
-                    <span v-if="goal">{{ sourceLabel(goal.energy.source) }}</span>
+                    <span v-if="plan">{{ nutrientStatusText(plan, 'energy') }}</span>
                     <span v-else><span aria-hidden="true">–</span><span class="sr-only">No source</span></span>
                 </dd>
             </div>
@@ -39,11 +64,13 @@ defineProps({
                     Protein
                 </dt>
                 <dd class="metric__value tabular">
-                    <template v-if="goal">{{ goal.protein.value }}<span class="metric__unit"> g/day</span></template>
+                    <template v-if="protein">{{ protein }}<span class="metric__unit"> g/day</span></template>
                     <template v-else>Not set</template>
                 </dd>
+                <dd v-if="proteinExchanges" class="metric__hint">About {{ proteinExchanges }} exchanges (7 g each)</dd>
+                <dd v-if="referenceProteinHint" class="metric__hint">{{ referenceProteinHint }}</dd>
                 <dd class="metric__source">
-                    <span v-if="goal">{{ sourceLabel(goal.protein.source) }}</span>
+                    <span v-if="plan">{{ nutrientStatusText(plan, 'protein') }}</span>
                     <span v-else><span aria-hidden="true">–</span><span class="sr-only">No source</span></span>
                 </dd>
             </div>
@@ -51,8 +78,7 @@ defineProps({
 
         <p class="summary__note">
             <i class="pi pi-info-circle" aria-hidden="true"></i>
-            <span v-if="goal">Set on {{ new Date(goal.effectiveAt).toLocaleString() }}</span>
-            <span v-else>Set your goals to see your daily targets here.</span>
+            <span>{{ note }}</span>
         </p>
     </section>
 </template>
@@ -144,6 +170,12 @@ h2 {
 
 .metric__source {
     margin: 0.25rem 0 0;
+}
+
+.metric__hint {
+    margin: 0;
+    color: var(--rp-muted);
+    font-size: 0.8125rem;
 }
 
 .metric__source > span {

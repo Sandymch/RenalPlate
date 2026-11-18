@@ -1,0 +1,50 @@
+/**
+ * HTTP client for the future backend (owner: teammate, D-030). Same functions and shapes as
+ * mockApi.js so the UI does not change when VITE_API_MODE=http. Not used yet.
+ * Paths and envelopes: PHASE-1B_feasibility_v2.md §4 (API contract v0, D-047).
+ */
+import { ApiError } from './errors.js'
+
+export function createHttpApi({ baseUrl, fetchImpl = globalThis.fetch } = {}) {
+    async function request(method, path, body) {
+        let response
+        try {
+            response = await fetchImpl(`${baseUrl}${path}`, {
+                method,
+                headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+                body: body === undefined ? undefined : JSON.stringify(body),
+            })
+        } catch {
+            throw new ApiError({ code: 'UNAVAILABLE', status: 503, message: 'Cannot reach the server. Try again.' })
+        }
+        const payload = await response.json().catch(() => null)
+        if (!response.ok) {
+            const error = payload?.error ?? {}
+            throw new ApiError({
+                code: error.code ?? 'UNAVAILABLE',
+                status: response.status,
+                message: error.message ?? 'Something went wrong. Try again.',
+                fieldErrors: error.fieldErrors ?? null,
+            })
+        }
+        return payload
+    }
+
+    return {
+        getProfile: () => request('GET', '/profile'),
+        putProfile: (body) => request('PUT', '/profile', body),
+        getDietaryNeeds: () => request('GET', '/dietary-needs'),
+        putDietaryNeeds: (body) => request('PUT', '/dietary-needs', body),
+        getAllergenCategories: () => request('GET', '/allergen-categories'),
+        listCareTeamRecommendations: ({ limit } = {}) =>
+            request('GET', `/care-team-recommendations${limit ? `?limit=${limit}` : ''}`),
+        createCareTeamRecommendation: (body) => request('POST', '/care-team-recommendations', body),
+        updateCareTeamRecommendation: (id, body) =>
+            request('PUT', `/care-team-recommendations/${encodeURIComponent(id)}`, body),
+        getCustomGoal: () => request('GET', '/custom-goal'),
+        putCustomGoal: (body) => request('PUT', '/custom-goal', body),
+        previewReferencePlan: (inputs) => request('POST', '/reference-plan/preview', inputs),
+        listGoalPlans: () => request('GET', '/goal-plans'),
+        createGoalPlan: (body) => request('POST', '/goal-plans', body),
+    }
+}
