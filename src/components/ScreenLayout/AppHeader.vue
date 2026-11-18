@@ -31,7 +31,7 @@ watch(() => route.fullPath, closeMenu)
         </div>
 
         <nav class="desktop-nav" aria-label="Main navigation">
-            <RouterLink class="header-link" to="/target">Target</RouterLink>
+            <RouterLink class="header-link" to="/nutrition-goals">Nutrition Goals</RouterLink>
             <RouterLink class="header-link" to="/meal-records">Meal Records</RouterLink>
             <RouterLink class="header-link" to="/learning">Learning</RouterLink>
             <RouterLink class="header-link account-link" to="/account">Account</RouterLink>
@@ -52,8 +52,8 @@ watch(() => route.fullPath, closeMenu)
                 </div>
 
                 <nav class="drawer-nav" aria-label="Mobile navigation">
-                    <RouterLink class="header-link" to="/target" @click="closeMenu">
-                        Target
+                    <RouterLink class="header-link" to="/nutrition-goals" @click="closeMenu">
+                        Nutrition Goals
                     </RouterLink>
                     <RouterLink class="header-link" to="/meal-records" @click="closeMenu">
                         Meal Records

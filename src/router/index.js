@@ -12,9 +12,9 @@ const routes = [
     component: () => import('../views/LearningView.vue')
   },
   {
-    path: '/target',
-    name: 'target',
-    component: () => import('../views/TargetView.vue')
+    path: '/nutrition-goals',
+    name: 'nutrition-goals',
+    component: () => import('../views/NutritionGoalsView.vue')
   },
   {
     path: '/meal-records',
