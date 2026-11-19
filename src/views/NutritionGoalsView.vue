@@ -10,7 +10,7 @@ import { CKD_STAGES, RULES_VERSION, nutritionRules } from '../config/nutritionRu
 import { calculateReferencePlan } from '../services/nutritionCalculator.js'
 import { localToday } from '../utils/dates.js'
 import {
-    energyText, proteinText, formatKg, formatExchanges, formatDate, formatDateTime,
+    energyText, proteinText, formatKg, formatExchanges, formatDate, formatDateTime, formatTimestampDate,
     nutrientStatusText, SOURCE_LABELS,
 } from '../utils/format.js'
 
@@ -310,7 +310,7 @@ const goalOptions = computed(() => {
             title: 'Your own goal',
             energy: custom ? String(custom.energyKcal) : null,
             protein: custom ? String(custom.proteinG) : null,
-            meta: custom ? `User-defined · saved ${formatDate(custom.updatedAt.slice(0, 10))}` : '',
+            meta: custom ? `User-defined · saved ${formatTimestampDate(custom.updatedAt)}` : '',
             disabledReason: custom ? '' : 'Add your own goal first.',
             isCurrent: Boolean(custom && active?.sourceType === 'custom' &&
                 active.energy?.value === custom.energyKcal && active.protein?.value === custom.proteinG),

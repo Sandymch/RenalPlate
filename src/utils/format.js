@@ -3,6 +3,7 @@
  * Pure: no Vue.
  */
 import { nutritionRules } from '../config/nutritionRules.js'
+import { localToday } from './dates.js'
 
 const oneDecimal = (n) => String(Number(n.toFixed(1)))
 
@@ -47,6 +48,7 @@ export function nutrientStatusText(plan, nutrient) {
     return SOURCE_LABELS[source] ?? SOURCE_LABELS[plan.sourceType] ?? null
 }
 
+/** A calendar date ('YYYY-MM-DD'), e.g. "Nov 19, 2026". For timestamps use formatTimestampDate. */
 export function formatDate(isoDate) {
     if (!isoDate) return null
     const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number)
@@ -54,3 +56,30 @@ export function formatDate(isoDate) {
 }
 
 export const formatDateTime = (iso) => (iso ? new Date(iso).toLocaleString() : null)
+
+/**
+ * The local calendar date of a timestamp such as createdAt or effectiveAt (D-073).
+ * Never slice an ISO timestamp for this: that gives the UTC day.
+ */
+export const formatTimestampDate = (iso) => (iso ? formatDate(localToday(new Date(iso))) : null)
+
+/** Long calendar date for headings, e.g. "Thursday, 19 November 2026". Never shifted by time zone. */
+export function formatLongDate(date) {
+    if (!date) return null
+    const [y, m, d] = date.slice(0, 10).split('-').map(Number)
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, {
+        timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    })
+}
+
+/** Short calendar date for narrow screens, e.g. "Fri, Nov 20". */
+export function formatShortDate(date) {
+    if (!date) return null
+    const [y, m, d] = date.slice(0, 10).split('-').map(Number)
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, {
+        timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short',
+    })
+}
+
+/** "1 item" / "3 items" */
+export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`

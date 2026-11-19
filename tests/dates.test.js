@@ -138,3 +138,11 @@ test('existing stored dates are not shifted when read in another time zone', asy
         createMockApi({ storage, now: at, createId: sequenceIds('d') }).listCareTeamRecommendations())
     assert.equal(list.data.items[0].recommendedOn, '2026-11-19')
 })
+
+test('timestamps shown as dates use the local day, not the UTC day', async () => {
+    const { formatTimestampDate, formatDate } = await import('../src/utils/format.js')
+    // 21:30 UTC on 19 Nov is 08:30 on 20 Nov in Melbourne
+    assert.equal(inZone('Australia/Melbourne', () => formatTimestampDate('2026-11-19T21:30:00.000Z')), formatDate('2026-11-20'))
+    assert.equal(inZone('UTC', () => formatTimestampDate('2026-11-19T21:30:00.000Z')), formatDate('2026-11-19'))
+    assert.equal(formatTimestampDate(null), null)
+})
