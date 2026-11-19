@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
     HISTORY_RANGES, DEFAULT_HISTORY_RANGE, HISTORY_PAGE_SIZE, weekStart, historyRange, inRange,
     normalizeSearch, matchingItemIds, selectHistory, paginate, groupByDate, countDays, countByDate,
+    recordHasMissing, weeklyRecap,
 } from '../src/services/foodHistory.js'
 
 // Fictional sample foods only.
@@ -134,4 +135,65 @@ test('groupByDate and counts across pages', () => {
     const page = paginate(list, 1, 1)
     assert.equal(groupByDate(page.items)[0].entries.length, 1)
     assert.equal(countByDate(list).get('2026-11-20'), 2)
+})
+
+// ---- DH-FH-003: missing values filter and Weekly Recap
+
+test('recordHasMissing: energy only, protein only, both, zero, several items', () => {
+    assert.equal(recordHasMissing(rec('a', '2026-11-20', [item('1', 'X', null, 5)])), true)
+    assert.equal(recordHasMissing(rec('b', '2026-11-20', [item('1', 'X', 100, null)])), true)
+    assert.equal(recordHasMissing(rec('c', '2026-11-20', [item('1', 'X', null, null)])), true)
+    assert.equal(recordHasMissing(rec('d', '2026-11-20', [item('1', 'Water', 0, 0)])), false)
+    assert.equal(recordHasMissing(rec('e', '2026-11-20', [item('1', 'X', 100, 5), item('2', 'Y', 50, null)])), true)
+    assert.equal(recordHasMissing(rec('f', '2026-11-20', [item('1', 'X', 100, 5), item('2', 'Y', 50, 2)])), false)
+    assert.equal(recordHasMissing({ id: 'g', date: '2026-11-20', items: [{ id: '1', name: 'Old', energyKcal: undefined, proteinG: 1 }] }), true)
+})
+
+test('selectHistory missingOnly works with range and search together', () => {
+    const recs = [
+        rec('m1', '2026-11-20', [item('1', 'Rice porridge', 180, null)]),
+        rec('m2', '2026-11-19', [item('2', 'Rice cake', 35, 1)]),
+        rec('m3', '2026-11-18', [item('3', 'Toast', null, 6)]),
+        rec('m4', '2026-11-09', [item('4', 'Rice noodles', null, null)]),
+    ]
+    const week = historyRange('this-week', '2026-11-20')
+    assert.deepEqual(selectHistory(recs, { range: week, missingOnly: true }).map((e) => e.record.id), ['m1', 'm3'])
+    assert.deepEqual(selectHistory(recs, { range: week, missingOnly: true, query: 'rice' }).map((e) => e.record.id), ['m1'])
+    assert.deepEqual(selectHistory(recs, { range: week, missingOnly: true, query: 'cake' }), [])
+})
+
+const RECAP = [
+    rec('w1', '2026-11-16', [item('1', 'A', 100, 5)]),
+    rec('w2', '2026-11-18', [item('2', 'B', null, 5)]),
+    rec('w3', '2026-11-18', [item('3', 'C', 100, 5), item('4', 'D', 0, null)]),
+    rec('w4', '2026-11-20', [item('5', 'E', 0, 0)]),
+    rec('l1', '2026-11-09', [item('6', 'F', 100, 5)]),
+    rec('l2', '2026-11-15', [item('7', 'G', null, null)]),
+    rec('o1', '2026-10-31', [item('8', 'H', 100, 5)]),
+]
+
+test('weeklyRecap this week: elapsed days Monday to today, one day counted once', () => {
+    assert.deepEqual(weeklyRecap(RECAP, 'this-week', '2026-11-20'), {
+        key: 'this-week', from: '2026-11-16', to: '2026-11-22',
+        daysWithRecords: 3, dayCount: 5, records: 4, recordsWithMissing: 2,
+    })
+    assert.equal(weeklyRecap(RECAP, 'this-week', '2026-11-16').dayCount, 1)
+    assert.equal(weeklyRecap(RECAP, 'this-week', '2026-11-22').dayCount, 7)
+})
+
+test('weeklyRecap last week: seven days; ignores other weeks', () => {
+    const r = weeklyRecap(RECAP, 'last-week', '2026-11-20')
+    assert.deepEqual([r.from, r.to, r.daysWithRecords, r.dayCount, r.records, r.recordsWithMissing], ['2026-11-09', '2026-11-15', 2, 7, 2, 1])
+})
+
+test('weeklyRecap across a year boundary and with no records', () => {
+    const r = weeklyRecap([rec('y1', '2026-12-28', [item('1', 'A', 1, 1)]), rec('y2', '2027-01-01', [item('2', 'B', 1, 1)])], 'this-week', '2027-01-01')
+    assert.deepEqual([r.from, r.dayCount, r.daysWithRecords, r.records], ['2026-12-28', 5, 2, 2])
+    const empty = weeklyRecap([], 'last-week', '2026-11-20')
+    assert.deepEqual([empty.records, empty.daysWithRecords, empty.recordsWithMissing, empty.dayCount], [0, 0, 0, 7])
+})
+
+test('weeklyRecap only for week ranges', () => {
+    assert.equal(weeklyRecap(RECAP, 'this-month', '2026-11-20'), null)
+    assert.equal(weeklyRecap(RECAP, 'all', '2026-11-20'), null)
 })

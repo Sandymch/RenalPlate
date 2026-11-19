@@ -27,7 +27,7 @@ const router = useRouter()
 
 const view = computed(() => (route.query.view === 'history' ? 'history' : 'daily'))
 const fromHistory = computed(() => route.query.from === 'history')
-const HISTORY_KEYS = ['range', 'q', 'page']
+const HISTORY_KEYS = ['range', 'q', 'missing', 'page']
 const historyQuery = () => Object.fromEntries(HISTORY_KEYS.filter((k) => route.query[k]).map((k) => [k, route.query[k]]))
 
 const today = ref(localToday())

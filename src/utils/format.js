@@ -83,7 +83,8 @@ export function formatShortDate(date) {
 
 /**
  * Calendar date range for labels, in the reader's locale: "Nov 16 – 22" (en-US) or
- * "16–22 Nov" (en-AU). The year is added when the range crosses a year or is not in `currentYear`.
+ * "16–22 Nov" (en-AU). The year is added when the range crosses a year or is not in `currentYear`;
+ * pass `currentYear` as null to always show it ("16–22 Nov 2026").
  */
 export function formatDateRange(from, to, currentYear) {
     if (!from || !to) return null
@@ -93,8 +94,8 @@ export function formatDateRange(from, to, currentYear) {
     }
     const a = toUtc(from)
     const b = toUtc(to)
-    const withYear = a.getUTCFullYear() !== b.getUTCFullYear() ||
-        (currentYear != null && a.getUTCFullYear() !== Number(currentYear))
+    const withYear = currentYear == null || a.getUTCFullYear() !== b.getUTCFullYear() ||
+        a.getUTCFullYear() !== Number(currentYear)
     const fmt = new Intl.DateTimeFormat(undefined, {
         timeZone: 'UTC', day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}),
     })

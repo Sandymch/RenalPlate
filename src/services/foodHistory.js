@@ -76,13 +76,23 @@ export function compareHistory(a, b) {
 }
 
 /**
- * Entries for the History list: records in range, and with a query only records that have
- * at least one matching food. Each entry is `{ record, matchIds }`.
+ * True when at least one food in the record has no energy or no protein value (D-060: only a
+ * number counts as a value; 0 is a value). Counts the record once, however many gaps it has.
  */
-export function selectHistory(records, { range, query = '' } = {}) {
+const hasValue = (v) => typeof v === 'number' && Number.isFinite(v)
+export const recordHasMissing = (record) =>
+    (record.items ?? []).some((item) => !hasValue(item.energyKcal) || !hasValue(item.proteinG))
+
+/**
+ * Entries for the History list: records in range; with a query only records that have at
+ * least one matching food; with `missingOnly` only records with a missing value (DH-FH-003 R-3).
+ * Each entry is `{ record, matchIds }`.
+ */
+export function selectHistory(records, { range, query = '', missingOnly = false } = {}) {
     const searching = normalizeSearch(query) !== ''
     return (records ?? [])
         .filter((record) => inRange(record.date, range))
+        .filter((record) => !missingOnly || recordHasMissing(record))
         .map((record) => ({ record, matchIds: searching ? matchingItemIds(record, query) : [] }))
         .filter((entry) => !searching || entry.matchIds.length > 0)
         .sort((a, b) => compareHistory(a.record, b.record))
@@ -123,4 +133,33 @@ export function countByDate(entries) {
     const counts = new Map()
     for (const { record } of entries) counts.set(record.date, (counts.get(record.date) ?? 0) + 1)
     return counts
+}
+
+/**
+ * Weekly Recap (DH-FH-003 R-1, R-2, R-4) for 'this-week' or 'last-week'; null for other ranges.
+ * Counts logging activity only, from every saved record in the week (never the searched or
+ * filtered rows): distinct dates with a record, records, and records with a missing value.
+ * This week counts the days from Monday to today; days that have not happened are not counted.
+ * Nothing is added up, so the recap never reads as intake.
+ */
+export function weeklyRecap(records, rangeKey, today) {
+    if (rangeKey !== 'this-week' && rangeKey !== 'last-week') return null
+    const range = historyRange(rangeKey, today)
+    const to = rangeKey === 'this-week' ? today : range.to
+    const inWeek = (records ?? []).filter((r) => inRange(r.date, { from: range.from, to }))
+    const dayCount = rangeKey === 'this-week' ? daysBetween(range.from, today) + 1 : 7
+    return {
+        key: rangeKey,
+        from: range.from,
+        to: range.to,
+        daysWithRecords: new Set(inWeek.map((r) => r.date)).size,
+        dayCount,
+        records: inWeek.length,
+        recordsWithMissing: inWeek.filter(recordHasMissing).length,
+    }
+}
+
+function daysBetween(from, to) {
+    const t = (d) => { const [y, m, day] = d.split('-').map(Number); return Date.UTC(y, m - 1, day) }
+    return Math.round((t(to) - t(from)) / 86400000)
 }

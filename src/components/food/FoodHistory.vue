@@ -2,10 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import GlassCard from '../ui/GlassCard.vue'
+import WeeklyRecap from './WeeklyRecap.vue'
 import { api, ApiError } from '../../api/index.js'
 import {
     HISTORY_RANGES, DEFAULT_HISTORY_RANGE, isHistoryRange, historyRange, normalizeSearch,
-    selectHistory, paginate, groupByDate, countDays, countByDate,
+    selectHistory, paginate, groupByDate, countDays, countByDate, weeklyRecap,
 } from '../../services/foodHistory.js'
 import { formatKcal, formatGrams, formatDateRange, plural } from '../../utils/format.js'
 
@@ -13,8 +14,10 @@ import { formatKcal, formatGrams, formatDateRange, plural } from '../../utils/fo
  * Food History (DH-FH-001 P0, D-087 to D-092). A simple table of what was logged: one row per
  * food, the rows of one entry grouped with one Edit action, the date once per day. Values are
  * shown per food only (a number, including 0, or "Not provided"); History never adds up a
- * day or a range, so nothing here reads as a full day's intake. Range, search and page live
- * in the URL (?view=history&range=…&q=…&page=…) so Back works and editing can return here.
+ * day or a range, so nothing here reads as a full day's intake. Range, search, the missing
+ * values filter and page live in the URL (?view=history&range=…&q=…&missing=1&page=…) so Back
+ * works and editing can return here. DH-FH-003: segmented range control, Weekly Recap for
+ * This week and Last week, missing values filter.
  */
 const props = defineProps({
     today: { type: String, required: true },
@@ -28,21 +31,20 @@ const router = useRouter()
 const rangeKey = computed(() => (isHistoryRange(route.query.range) ? route.query.range : DEFAULT_HISTORY_RANGE))
 const query = computed(() => String(route.query.q ?? ''))
 const searching = computed(() => normalizeSearch(query.value) !== '')
+const missingOnly = computed(() => route.query.missing === '1')
 const range = computed(() => historyRange(rangeKey.value, props.today))
 const currentYear = computed(() => Number(props.today.slice(0, 4)))
 
-function rangeText(key) {
-    const r = historyRange(key, props.today)
-    if (key === 'this-month') {
+/** The selected period under the range control: "16–22 Nov 2026", "November 2026". */
+const periodLabel = computed(() => {
+    const r = range.value
+    if (rangeKey.value === 'all') return 'All saved records'
+    if (rangeKey.value === 'this-month') {
         const [y, m] = r.from.split('-').map(Number)
-        return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', year: 'numeric' })
+        return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'long', year: 'numeric' })
     }
-    return r.from ? formatDateRange(r.from, r.to, currentYear.value) : ''
-}
-const rangeOptions = computed(() => HISTORY_RANGES.map((r) => {
-    const dates = rangeText(r.key)
-    return { key: r.key, label: dates ? `${r.label} · ${dates}` : r.label }
-}))
+    return formatDateRange(r.from, r.to, null)
+})
 const rangePhrase = computed(() => ({
     'this-week': 'this week', 'last-week': 'last week', 'this-month': 'this month', all: 'your records',
 })[rangeKey.value])
@@ -64,15 +66,19 @@ async function load() {
 }
 onMounted(load)
 
-const entries = computed(() => selectHistory(records.value, { range: range.value, query: query.value }))
+const entries = computed(() => selectHistory(records.value, { range: range.value, query: query.value, missingOnly: missingOnly.value }))
+// the recap describes the whole week, never the searched or filtered rows (DH-FH-003 §6)
+const recap = computed(() => weeklyRecap(records.value, rangeKey.value, props.today))
 const pageInfo = computed(() => paginate(entries.value, route.query.page))
 const groups = computed(() => groupByDate(pageInfo.value.items))
 const dayCounts = computed(() => countByDate(entries.value))
 
 const summary = computed(() => {
-    const n = entries.value.length
-    if (searching.value) return `${plural(n, 'entry', 'entries')} with “${query.value.trim()}” in ${rangePhrase.value}`
-    return `${plural(n, 'entry', 'entries')} on ${plural(countDays(entries.value), 'day')}`
+    const n = plural(entries.value.length, 'entry', 'entries')
+    const missing = missingOnly.value ? ' with missing values' : ''
+    if (searching.value) return `${n}${missing} matching “${query.value.trim()}” in ${rangePhrase.value}`
+    if (missingOnly.value) return `${n}${missing} in ${rangePhrase.value}`
+    return `${n} on ${plural(countDays(entries.value), 'day')}`
 })
 
 // URL updates: search replaces (no history entry per key press), range and page push
@@ -95,10 +101,18 @@ function clearSearch() {
     searchInput.value = ''
     setQuery({ q: undefined, page: undefined })
 }
-const onRange = (event) => setQuery({ range: event.target.value, page: undefined })
+const onRange = (key) => setQuery({ range: key, page: undefined })
 const searchAll = () => setQuery({ range: 'all', page: undefined })
+const onMissing = (event) => setQuery({ missing: event.target.checked ? '1' : undefined, page: undefined })
+const clearMissing = () => setQuery({ missing: undefined, page: undefined })
 
 const listTop = ref(null)
+// Review records: turn on the missing values filter, keep range and search, open nothing
+async function reviewMissing() {
+    await setQuery({ missing: '1', page: undefined })
+    await nextTick()
+    listTop.value?.focus()
+}
 async function goToPage(n) {
     await setQuery({ page: n > 1 ? String(n) : undefined })
     await nextTick()
@@ -151,6 +165,20 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
 <template>
     <GlassCard class="history" icon="pi-history" title="Food history"
         subtitle="Find, check and correct what you logged. Day totals stay on Daily Log.">
+        <fieldset class="range-switch">
+            <legend class="sr-only">Date range</legend>
+            <div class="range-switch__options">
+                <label v-for="r in HISTORY_RANGES" :key="r.key" :class="['range-switch__option', { 'is-selected': rangeKey === r.key }]">
+                    <input type="radio" name="history-range" :value="r.key" :checked="rangeKey === r.key"
+                        class="range-switch__input" @change="onRange(r.key)">
+                    <span>{{ r.label }}</span>
+                </label>
+            </div>
+            <p class="range-switch__period" aria-live="polite">{{ periodLabel }}</p>
+        </fieldset>
+
+        <WeeklyRecap v-if="!loading && !loadError && recap" :recap="recap" class="history__recap" @review="reviewMissing" />
+
         <div class="history__tools">
             <div class="history__search">
                 <label class="sr-only" for="history-search">Search foods by name</label>
@@ -158,12 +186,11 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
                 <input id="history-search" v-model="searchInput" type="search" placeholder="Search foods"
                     autocomplete="off" enterkeyhint="search" @input="onSearchInput" @search="onSearchInput">
             </div>
-            <div class="history__range">
-                <label class="sr-only" for="history-range">Date range</label>
-                <select id="history-range" :value="rangeKey" @change="onRange">
-                    <option v-for="o in rangeOptions" :key="o.key" :value="o.key">{{ o.label }}</option>
-                </select>
-            </div>
+            <label :class="['missing-filter', { 'is-on': missingOnly }]">
+                <input type="checkbox" class="missing-filter__input" :checked="missingOnly" @change="onMissing">
+                <span class="missing-filter__box" aria-hidden="true"><i class="pi pi-check"></i></span>
+                <span>Missing nutrition values</span>
+            </label>
         </div>
 
         <p v-if="loading" class="info-bar" role="status">
@@ -184,7 +211,17 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
 
             <!-- empty states -->
             <div v-if="!entries.length" class="history-empty">
-                <template v-if="searching">
+                <template v-if="missingOnly">
+                    <h3 class="history-empty__title">No records match these filters</h3>
+                    <p class="history-empty__text">
+                        {{ searching ? `No record in ${rangePhrase} has both “${query.trim()}” and a missing value.` : `Every record in ${rangePhrase} has Energy and Protein values.` }}
+                    </p>
+                    <div class="form-actions">
+                        <button v-if="searching" class="secondary" type="button" @click="clearSearch">Clear search</button>
+                        <button class="secondary" type="button" @click="clearMissing">Show all records in this period</button>
+                    </div>
+                </template>
+                <template v-else-if="searching">
                     <h3 class="history-empty__title">No foods match “{{ query.trim() }}”</h3>
                     <p class="history-empty__text">Nothing with that name was logged in {{ rangePhrase }}. Check the spelling or search a wider range.</p>
                     <div class="form-actions">
@@ -306,11 +343,139 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
     --history-cols: minmax(0, 1fr) 6.5rem 6.5rem 6.5rem;
 }
 
+/* segmented range control (DH-FH-003 §3): native radios, so arrow keys and the selected state work */
+.range-switch {
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.range-switch__options {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid rgb(255 255 255 / 85%);
+    border-radius: 16px;
+    background: rgb(255 255 255 / 55%);
+    box-shadow: 0 2px 10px rgb(52 45 92 / 6%);
+}
+
+.range-switch__option {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border-radius: 12px;
+    color: var(--rp-text);
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.range-switch__option:hover {
+    color: var(--rp-ink);
+    background: rgb(255 255 255 / 75%);
+}
+
+.range-switch__option.is-selected {
+    color: #ffffff;
+    background: var(--brand-action);
+    box-shadow: 0 4px 12px rgb(106 82 158 / 22%);
+}
+
+.range-switch__input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.range-switch__option:has(.range-switch__input:focus-visible) {
+    outline: 2px solid var(--brand-action);
+    outline-offset: 2px;
+}
+
+.range-switch__period {
+    margin: 0.5rem 0 0;
+    color: var(--rp-ink);
+    font-weight: 600;
+}
+
+.history__recap {
+    margin-bottom: 1rem;
+}
+
 .history__tools {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.75rem;
     margin-bottom: 0.75rem;
+}
+
+/* missing values filter: a checkbox shown as a chip */
+.missing-filter {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 46px;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--rp-field-border);
+    border-radius: 12px;
+    color: var(--rp-ink);
+    background-color: var(--glass-field-bg);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.missing-filter.is-on {
+    border-color: var(--brand-action);
+    color: var(--brand-action);
+    background: rgb(233 225 250 / 80%);
+}
+
+.missing-filter__input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.missing-filter:has(.missing-filter__input:focus-visible) {
+    outline: 2px solid var(--brand-action);
+    outline-offset: 2px;
+}
+
+.missing-filter__box {
+    display: inline-grid;
+    width: 1.125rem;
+    height: 1.125rem;
+    place-items: center;
+    border: 1.5px solid var(--rp-field-border);
+    border-radius: 5px;
+    background: #ffffff;
+}
+
+.missing-filter__box .pi {
+    visibility: hidden;
+    font-size: 0.6875rem;
+}
+
+.missing-filter.is-on .missing-filter__box {
+    border-color: var(--brand-action);
+    color: #ffffff;
+    background: var(--brand-action);
+}
+
+.missing-filter.is-on .missing-filter__box .pi {
+    visibility: visible;
 }
 
 .history__search {
@@ -329,13 +494,7 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
     pointer-events: none;
 }
 
-.history__range {
-    flex: 0 1 17rem;
-    min-width: 0;
-}
-
-input,
-select {
+input:not([type="radio"], [type="checkbox"]) {
     width: 100%;
     min-width: 0;
     min-height: 46px;
@@ -347,7 +506,7 @@ select {
     font-size: 1rem; /* 16px keeps mobile browsers from zooming on focus */
 }
 
-input {
+input[type="search"] {
     padding-left: 2.375rem;
 }
 
@@ -355,8 +514,7 @@ input::placeholder {
     color: var(--rp-muted);
 }
 
-input:focus-visible,
-select:focus-visible {
+input[type="search"]:focus-visible {
     outline: none;
     border-color: var(--rp-lavender-strong);
     box-shadow: 0 0 0 3px rgb(106 82 158 / 25%);
@@ -689,7 +847,18 @@ mark {
         min-height: 44px;
     }
 
-    .history__range {
+    /* two rows of two on narrow screens */
+    .range-switch__options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .range-switch__option {
+        padding-inline: 0.5rem;
+    }
+
+    .missing-filter {
         flex: 1 1 100%;
     }
 }
