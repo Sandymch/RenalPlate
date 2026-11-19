@@ -5,6 +5,7 @@ import ChipSelect from '../ui/ChipSelect.vue'
 import { api, ApiError } from '../../api/index.js'
 import { ALLERGEN_LIST_SOURCE } from '../../config/allergenCategories.js'
 import { formatDate } from '../../utils/format.js'
+import { localToday } from '../../utils/dates.js'
 
 /**
  * Dietary Needs & Preferences (D-015). Optional; loads and saves through the API on its own.
@@ -22,7 +23,7 @@ const errors = ref({})
 const saving = ref(false)
 const feedback = ref('')
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localToday() // local calendar day, not the UTC day (D-073)
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
 async function load() {

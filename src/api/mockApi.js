@@ -17,8 +17,11 @@ import {
     validateDietaryNeeds,
 } from '../utils/goalValidation.js'
 import { createId as defaultCreateId } from '../utils/id.js'
+import { localToday } from '../utils/dates.js'
 import { V1_KEY, SCHEMA_VERSION, emptyStore, migrateV1ToV2 } from './migrateV1.js'
 import { validationFailed, notFound, conflict, unavailable } from './errors.js'
+import { validateFoodRecord } from '../utils/foodValidation.js'
+import { demoSuggestions } from '../config/demoFoods.js'
 
 export const MOCK_STORE_KEY = 'renalplate:mock-api:v2'
 
@@ -36,7 +39,7 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
     let failNextWith = null
 
     const nowIso = () => now().toISOString()
-    const today = () => nowIso().slice(0, 10)
+    const today = () => localToday(now()) // local calendar day, not the UTC day (D-073)
     const meta = () => ({ schemaVersion: SCHEMA_VERSION, rulesVersion: RULES_VERSION, computedBy: 'client' })
     const respond = (data) => ({ data: clone(data), meta: meta() })
 
@@ -60,7 +63,10 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
         if (raw) {
             try {
                 const store = JSON.parse(raw)
-                if (store?.schemaVersion === SCHEMA_VERSION) return store
+                if (store?.schemaVersion === SCHEMA_VERSION) {
+                    if (!Array.isArray(store.foodRecords)) store.foodRecords = [] // added with the Food Log
+                    return store
+                }
             } catch {
                 // fall through: corrupt v2 is rebuilt from v1 below; v1 itself is never modified
             }
@@ -244,6 +250,79 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
             store.customGoal = { ...value, updatedAt: nowIso() }
             save(store)
             return respond(store.customGoal)
+        }),
+
+        // ---- Food Log (plan v2 C-9). Records are keyed by local calendar date (D-073). ----
+
+        listFoodRecords: ({ date } = {}) => call(() => {
+            const items = load().foodRecords
+                .filter((r) => !date || r.date === date)
+                .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+            return respond({ items, total: items.length })
+        }),
+
+        getFoodRecord: (id) => call(() => {
+            const record = load().foodRecords.find((r) => r.id === id)
+            if (!record) throw notFound('That food record was not found.')
+            return respond(record)
+        }),
+
+        createFoodRecord: (body) => call(() => {
+            const { value, errors } = validateFoodRecord(body, { today: today() })
+            if (hasErrors(errors)) throw validationFailed(errors)
+            const store = load()
+            const stamp = nowIso()
+            const record = {
+                id: createId(),
+                ...value,
+                items: value.items.map((item) => ({ ...item, id: createId() })),
+                version: 1,
+                createdAt: stamp,
+                updatedAt: stamp,
+            }
+            store.foodRecords.push(record)
+            save(store)
+            return respond(record)
+        }),
+
+        /** Replaces the record in place (A-8): same id, version + 1, never a second meal. */
+        updateFoodRecord: (id, body, { expectedVersion } = {}) => call(() => {
+            const store = load()
+            const index = store.foodRecords.findIndex((r) => r.id === id)
+            if (index === -1) throw notFound('That food record was not found.')
+            const existing = store.foodRecords[index]
+            if (expectedVersion != null && existing.version !== expectedVersion) {
+                throw conflict('This record changed since you opened it. Reload it and try again.')
+            }
+            const { value, errors } = validateFoodRecord(body, { today: today() })
+            if (hasErrors(errors)) throw validationFailed(errors)
+            const keptIds = new Set(existing.items.map((item) => item.id))
+            const record = {
+                ...existing,
+                ...value,
+                items: value.items.map((item) => ({ ...item, id: item.id && keptIds.has(item.id) ? item.id : createId() })),
+                version: existing.version + 1,
+                updatedAt: nowIso(),
+            }
+            store.foodRecords[index] = record
+            save(store)
+            return respond(record)
+        }),
+
+        deleteFoodRecord: (id) => call(() => {
+            const store = load()
+            const index = store.foodRecords.findIndex((r) => r.id === id)
+            if (index === -1) throw notFound('That food record was not found.')
+            const [removed] = store.foodRecords.splice(index, 1)
+            save(store)
+            return respond({ id: removed.id, date: removed.date })
+        }),
+
+        /** Demo only (D-055): fixed samples, never based on the photos. `null` = demo failure. */
+        recognizeDemo: ({ scenario = 'normal' } = {}) => call(() => {
+            const items = demoSuggestions(scenario)
+            if (items === null) throw unavailable('Demo recognition failed. Try again or add foods yourself.')
+            return respond({ items, demo: true })
         }),
 
         previewReferencePlan: (inputs) => call(() => respond(calculateReferencePlan(inputs, nutritionRules))),

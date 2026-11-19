@@ -8,6 +8,7 @@ import DietaryNeedsCard from '../components/goals/DietaryNeedsCard.vue'
 import { api, ApiError } from '../api/index.js'
 import { CKD_STAGES, RULES_VERSION, nutritionRules } from '../config/nutritionRules.js'
 import { calculateReferencePlan } from '../services/nutritionCalculator.js'
+import { localToday } from '../utils/dates.js'
 import {
     energyText, proteinText, formatKg, formatExchanges, formatDate, formatDateTime,
     nutrientStatusText, SOURCE_LABELS,
@@ -16,7 +17,7 @@ import {
 const stages = CKD_STAGES
 const sexLabels = { male: 'Male', female: 'Female', prefer_not_to_say: 'Prefer not to say' }
 const dialysisLabels = { no: 'No', yes: 'Yes', unknown: 'Not sure' }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localToday() // local calendar day, not the UTC day (D-073)
 
 // ---- data loaded through the API (mock now, teammate's backend later; D-047) ----
 const loading = ref(true)

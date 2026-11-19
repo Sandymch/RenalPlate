@@ -46,5 +46,14 @@ export function createHttpApi({ baseUrl, fetchImpl = globalThis.fetch } = {}) {
         previewReferencePlan: (inputs) => request('POST', '/reference-plan/preview', inputs),
         listGoalPlans: () => request('GET', '/goal-plans'),
         createGoalPlan: (body) => request('POST', '/goal-plans', body),
+        listFoodRecords: ({ date } = {}) =>
+            request('GET', `/food-records${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+        getFoodRecord: (id) => request('GET', `/food-records/${encodeURIComponent(id)}`),
+        createFoodRecord: (body) => request('POST', '/food-records', body),
+        updateFoodRecord: (id, body, { expectedVersion } = {}) =>
+            request('PUT', `/food-records/${encodeURIComponent(id)}`, { ...body, expectedVersion }),
+        deleteFoodRecord: (id) => request('DELETE', `/food-records/${encodeURIComponent(id)}`),
+        // recognition is a demo in this phase; the real service will take uploaded photos
+        recognizeDemo: (body = {}) => request('POST', '/recognition/demo', body),
     }
 }

@@ -31,6 +31,7 @@ export function emptyStore() {
         goalPlans: [],
         activePlanId: null,
         migration: null,
+        foodRecords: [], // Food Log (plan v2 C-1); stores created before it get [] on load
     }
 }
 
