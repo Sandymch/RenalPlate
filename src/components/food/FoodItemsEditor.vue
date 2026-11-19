@@ -1,7 +1,8 @@
 <script setup>
 import { nextTick } from 'vue'
 import { FOOD_UNITS } from '../../config/foodUnits.js'
-import { blankItem, onFieldEdited, confirmItemCheck } from '../../utils/foodDraft.js'
+import { blankItem, onFieldEdited, confirmItemCheck, setEnergyText, setEnergyUnit } from '../../utils/foodDraft.js'
+import { ENERGY_UNITS, kjToKcal, parseEnergyNumber, formatEnergyInput } from '../../utils/energyUnits.js'
 
 /**
  * Review foods & portions: the editable food list shared by Manual Log, Food Photo and
@@ -22,12 +23,35 @@ function edited(item, field) {
     onFieldEdited(item, field)
 }
 
+// energy box (D-093, D-094): typing is a value edit, switching the unit is not
+function energyTyped(item, value) {
+    setEnergyText(item, value)
+    onFieldEdited(item, 'energyKcal')
+}
+const energyUnitChanged = (item, unit) => setEnergyUnit(item, unit)
+
+/** In kJ mode, the kcal amount that will be saved (one decimal, as validation stores it). */
+function savedKcal(item) {
+    if (item.energyUnit !== 'kJ') return null
+    const kj = parseEnergyNumber(item.energyText)
+    return kj === null ? null : formatEnergyInput(kjToKcal(kj), 'kcal')
+}
+
+/** The large-value prompt, in the unit the user typed. */
+function checkText(checks, item, i, field) {
+    const text = err(checks, i, field)
+    if (!text || field !== 'energyKcal' || item.energyUnit !== 'kJ') return text
+    const kj = parseEnergyNumber(item.energyText)
+    if (kj === null) return text
+    return `${item.energyText.trim()} kJ (about ${Math.round(kjToKcal(kj))} kcal) for one item is high. Is this right?`
+}
+
 function keepValue(item, field) {
     if (!item.confirmedChecks.includes(field)) item.confirmedChecks.push(field)
 }
 
 async function addItem() {
-    const item = blankItem()
+    const item = blankItem(items.value.at(-1)?.energyUnit) // same unit as the food above (D-094)
     items.value.push(item)
     await nextTick()
     document.getElementById(fieldId(item, 'name'))?.focus()
@@ -45,6 +69,7 @@ async function removeItem(index) {
 const describedBy = (item, i, field, errors, checks) => [
     err(errors, i, field) ? `${fieldId(item, field)}-error` : null,
     err(checks, i, field) ? `${fieldId(item, field)}-check` : null,
+    field === 'energyKcal' && savedKcal(item) !== null ? `${fieldId(item, field)}-saved` : null,
     field === 'energyKcal' || field === 'proteinG' ? 'values-hint' : null,
 ].filter(Boolean).join(' ') || undefined
 </script>
@@ -110,17 +135,25 @@ const describedBy = (item, i, field, errors, checks) => [
                         <span v-if="err(errors, i, 'unit')" :id="`${fieldId(item, 'unit')}-error`" class="field-error">{{ err(errors, i, 'unit') }}</span>
                     </div>
 
-                    <div class="field">
-                        <label class="field-label" :for="fieldId(item, 'energyKcal')">Energy (kcal) <small>Optional</small></label>
-                        <input :id="fieldId(item, 'energyKcal')" v-model="item.energyKcal" type="text" inputmode="decimal"
-                            placeholder="Not provided"
-                            :aria-invalid="Boolean(err(errors, i, 'energyKcal'))"
-                            :aria-describedby="describedBy(item, i, 'energyKcal', errors, checks)"
-                            @input="edited(item, 'energyKcal')">
+                    <div class="field field--energy">
+                        <label class="field-label" :for="fieldId(item, 'energyKcal')">Energy <small>Optional</small></label>
+                        <div class="energy-input">
+                            <input :id="fieldId(item, 'energyKcal')" :value="item.energyText" type="text" inputmode="decimal"
+                                placeholder="Not provided"
+                                :aria-invalid="Boolean(err(errors, i, 'energyKcal'))"
+                                :aria-describedby="describedBy(item, i, 'energyKcal', errors, checks)"
+                                @input="energyTyped(item, $event.target.value)">
+                            <select :id="fieldId(item, 'energyUnit')" :value="item.energyUnit" aria-label="Energy unit"
+                                @change="energyUnitChanged(item, $event.target.value)">
+                                <option v-for="u in ENERGY_UNITS" :key="u" :value="u">{{ u }}</option>
+                            </select>
+                        </div>
+                        <span v-if="savedKcal(item) !== null && !err(errors, i, 'energyKcal')" :id="`${fieldId(item, 'energyKcal')}-saved`"
+                            class="field-hint">Saved as {{ savedKcal(item) }} kcal.</span>
                         <span v-if="err(errors, i, 'energyKcal')" :id="`${fieldId(item, 'energyKcal')}-error`" class="field-error">{{ err(errors, i, 'energyKcal') }}</span>
                     </div>
 
-                    <div class="field">
+                    <div class="field field--protein">
                         <label class="field-label" :for="fieldId(item, 'proteinG')">Protein (g) <small>Optional</small></label>
                         <input :id="fieldId(item, 'proteinG')" v-model="item.proteinG" type="text" inputmode="decimal"
                             placeholder="Not provided"
@@ -135,7 +168,7 @@ const describedBy = (item, i, field, errors, checks) => [
                 <template v-for="field in ['quantity', 'energyKcal', 'proteinG']" :key="field">
                     <p v-if="err(checks, i, field)" :id="`${fieldId(item, field)}-check`" class="prompt">
                         <i class="pi pi-question-circle" aria-hidden="true"></i>
-                        <span>{{ err(checks, i, field) }}</span>
+                        <span>{{ checkText(checks, item, i, field) }}</span>
                         <button class="link-button" type="button" @click="keepValue(item, field)">Yes, keep it</button>
                     </p>
                 </template>
@@ -243,7 +276,8 @@ const describedBy = (item, i, field, errors, checks) => [
 
 .item-fields {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* energy is wider: its box shares the column with the kcal / kJ selector (D-093) */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
     gap: 0.75rem 1rem;
 }
 
@@ -265,6 +299,33 @@ select {
     border-radius: 12px;
     color: var(--rp-ink);
     background-color: var(--glass-field-bg);
+}
+
+.energy-input {
+    display: flex;
+    min-width: 0;
+}
+
+.energy-input input {
+    flex: 1 1 auto;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.energy-input select {
+    flex: 0 0 4.75rem;
+    width: 4.75rem;
+    margin-left: -1px;
+    padding-right: 0.5rem;
+    padding-left: 0.625rem;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.energy-input input:focus-visible,
+.energy-input select:focus-visible {
+    position: relative;
+    z-index: 1;
 }
 
 input::placeholder {
@@ -322,10 +383,19 @@ select:focus-visible {
     justify-self: start;
 }
 
-@media (max-width: 640px) {
+/* below about 760px four columns cut off "Not provided": two columns, energy and protein a row each */
+@media (max-width: 760px) {
     .item-fields {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
+    .field--energy,
+    .field--protein {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 640px) {
 
     input,
     select {

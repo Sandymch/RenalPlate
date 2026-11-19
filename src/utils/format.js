@@ -81,5 +81,25 @@ export function formatShortDate(date) {
     })
 }
 
+/**
+ * Calendar date range for labels, in the reader's locale: "Nov 16 – 22" (en-US) or
+ * "16–22 Nov" (en-AU). The year is added when the range crosses a year or is not in `currentYear`.
+ */
+export function formatDateRange(from, to, currentYear) {
+    if (!from || !to) return null
+    const toUtc = (date) => {
+        const [y, m, d] = date.slice(0, 10).split('-').map(Number)
+        return new Date(Date.UTC(y, m - 1, d))
+    }
+    const a = toUtc(from)
+    const b = toUtc(to)
+    const withYear = a.getUTCFullYear() !== b.getUTCFullYear() ||
+        (currentYear != null && a.getUTCFullYear() !== Number(currentYear))
+    const fmt = new Intl.DateTimeFormat(undefined, {
+        timeZone: 'UTC', day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}),
+    })
+    return fmt.formatRange(a, b)
+}
+
 /** "1 item" / "3 items" */
-export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+export const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`

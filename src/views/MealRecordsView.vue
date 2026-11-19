@@ -8,6 +8,7 @@ import FoodRecordCard from '../components/food/FoodRecordCard.vue'
 import AddFoodMenu from '../components/food/AddFoodMenu.vue'
 import DateNavigator from '../components/food/DateNavigator.vue'
 import FoodEntryFlow from '../components/food/FoodEntryFlow.vue'
+import FoodHistory from '../components/food/FoodHistory.vue'
 import { api, ApiError } from '../api/index.js'
 import { dayTotals } from '../services/foodTotals.js'
 import { localToday, isCalendarDate, isFutureDate } from '../utils/dates.js'
@@ -16,11 +17,18 @@ import { formatLongDate, formatDate, formatTimestampDate, SOURCE_LABELS } from '
 /**
  * Food Log date view (plan v2 C-8, F2). Route stays /meal-records (D-059); the date lives in
  * ?date=YYYY-MM-DD so a day can be bookmarked and the browser Back button works.
- * The same view is History (v0.1 §5): any past date, never a future one (D-066).
- * The add and edit flow arrives in F3 to F5 (?mode=new / ?edit=id on this route).
+ * Any past date can be opened, never a future one (D-066). Add and edit run on this route
+ * (?mode=new / ?edit=id). ?view=history switches to Food History (DH-FH-001, D-087); editing
+ * from History carries ?from=history plus its range, search and page, so save, cancel and
+ * delete return to the same list (D-092).
  */
 const route = useRoute()
 const router = useRouter()
+
+const view = computed(() => (route.query.view === 'history' ? 'history' : 'daily'))
+const fromHistory = computed(() => route.query.from === 'history')
+const HISTORY_KEYS = ['range', 'q', 'page']
+const historyQuery = () => Object.fromEntries(HISTORY_KEYS.filter((k) => route.query[k]).map((k) => [k, route.query[k]]))
 
 const today = ref(localToday())
 
@@ -53,14 +61,15 @@ async function load() {
     }
 }
 
-// a missing, invalid or future date in the URL becomes today (kept as a calendar date)
-watch(() => route.query.date, (raw) => {
+// a missing, invalid or future date in the URL becomes today (kept as a calendar date);
+// the day is (re)loaded when the date changes or when Daily Log is shown again
+watch(() => [route.query.date, view.value], ([raw, v], old) => {
     today.value = localToday()
     if (raw !== undefined && raw !== selectedDate.value) {
         router.replace({ query: { ...route.query, date: selectedDate.value } })
         return
     }
-    load()
+    if (v === 'daily' && (!old || old[0] !== raw || old[1] !== v)) load()
 }, { immediate: true })
 
 const totals = computed(() => dayTotals(records.value, selectedDate.value))
@@ -110,14 +119,25 @@ function onMethod(method) {
     router.push({ query: { date: selectedDate.value, mode: 'new', method } })
 }
 
-// edit flow arrives in F5; the entry point is already here (DH-FL-002 §5)
 function onEdit(record) {
     router.push({ query: { date: selectedDate.value, edit: record.id } })
 }
+function onEditFromHistory(record) {
+    router.push({ query: { date: record.date, edit: record.id, from: 'history', ...historyQuery() } })
+}
+const openDay = (date) => router.push({ query: { date } })
+
+// where a flow returns to: History when it was opened from there, otherwise the day
+const returnQuery = (date) => (fromHistory.value ? { view: 'history', ...historyQuery() } : { date })
 
 function backToLog() {
-    router.push({ query: { date: selectedDate.value } })
+    router.push({ query: returnQuery(selectedDate.value) })
 }
+
+const viewLinks = computed(() => {
+    const date = isCalendarDate(String(route.query.date ?? '')) ? { date: route.query.date } : {}
+    return { daily: { query: date }, history: { query: { view: 'history', ...date } } }
+})
 
 // after saving: back to the same date, with the new record and updated totals (v0.1 §4)
 const savedMessage = ref('')
@@ -137,8 +157,9 @@ async function onSaved(record, info = {}) {
     }
     savedId.value = record.id
     savedDate.value = record.date
-    await router.push({ query: { date: record.date } })
-    await load() // the date watcher only reloads when the date changes; wait so the banner exists
+    const toHistory = fromHistory.value
+    await router.push({ query: returnQuery(record.date) })
+    if (!toHistory) await load() // the date watcher only reloads when the date changes; wait so the banner exists
     await nextTick()
     savedBanner.value?.focus()
 }
@@ -146,15 +167,17 @@ async function onDeleted({ date }) {
     savedMessage.value = `Record deleted from ${formatLongDate(date)}. Your day total is updated.`
     savedId.value = null
     savedDate.value = date
-    await router.push({ query: { date } })
-    await load()
+    const toHistory = fromHistory.value
+    await router.push({ query: returnQuery(date) })
+    if (!toHistory) await load()
     await nextTick()
     savedBanner.value?.focus()
 }
 
 // the message belongs to that save only: it goes when the user opens a flow or another date
-watch(() => route.query, (q) => {
-    if (q.mode || q.edit || (savedDate.value && q.date && q.date !== savedDate.value)) savedMessage.value = ''
+watch(() => route.query, (q, old) => {
+    const switchedView = old && !old.mode && !old.edit && (q.view ?? '') !== (old.view ?? '')
+    if (q.mode || q.edit || switchedView || (savedDate.value && q.date && q.date !== savedDate.value)) savedMessage.value = ''
 })
 </script>
 
@@ -163,11 +186,22 @@ watch(() => route.query, (q) => {
         <div class="food-page">
             <header class="page-head">
                 <div class="page-intro">
-                    <p class="eyebrow">Daily log</p>
+                    <p class="eyebrow">{{ view === 'history' && !mode ? 'History' : 'Daily log' }}</p>
                     <h1>Food Log</h1>
                 </div>
-                <DateNavigator v-if="!mode" :date="selectedDate" :today="today" @change="onDateChange" />
+                <DateNavigator v-if="!mode && view === 'daily'" :date="selectedDate" :today="today" @change="onDateChange" />
             </header>
+
+            <nav v-if="!mode" class="view-switch" aria-label="Food Log views">
+                <RouterLink class="view-switch__item" :to="viewLinks.daily" :aria-current="view === 'daily' ? 'page' : undefined">
+                    <i class="pi pi-calendar" aria-hidden="true"></i>
+                    Daily log
+                </RouterLink>
+                <RouterLink class="view-switch__item" :to="viewLinks.history" :aria-current="view === 'history' ? 'page' : undefined">
+                    <i class="pi pi-history" aria-hidden="true"></i>
+                    History
+                </RouterLink>
+            </nav>
 
             <FoodEntryFlow v-if="mode === 'manual' || mode === 'photo'" :key="mode" :date="selectedDate" :method="mode"
                 @cancel="backToLog" @saved="onSaved" />
@@ -184,6 +218,16 @@ watch(() => route.query, (q) => {
                     <button class="secondary" type="button" @click="backToLog">Back to Food Log</button>
                 </div>
             </GlassCard>
+
+            <template v-else-if="view === 'history'">
+                <p v-if="savedMessage" ref="savedBanner" class="saved-banner" role="status" tabindex="-1">
+                    <i class="pi pi-check-circle" aria-hidden="true"></i>
+                    <span>{{ savedMessage }}</span>
+                    <button class="link-button" type="button" aria-label="Dismiss message" @click="savedMessage = ''">Dismiss</button>
+                </p>
+                <FoodHistory :today="today" :highlight-id="savedMessage ? savedId : null"
+                    @edit="onEditFromHistory" @open-day="openDay" />
+            </template>
 
             <template v-else>
                 <p v-if="loading" class="info-bar" role="status">
@@ -329,6 +373,44 @@ watch(() => route.query, (q) => {
 
 h1 {
     margin: 0;
+}
+
+/* Daily log / History switch (D-087) */
+.view-switch {
+    display: inline-flex;
+    justify-self: start;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid rgb(255 255 255 / 80%);
+    border-radius: 16px;
+    background: rgb(255 255 255 / 55%);
+    box-shadow: 0 2px 10px rgb(52 45 92 / 6%);
+}
+
+.view-switch__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border-radius: 12px;
+    color: var(--rp-text);
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.view-switch__item .pi {
+    font-size: 0.875rem;
+}
+
+.view-switch__item:hover {
+    color: var(--rp-ink);
+    background: rgb(255 255 255 / 70%);
+}
+
+.view-switch__item[aria-current="page"] {
+    color: var(--rp-lavender-strong);
+    background: rgb(233 225 250 / 95%);
 }
 
 /* list and context side by side on wide screens, so the list keeps a readable width */

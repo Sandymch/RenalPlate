@@ -6,18 +6,26 @@
  * - `basis`: the quantity and unit the nutrition values belong to. It is set when the item
  *   is checked (Continue, or loaded from a saved record or a demo suggestion). If the
  *   portion changes later while values exist, the item needs a "Check values" (D-064).
+ * - `energyUnit`, `energyText`: the energy box (DQ-FL-005 O1, D-093, D-094). `energyKcal` stays
+ *   the one energy amount, always in kcal, so validation, review, saving and totals are
+ *   unchanged. Typing in kJ converts without rounding (rounding happens once, at validation);
+ *   switching the unit only redraws the box and never changes the amount. Both fields are UI
+ *   only and are not sent to the API.
  * No Vue imports.
  */
 import { validateFoodItem } from './foodValidation.js'
+import { isEnergyUnit, kjToKcal, parseEnergyNumber, formatEnergyInput } from './energyUnits.js'
 
 let counter = 0
 const nextKey = () => `draft-${Date.now().toString(36)}-${(counter += 1)}`
 
 const text = (v) => (v === null || v === undefined ? '' : String(v))
 
-export function blankItem() {
+/** A new empty item. `energyUnit` lets a food added in the same entry keep the unit above it (D-094). */
+export function blankItem(energyUnit = 'kcal') {
     return {
         key: nextKey(), id: null, name: '', quantity: '', unit: '', energyKcal: '', proteinG: '',
+        energyUnit: isEnergyUnit(energyUnit) ? energyUnit : 'kcal', energyText: '',
         valueSource: 'manual', needsCheck: null, photoIds: [], confirmedChecks: [], basis: null,
     }
 }
@@ -31,6 +39,7 @@ export function draftFromItem(item) {
         quantity: text(item.quantity),
         unit: text(item.unit),
         energyKcal: text(item.energyKcal),
+        energyText: text(item.energyKcal), // saved and suggested values open in kcal, never converted again
         proteinG: text(item.proteinG),
         valueSource: item.valueSource === 'demo_estimate' ? 'demo_estimate' : 'manual',
         needsCheck: item.needsCheck ?? null,
@@ -65,6 +74,35 @@ export function refreshValuesCheck(item) {
 export function confirmItemCheck(item) {
     item.needsCheck = null
     return markBasis(item)
+}
+
+/**
+ * The user typed in the energy box. In kJ a valid number becomes kcal (unrounded); anything
+ * else (empty, "abc", "-5") is passed on as typed so "Not provided" and the usual errors stay.
+ * Call `onFieldEdited(item, 'energyKcal')` afterwards, as for any value edit.
+ */
+export function setEnergyText(item, value) {
+    item.energyText = text(value)
+    if (item.energyUnit !== 'kJ') {
+        item.energyKcal = item.energyText
+        return item
+    }
+    const kj = parseEnergyNumber(item.energyText)
+    item.energyKcal = kj === null ? item.energyText : String(kjToKcal(kj))
+    return item
+}
+
+/**
+ * The user switched the energy unit. Only the box changes, redrawn from the kcal amount, so
+ * switching back and forth cannot drift. Not an edit: checks, confirmations and the unsaved
+ * changes signature stay as they were.
+ */
+export function setEnergyUnit(item, unit) {
+    if (!isEnergyUnit(unit) || unit === item.energyUnit) return item
+    item.energyUnit = unit
+    const kcal = parseEnergyNumber(item.energyKcal)
+    if (kcal !== null) item.energyText = formatEnergyInput(kcal, unit)
+    return item
 }
 
 /** The user changed one field: a confirmation given for that field no longer applies. */
