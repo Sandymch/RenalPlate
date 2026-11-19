@@ -20,7 +20,17 @@ export const FOOD_LIMITS = Object.freeze({
     maxPhotos: 6,
     maxPhotoBytes: 10 * 1024 * 1024,
     photoTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    // device thumbnail for the mock phase (D-082): a small JPEG data URL, never the original
+    maxThumbnailChars: 120000,
 })
+
+const THUMBNAIL_PATTERN = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/
+
+/** A valid thumbnail data URL, or null (an invalid one is dropped, it never blocks saving). */
+export function cleanThumbnail(raw) {
+    if (typeof raw !== 'string' || raw.length > FOOD_LIMITS.maxThumbnailChars) return null
+    return THUMBNAIL_PATTERN.test(raw) ? raw : null
+}
 
 const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places
 
@@ -104,7 +114,11 @@ export function validateFoodItem(raw = {}, index = 0) {
     return { value, errors, checks }
 }
 
-/** Photo metadata only (D-062, D-075). Mock phase: never a stored image. */
+/**
+ * Photo references (D-062, D-075, D-082): metadata plus an optional `thumbnail` the client
+ * sends when saving. The original image is never accepted. Whether a reference is really
+ * stored is decided by the API, not by the client.
+ */
 export function validatePhotoRefs(list = []) {
     if (!Array.isArray(list)) return { value: [], error: 'Photos are not in the right format.' }
     if (list.length > FOOD_LIMITS.maxPhotos) return { value: [], error: `Add up to ${FOOD_LIMITS.maxPhotos} photos.` }
@@ -123,6 +137,7 @@ export function validatePhotoRefs(list = []) {
         width: Number.isFinite(Number(p.width)) ? Number(p.width) : null,
         height: Number.isFinite(Number(p.height)) ? Number(p.height) : null,
         addedAt: p.addedAt ? String(p.addedAt) : null,
+        thumbnail: cleanThumbnail(p.thumbnail),
     }))
     return { value }
 }

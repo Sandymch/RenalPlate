@@ -65,6 +65,7 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
                 const store = JSON.parse(raw)
                 if (store?.schemaVersion === SCHEMA_VERSION) {
                     if (!Array.isArray(store.foodRecords)) store.foodRecords = [] // added with the Food Log
+                    if (!store.photoThumbs || typeof store.photoThumbs !== 'object') store.photoThumbs = {} // D-082
                     return store
                 }
             } catch {
@@ -89,6 +90,50 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
             throw unavailable()
         }
     }
+
+    // ---- device thumbnails (D-082): kept apart from the record, referenced by storageRef ----
+    const thumbRef = (photoId) => `device-thumb:${photoId}`
+
+    /** Stores the thumbnails sent with a record; returns the record's photo refs without them. */
+    function storeThumbnails(store, photos) {
+        return photos.map(({ thumbnail, ...photo }) => {
+            if (thumbnail) {
+                store.photoThumbs[photo.id] = thumbnail
+                return { ...photo, status: 'stored', storageRef: thumbRef(photo.id) }
+            }
+            // a reference is kept only if this store really holds it
+            const held = photo.storageRef === thumbRef(photo.id) && store.photoThumbs[photo.id]
+            return held ? photo : { ...photo, status: 'preview_only', storageRef: null }
+        })
+    }
+
+    function dropThumbnails(store, photos) {
+        for (const p of photos) delete store.photoThumbs[p.id]
+    }
+
+    /** Saves; if the device is full, saves again without the new thumbnails (D-082). */
+    function saveWithThumbnails(store, record, newThumbIds) {
+        try {
+            storage.setItem(MOCK_STORE_KEY, JSON.stringify(store))
+            return false
+        } catch {
+            if (!newThumbIds.length) throw unavailable()
+            for (const id of newThumbIds) delete store.photoThumbs[id]
+            record.photos = record.photos.map((p) => (newThumbIds.includes(p.id)
+                ? { ...p, status: 'preview_only', storageRef: null } : p))
+            save(store)
+            return true
+        }
+    }
+
+    /** Response copy with a displayable `url` for stored thumbnails. */
+    const withPhotoUrls = (store, record) => ({
+        ...record,
+        photos: (record.photos ?? []).map((p) => ({
+            ...p,
+            url: p.storageRef === thumbRef(p.id) ? store.photoThumbs[p.id] ?? null : null,
+        })),
+    })
 
     function profileInputs(profile) {
         const { heightCm, age, sex, ckdStage, dialysis } = profile
@@ -255,16 +300,19 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
         // ---- Food Log (plan v2 C-9). Records are keyed by local calendar date (D-073). ----
 
         listFoodRecords: ({ date } = {}) => call(() => {
-            const items = load().foodRecords
+            const store = load()
+            const items = store.foodRecords
                 .filter((r) => !date || r.date === date)
                 .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+                .map((r) => withPhotoUrls(store, r))
             return respond({ items, total: items.length })
         }),
 
         getFoodRecord: (id) => call(() => {
-            const record = load().foodRecords.find((r) => r.id === id)
+            const store = load()
+            const record = store.foodRecords.find((r) => r.id === id)
             if (!record) throw notFound('That food record was not found.')
-            return respond(record)
+            return respond(withPhotoUrls(store, record))
         }),
 
         createFoodRecord: (body) => call(() => {
@@ -276,13 +324,15 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
                 id: createId(),
                 ...value,
                 items: value.items.map((item) => ({ ...item, id: createId() })),
+                photos: storeThumbnails(store, value.photos),
                 version: 1,
                 createdAt: stamp,
                 updatedAt: stamp,
             }
             store.foodRecords.push(record)
-            save(store)
-            return respond(record)
+            const newThumbIds = value.photos.filter((p) => p.thumbnail).map((p) => p.id)
+            const thumbnailsSkipped = saveWithThumbnails(store, record, newThumbIds)
+            return { ...respond(withPhotoUrls(store, record)), thumbnailsSkipped }
         }),
 
         /** Replaces the record in place (A-8): same id, version + 1, never a second meal. */
@@ -297,16 +347,21 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
             const { value, errors } = validateFoodRecord(body, { today: today() })
             if (hasErrors(errors)) throw validationFailed(errors)
             const keptIds = new Set(existing.items.map((item) => item.id))
+            const photos = storeThumbnails(store, value.photos)
+            // thumbnails of photos no longer on the record are removed
+            dropThumbnails(store, existing.photos.filter((p) => !photos.some((n) => n.id === p.id)))
             const record = {
                 ...existing,
                 ...value,
                 items: value.items.map((item) => ({ ...item, id: item.id && keptIds.has(item.id) ? item.id : createId() })),
+                photos,
                 version: existing.version + 1,
                 updatedAt: nowIso(),
             }
             store.foodRecords[index] = record
-            save(store)
-            return respond(record)
+            const newThumbIds = value.photos.filter((p) => p.thumbnail).map((p) => p.id)
+            const thumbnailsSkipped = saveWithThumbnails(store, record, newThumbIds)
+            return { ...respond(withPhotoUrls(store, record)), thumbnailsSkipped }
         }),
 
         deleteFoodRecord: (id) => call(() => {
@@ -314,6 +369,7 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
             const index = store.foodRecords.findIndex((r) => r.id === id)
             if (index === -1) throw notFound('That food record was not found.')
             const [removed] = store.foodRecords.splice(index, 1)
+            dropThumbnails(store, removed.photos ?? [])
             save(store)
             return respond({ id: removed.id, date: removed.date })
         }),

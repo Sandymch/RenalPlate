@@ -85,3 +85,68 @@ test('a store saved before the Food Log existed gets an empty food list', async 
     storage.setItem(MOCK_STORE_KEY, JSON.stringify(store))
     assert.equal((await make(storage).listFoodRecords()).data.total, 0)
 })
+
+// ---- device thumbnails (D-082) ----
+const THUMB = `data:image/jpeg;base64,${'A'.repeat(400)}`
+const photo = (id, extra = {}) => ({ id, status: 'preview_only', storageRef: null, mimeType: 'image/jpeg', sizeBytes: 2000, width: 640, height: 480, ...extra })
+
+test('thumbnails are stored apart from the record and returned as a url', async () => {
+    const storage = memoryStorage()
+    const api = make(storage)
+    const r = await api.createFoodRecord({ date: '2026-11-18', method: 'photo', items: [item()], photos: [photo('p1', { thumbnail: THUMB }), photo('p2')] })
+    assert.equal(r.thumbnailsSkipped, false)
+    assert.equal(r.data.photos[0].status, 'stored')
+    assert.equal(r.data.photos[0].storageRef, 'device-thumb:p1')
+    assert.equal(r.data.photos[0].url, THUMB)
+    assert.equal(r.data.photos[1].url, null) // no thumbnail sent
+    const store = JSON.parse(storage.getItem(MOCK_STORE_KEY))
+    const saved = store.foodRecords[0].photos[0]
+    assert.equal('thumbnail' in saved, false) // the record keeps only the reference
+    assert.equal('url' in saved, false)
+    assert.equal(store.photoThumbs.p1, THUMB)
+    assert.equal((await api.listFoodRecords({ date: '2026-11-18' })).data.items[0].photos[0].url, THUMB)
+})
+
+test('an invalid thumbnail is dropped and never blocks saving', async () => {
+    const api = make()
+    const r = await api.createFoodRecord({ date: '2026-11-18', items: [item()], photos: [photo('p1', { thumbnail: 'data:image/png;base64,AAAA' })] })
+    assert.equal(r.data.photos[0].status, 'preview_only')
+    const big = `data:image/jpeg;base64,${'A'.repeat(130000)}`
+    const r2 = await api.createFoodRecord({ date: '2026-11-18', items: [item()], photos: [photo('p2', { thumbnail: big })] })
+    assert.equal(r2.data.photos[0].url, null)
+})
+
+test('a client cannot claim a stored reference the device does not hold', async () => {
+    const api = make()
+    const r = await api.createFoodRecord({ date: '2026-11-18', items: [item()],
+        photos: [photo('p9', { status: 'stored', storageRef: 'device-thumb:p9' })] })
+    assert.equal(r.data.photos[0].status, 'preview_only')
+    assert.equal(r.data.photos[0].storageRef, null)
+})
+
+test('editing keeps stored thumbnails; deleting the record removes them', async () => {
+    const storage = memoryStorage()
+    const api = make(storage)
+    const a = (await api.createFoodRecord({ date: '2026-11-18', items: [item()], photos: [photo('p1', { thumbnail: THUMB })] })).data
+    // the edit flow sends back the references it received (with url), no new thumbnail
+    const b = (await api.updateFoodRecord(a.id, { date: '2026-11-18', items: [item({ name: 'Rice bowl' })], photos: a.photos },
+        { expectedVersion: 1 })).data
+    assert.equal(b.photos[0].url, THUMB)
+    await api.deleteFoodRecord(a.id)
+    assert.deepEqual(JSON.parse(storage.getItem(MOCK_STORE_KEY)).photoThumbs, {})
+})
+
+test('when the device is full the record is still saved, without thumbnails', async () => {
+    const storage = memoryStorage()
+    const api = make(storage)
+    await api.getProfile()
+    const limit = storage.getItem(MOCK_STORE_KEY).length + 1500 // room for the record, not the thumbnail
+    const tight = { getItem: storage.getItem, setItem: (k, v) => { if (String(v).length > limit) throw new Error('QuotaExceededError'); storage.setItem(k, v) } }
+    const small = make(tight)
+    const r = await small.createFoodRecord({ date: '2026-11-18', method: 'photo', items: [item()], photos: [photo('p1', { thumbnail: `data:image/jpeg;base64,${'B'.repeat(5000)}` })] })
+    assert.equal(r.thumbnailsSkipped, true)
+    assert.equal(r.data.photos[0].status, 'preview_only')
+    const store = JSON.parse(storage.getItem(MOCK_STORE_KEY))
+    assert.equal(store.foodRecords.length, 1)
+    assert.deepEqual(store.photoThumbs, {})
+})

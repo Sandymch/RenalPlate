@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { compareWithGoal } from '../../services/foodTotals.js'
+import { goalDifference } from '../../services/foodTotals.js'
 import { plural } from '../../utils/format.js'
 
 /**
@@ -48,9 +48,15 @@ const goalLine = computed(() => {
     return hasIntake.value ? `of ${props.goalText} ${props.unit} ${noun}` : `Goal ${props.goalText} ${props.unit}`
 })
 
-const comparison = computed(() =>
-    (props.goalText && (state.value === 'complete' || state.value === 'partial'))
-        ? compareWithGoal(props.total.sum, props.goal) : null)
+// above-goal chip (D-083): same trigger and rounding as the Gentle Notice (D-078, D-079)
+const above = computed(() => {
+    if (!props.goalText || !hasIntake.value) return null
+    const d = goalDifference(props.total, props.goal, props.unit === 'kcal' ? 'energyKcal' : 'proteinG')
+    if (!d) return null
+    const amount = `${props.format(d.amount)} ${props.unit}`
+    const target = d.against === 'range_top' ? 'your goal range' : 'your goal'
+    return d.partial ? `At least ${amount} above ${target}` : `${amount} above ${target}`
+})
 
 // labelled scale geometry: shown only with a valid goal AND recorded intake (DH-FL-003 §3).
 // The scale ends a little past whichever is larger, the goal or the intake.
@@ -109,8 +115,10 @@ const statusText = computed(() => {
             {{ format(total.sum) }} <small>{{ unit }}</small>
         </p>
 
-        <p class="nutrient-card__goal tabular">
-            {{ goalLine }}<template v-if="comparison?.above"> · <strong>Above your goal</strong></template>
+        <p class="nutrient-card__goal tabular">{{ goalLine }}</p>
+        <p v-if="above" class="above-chip tabular">
+            <i class="pi pi-info-circle" aria-hidden="true"></i>
+            {{ above }}
         </p>
 
         <div v-if="marker" class="scale" aria-hidden="true">
@@ -326,6 +334,24 @@ const statusText = computed(() => {
 
 .scale__label.is-end {
     transform: translateX(-100%);
+}
+
+.above-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0.3125rem 0.75rem;
+    border-radius: 999px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-size: 0.9375rem;
+    font-weight: 650;
+}
+
+.above-chip .pi {
+    font-size: 0.875rem;
 }
 
 .nutrient-card__status {

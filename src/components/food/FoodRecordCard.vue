@@ -24,6 +24,7 @@ const title = computed(() => {
 
 const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit}` : 'Not provided')
 const photos = computed(() => props.record.photos ?? [])
+const missingPhotos = computed(() => photos.value.filter((p) => !p.url).length)
 
 // a nutrient with no known value at all is "not provided", never 0 (D-068)
 function totalText(t, format, unit, word) {
@@ -46,10 +47,13 @@ function totalText(t, format, unit, word) {
         </header>
 
         <ul v-if="photos.length" class="photo-strip" :aria-label="`${plural(photos.length, 'photo')}`">
-            <li v-for="photo in photos" :key="photo.id" class="photo-placeholder">
-                <i class="pi pi-image" aria-hidden="true"></i>
+            <li v-for="(photo, i) in photos" :key="photo.id" :class="photo.url ? 'photo-thumb' : 'photo-placeholder'">
+                <img v-if="photo.url" :src="photo.url" :alt="`Food photo ${i + 1}`" width="64" height="64" loading="lazy">
+                <i v-else class="pi pi-image" aria-hidden="true"></i>
             </li>
-            <li class="photo-strip__note">Photos are not stored in this demo.</li>
+            <li v-if="missingPhotos" class="photo-strip__note">
+                {{ missingPhotos === photos.length ? 'Photos are not stored in this demo.' : 'Some photo previews are not available.' }}
+            </li>
         </ul>
 
         <ul class="food-items">
@@ -122,6 +126,15 @@ function totalText(t, format, unit, word) {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+.photo-thumb img {
+    display: block;
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: var(--unknown-bg);
 }
 
 .photo-placeholder {

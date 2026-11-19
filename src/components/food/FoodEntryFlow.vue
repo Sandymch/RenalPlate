@@ -5,6 +5,8 @@ import GlassCard from '../ui/GlassCard.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
 import FoodItemsEditor from './FoodItemsEditor.vue'
 import NutritionReview from './NutritionReview.vue'
+import PhotoStep from './PhotoStep.vue'
+import { DEMO_LABEL, DEMO_SCENARIOS } from '../../config/demoFoods.js'
 import { api, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem } from '../../utils/foodDraft.js'
 import { validateFoodItem } from '../../utils/foodValidation.js'
@@ -33,8 +35,11 @@ const isEdit = computed(() => Boolean(props.recordId))
 
 // ---- the draft ----
 const entryDate = ref(props.date)
-const items = ref(props.recordId ? [] : [blankItem()])
-const signature = () => `${entryDate.value}|${draftSignature(items.value)}`
+const isPhoto = !props.recordId && props.method === 'photo'
+// the photo path starts with no food items: they come from the demo suggestions or the user
+const items = ref(props.recordId || isPhoto ? [] : [blankItem()])
+const photos = ref([]) // in memory for this draft only (D-075)
+const signature = () => `${entryDate.value}|${photos.value.map((p) => p.id).join(',')}|${draftSignature(items.value)}`
 const initialSignature = ref(signature())
 const isDirty = computed(() => signature() !== initialSignature.value)
 
@@ -75,7 +80,7 @@ const problemCount = computed(() => Object.keys(errors.value).length + Object.ke
 const steps = computed(() => (!isEdit.value && props.method === 'photo'
     ? [{ key: 'photos', label: 'Photos' }, { key: 'items', label: 'Foods & portions' }, { key: 'review', label: 'Nutrition review' }]
     : [{ key: 'items', label: 'Foods & portions' }, { key: 'review', label: 'Nutrition review' }]))
-const step = computed(() => (steps.value.some((s) => s.key === route.query.step) ? route.query.step : 'items'))
+const step = computed(() => (steps.value.some((s) => s.key === route.query.step) ? route.query.step : steps.value[0].key))
 const stepIndex = computed(() => steps.value.findIndex((s) => s.key === step.value))
 
 const title = computed(() => (isEdit.value ? 'Edit record' : props.method === 'photo' ? 'Food photo' : 'Manual log'))
@@ -130,6 +135,81 @@ async function loadContext() {
     }
 }
 
+// ---- photo path (F6): demo suggestions, never based on the photos (D-055, v0.1 §2) ----
+const scenario = ref('normal')
+const recognizing = ref(false)
+const recognitionError = ref('')
+const suggestionState = ref(null) // null | 'ok' | 'empty' | 'skipped'
+let suggestedFor = null // photo ids the current suggestions were made for
+let suggestedSignature = null // the item list right after the suggestions arrived
+const photoError = ref('')
+const confirmReplace = ref(null)
+
+const photoIds = () => photos.value.map((p) => p.id).join(',')
+
+async function getSuggestions() {
+    photoError.value = ''
+    recognitionError.value = ''
+    if (!photos.value.length) {
+        photoError.value = 'Add at least one photo, or add your foods yourself.'
+        return
+    }
+    // same photos as last time: keep the list the user is working on
+    if (suggestedFor === photoIds() && items.value.length) {
+        router.push({ query: { ...route.query, step: 'items' } })
+        return
+    }
+    // new photos, but the user already edited the list: ask before replacing it
+    const edited = items.value.length && draftSignature(items.value) !== suggestedSignature
+    if (edited && (await confirmReplace.value?.ask()) !== true) {
+        router.push({ query: { ...route.query, step: 'items' } })
+        return
+    }
+    recognizing.value = true
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 1200)) // the demo "thinks" briefly
+        const result = (await api.recognizeDemo({ scenario: scenario.value })).data
+        suggestedFor = photoIds()
+        if (result.items.length) {
+            items.value = result.items.map(draftFromItem)
+            suggestionState.value = 'ok'
+        } else {
+            items.value = [blankItem()]
+            suggestionState.value = 'empty'
+        }
+        suggestedSignature = draftSignature(items.value)
+        attempted.value = false
+        router.push({ query: { ...route.query, step: 'items' } })
+    } catch (error) {
+        recognitionError.value = error instanceof ApiError ? error.message : 'The demo suggestions could not be loaded.'
+    } finally {
+        recognizing.value = false
+    }
+}
+
+/** Skip the suggestions and type the foods (photos stay with the draft). */
+function addFoodsYourself() {
+    recognitionError.value = ''
+    if (!items.value.length) items.value = [blankItem()]
+    suggestionState.value = 'skipped'
+    router.push({ query: { ...route.query, step: 'items' } })
+}
+
+/** "Camera not working": switch to the Manual log path, keeping the date (v0.1 §2.4). */
+function switchToManual() {
+    router.push({ query: { date: entryDate.value, mode: 'new', method: 'manual' } })
+}
+
+function backToPhotos() {
+    router.push({ query: { ...route.query, step: 'photos' } })
+}
+
+const photoRefs = () => photos.value.map((p) => ({
+    id: p.id, status: 'preview_only', storageRef: null,
+    mimeType: p.mimeType, sizeBytes: p.sizeBytes, width: p.width, height: p.height, addedAt: p.addedAt,
+    thumbnail: p.thumbnail ?? null, // small device preview (D-082)
+}))
+
 // the draft as numbers, the way it will be saved (empty stays null, 0 stays 0)
 const reviewItems = computed(() => items.value.map((d, i) => ({ ...validateFoodItem(d, i).value, key: d.key })))
 const demoAlerts = import.meta.env?.VITE_API_MODE !== 'http'
@@ -150,13 +230,17 @@ async function save() {
             date: entryDate.value,
             method: recordMethod.value,
             items: items.value.map(toRecordItem),
-            photos: isEdit.value ? original.value.photos ?? [] : [],
+            photos: isEdit.value ? original.value.photos ?? [] : photoRefs(),
         }
-        const saved = isEdit.value
-            ? (await api.updateFoodRecord(props.recordId, body, { expectedVersion: original.value.version })).data
-            : (await api.createFoodRecord(body)).data
+        const response = isEdit.value
+            ? await api.updateFoodRecord(props.recordId, body, { expectedVersion: original.value.version })
+            : await api.createFoodRecord(body)
         allowLeave = true
-        emit('saved', saved, { edited: isEdit.value, movedFrom: dateMoved.value ? original.value.date : null })
+        emit('saved', response.data, {
+            edited: isEdit.value,
+            movedFrom: dateMoved.value ? original.value.date : null,
+            thumbnailsSkipped: Boolean(response.thumbnailsSkipped),
+        })
     } catch (error) {
         // the draft stays; the saved record and its day total are unchanged (v0.1 §7)
         conflict.value = error instanceof ApiError && error.status === 409
@@ -217,13 +301,16 @@ function backToItems() {
     router.push({ query: { ...route.query, step: 'items' } })
 }
 
-// a reload loses the in-memory draft, so a deep link to the review step starts at the list
+// a reload loses the in-memory draft (and photos), so a deep link restarts at the first step
 onMounted(() => {
-    if (step.value === 'review') router.replace({ query: { ...route.query, step: 'items' } })
+    if (step.value !== steps.value[0].key) router.replace({ query: { ...route.query, step: steps.value[0].key } })
     if (props.recordId) loadRecord()
     window.addEventListener('beforeunload', onBeforeUnload)
 })
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => {
+    window.removeEventListener('beforeunload', onBeforeUnload)
+    photos.value.forEach((p) => URL.revokeObjectURL(p.url))
+})
 
 function onBeforeUnload(event) {
     if (isDirty.value) {
@@ -248,7 +335,7 @@ onBeforeRouteLeave(guard)
 
 <template>
     <div class="entry-flow">
-        <GlassCard :icon="isEdit ? 'pi-file-edit' : 'pi-pencil'" :title="title" :subtitle="subtitle">
+        <GlassCard :icon="isEdit ? 'pi-file-edit' : (isPhoto ? 'pi-camera' : 'pi-pencil')" :title="title" :subtitle="subtitle">
             <p v-if="recordLoading" class="info-bar" role="status">
                 <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
                 <span>Loading this record…</span>
@@ -268,7 +355,60 @@ onBeforeRouteLeave(guard)
                     </li>
                 </ol>
 
-                <template v-if="step === 'items'">
+                <template v-if="step === 'photos'">
+                    <h2 class="step-title">Photos</h2>
+                    <PhotoStep v-model:photos="photos" @manual="switchToManual" />
+
+                    <div v-if="demoAlerts" class="demo-scenario">
+                        <label class="demo-scenario__label" for="demo-scenario">Demo scenario</label>
+                        <select id="demo-scenario" v-model="scenario" aria-describedby="demo-scenario-hint">
+                            <option v-for="d in DEMO_SCENARIOS" :key="d.code" :value="d.code">{{ d.label }}</option>
+                        </select>
+                        <p id="demo-scenario-hint" class="demo-scenario__hint">
+                            For the demo only. Suggestions are fixed samples and do not use your photos.
+                        </p>
+                    </div>
+
+                    <p v-if="photoError" class="field-error" role="alert">{{ photoError }}</p>
+                    <p v-if="recognizing" class="info-bar" role="status">
+                        <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                        <span>Preparing demo suggestions…</span>
+                    </p>
+                    <div v-if="recognitionError" class="info-bar info-bar--error recognition-error" role="alert">
+                        <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+                        <span>{{ recognitionError }}</span>
+                        <button class="secondary" type="button" @click="getSuggestions">Try again</button>
+                        <button class="secondary" type="button" @click="addFoodsYourself">Add foods yourself</button>
+                    </div>
+                </template>
+
+                <template v-else-if="step === 'items'">
+                    <ul v-if="photos.length" class="photo-strip" aria-label="Your photos">
+                        <li v-for="(photo, i) in photos" :key="photo.id"><img :src="photo.url" :alt="`Food photo ${i + 1}`" width="56" height="56"></li>
+                        <li><button class="link-button" type="button" @click="backToPhotos">Edit photos</button></li>
+                    </ul>
+                    <template v-else-if="isEdit && original?.photos?.length">
+                        <ul v-if="original.photos.some((p) => p.url)" class="photo-strip" aria-label="Photos of this record">
+                            <li v-for="(photo, i) in original.photos" :key="photo.id">
+                                <img v-if="photo.url" :src="photo.url" :alt="`Food photo ${i + 1}`" width="56" height="56">
+                                <span v-else class="photo-strip__missing" :aria-label="`Photo ${i + 1} preview not available`"><i class="pi pi-image" aria-hidden="true"></i></span>
+                            </li>
+                        </ul>
+                        <p v-else class="photo-strip__stored">
+                            <i class="pi pi-image" aria-hidden="true"></i>
+                            {{ original.photos.length }} {{ original.photos.length === 1 ? 'photo' : 'photos' }}. Photos are not stored in this demo.
+                        </p>
+                    </template>
+
+                    <p v-if="suggestionState === 'ok'" class="demo-banner">
+                        <span class="tag tag--demo">{{ DEMO_LABEL }}</span>
+                        These are fixed samples, not based on your photos. Check, rename or remove each item before saving.
+                    </p>
+                    <p v-else-if="suggestionState === 'empty'" class="demo-banner">
+                        <span class="tag tag--demo">Demo</span>
+                        No suggestions for these photos. Add your foods below.
+                    </p>
+
                     <div v-if="isEdit" class="date-row">
                         <template v-if="!changingDate">
                             <span class="date-row__label">Log date</span>
@@ -305,6 +445,9 @@ onBeforeRouteLeave(guard)
                 </template>
 
                 <template v-else-if="step === 'review'">
+                    <ul v-if="photos.length" class="photo-strip" aria-label="Your photos">
+                        <li v-for="(photo, i) in photos" :key="photo.id"><img :src="photo.url" :alt="`Food photo ${i + 1}`" width="56" height="56"></li>
+                    </ul>
                     <h2 class="step-title">Nutrition review</h2>
                     <p v-if="context.loading" class="info-bar" role="status">
                         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
@@ -332,7 +475,11 @@ onBeforeRouteLeave(guard)
 
         <div v-if="!recordLoading && !recordError" class="action-bar">
             <button class="secondary" type="button" @click="emit('cancel')">Cancel</button>
-            <button v-if="step === 'items'" class="primary" type="button" @click="continueToReview">
+            <button v-if="step === 'photos'" class="primary" type="button" :disabled="recognizing" @click="getSuggestions">
+                <i :class="['pi', recognizing ? 'pi-spin pi-spinner' : 'pi-sparkles']" aria-hidden="true"></i>
+                {{ recognizing ? 'Preparing…' : 'Get demo suggestions' }}
+            </button>
+            <button v-else-if="step === 'items'" class="primary" type="button" @click="continueToReview">
                 Continue to nutrition review
                 <i class="pi pi-arrow-right" aria-hidden="true"></i>
             </button>
@@ -353,6 +500,9 @@ onBeforeRouteLeave(guard)
         <ConfirmDialog ref="confirmDiscard" :title="isEdit ? 'Discard changes?' : 'Discard this entry?'"
             :message="isEdit ? 'Your changes are not saved. The saved record stays as it was.' : 'The foods you added are not saved yet. If you leave now, they will be lost.'"
             :confirm-label="isEdit ? 'Discard changes' : 'Discard'" cancel-label="Keep editing" />
+        <ConfirmDialog ref="confirmReplace" title="Replace your food list?"
+            message="You changed the photos. New demo suggestions will replace the foods you edited."
+            confirm-label="Replace foods" cancel-label="Keep my list" />
         <ConfirmDialog ref="confirmDelete" title="Delete this record?"
             :message="`It will be removed from ${original ? formatLongDate(original.date) : 'this day'} and the day total will update. This can't be undone.`"
             confirm-label="Delete record" cancel-label="Keep record" />
@@ -360,6 +510,111 @@ onBeforeRouteLeave(guard)
 </template>
 
 <style scoped>
+.demo-scenario {
+    display: grid;
+    gap: 0.375rem;
+    margin-top: 1.25rem;
+    padding: 0.75rem 1rem;
+    border: 1px dashed rgb(105 66 0 / 30%);
+    border-radius: 14px;
+    background: rgb(255 241 201 / 35%);
+}
+
+.demo-scenario__label {
+    color: var(--rp-ink);
+    font-size: 0.875rem;
+    font-weight: 650;
+}
+
+.demo-scenario select {
+    max-width: 18rem;
+    min-height: 44px;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--rp-field-border);
+    border-radius: 12px;
+    color: var(--rp-ink);
+    background: var(--glass-field-bg);
+}
+
+.demo-scenario__hint {
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 0.8125rem;
+}
+
+.recognition-error {
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}
+
+.recognition-error span {
+    flex: 1 1 14rem;
+}
+
+.photo-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.photo-strip img {
+    display: block;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    object-fit: cover;
+}
+
+.photo-strip__missing {
+    display: grid;
+    width: 56px;
+    height: 56px;
+    place-items: center;
+    border: 1px dashed var(--rp-field-border);
+    border-radius: 12px;
+    color: var(--rp-muted);
+    background: var(--unknown-bg);
+}
+
+.photo-strip__stored {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    color: var(--rp-muted);
+    font-size: 0.875rem;
+}
+
+.demo-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.625rem;
+    margin: 0 0 1rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 14px;
+    color: var(--rp-text);
+    background: rgb(255 241 201 / 45%);
+    font-size: 0.9375rem;
+}
+
+.tag {
+    display: inline-block;
+    padding: 0.0625rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 650;
+}
+
+.tag--demo {
+    color: var(--caution-ink);
+    background: var(--caution-bg);
+}
+
 .date-row {
     display: flex;
     flex-wrap: wrap;
@@ -447,6 +702,7 @@ onBeforeRouteLeave(guard)
 
 .entry-flow {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     width: 100%;
     max-width: 52rem; /* reading and input width (v0.1 §6) */

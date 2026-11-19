@@ -132,6 +132,9 @@ async function onSaved(record, info = {}) {
     } else {
         savedMessage.value = `Saved to ${formatLongDate(record.date)}. Your day total is updated.`
     }
+    if (info.thumbnailsSkipped) {
+        savedMessage.value += ' Photo previews could not be kept because this browser\'s demo storage is full.'
+    }
     savedId.value = record.id
     savedDate.value = record.date
     await router.push({ query: { date: record.date } })
@@ -166,11 +169,12 @@ watch(() => route.query, (q) => {
                 <DateNavigator v-if="!mode" :date="selectedDate" :today="today" @change="onDateChange" />
             </header>
 
-            <FoodEntryFlow v-if="mode === 'manual'" :date="selectedDate" method="manual" @cancel="backToLog" @saved="onSaved" />
+            <FoodEntryFlow v-if="mode === 'manual' || mode === 'photo'" :key="mode" :date="selectedDate" :method="mode"
+                @cancel="backToLog" @saved="onSaved" />
             <FoodEntryFlow v-else-if="mode === 'edit'" :key="route.query.edit" :date="selectedDate"
                 :record-id="String(route.query.edit)" @cancel="backToLog" @saved="onSaved" @deleted="onDeleted" />
 
-            <!-- F6 (photo) replaces this placeholder -->
+            <!-- an unknown mode in the URL -->
             <GlassCard v-else-if="mode" icon="pi-plus" :title="modeTitle" :subtitle="`For ${dateLabel}`">
                 <p class="info-bar">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>

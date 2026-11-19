@@ -32,6 +32,7 @@ export function emptyStore() {
         activePlanId: null,
         migration: null,
         foodRecords: [], // Food Log (plan v2 C-1); stores created before it get [] on load
+        photoThumbs: {}, // device thumbnails by photo id (D-082)
     }
 }
 
