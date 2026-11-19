@@ -1,6 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
+  // the site address opens Home (D-098)
+  {
+    path: '/',
+    redirect: '/home'
+  },
   {
     path: '/home',
     name: 'home',
@@ -25,6 +30,12 @@ const routes = [
     path: '/account',
     name: 'account',
     component: () => import('../views/AccountView.vue')
+  },
+  // any unknown address: a page that points back instead of a blank screen (D-098)
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('../views/NotFoundView.vue')
   }
 ]
 
