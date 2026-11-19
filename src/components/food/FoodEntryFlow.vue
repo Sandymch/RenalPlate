@@ -604,15 +604,6 @@ onBeforeRouteLeave(guard)
 
 .tag {
     display: inline-block;
-    padding: 0.0625rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 650;
-}
-
-.tag--demo {
-    color: var(--caution-ink);
-    background: var(--caution-bg);
 }
 
 .date-row {
@@ -656,12 +647,6 @@ onBeforeRouteLeave(guard)
 .link-button {
     min-height: 44px;
     padding: 0 0.25rem;
-    border: 0;
-    color: var(--rp-lavender-strong);
-    background: none;
-    font-weight: 650;
-    text-decoration: underline;
-    text-underline-offset: 3px;
 }
 
 .danger-zone {
@@ -692,8 +677,6 @@ onBeforeRouteLeave(guard)
 
 .field-error {
     margin: 0;
-    color: var(--avoid-ink);
-    font-size: 0.875rem;
 }
 
 .save-error {
@@ -770,19 +753,7 @@ onBeforeRouteLeave(guard)
 }
 
 .info-bar {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
     margin: 0;
-    padding: 0.75rem 1rem;
-    border-radius: 14px;
-    color: var(--rp-text);
-    background: rgb(233 225 250 / 70%);
-}
-
-.info-bar .pi {
-    margin-top: 0.2rem;
-    color: var(--rp-lavender-strong);
 }
 
 .action-bar {
@@ -810,12 +781,6 @@ onBeforeRouteLeave(guard)
 
 .save-error {
     margin-top: 1rem;
-}
-
-.info-bar--error {
-    align-items: center;
-    color: var(--avoid-ink);
-    background: var(--avoid-bg);
 }
 
 /* narrow screens: the main action stays reachable at the bottom without covering content */

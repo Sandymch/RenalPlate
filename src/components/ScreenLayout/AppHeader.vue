@@ -36,7 +36,7 @@ watch(() => route.fullPath, closeMenu)
                 </RouterLink>
                 <RouterLink class="nav-link" to="/meal-records">
                     <i class="pi pi-list" aria-hidden="true"></i>
-                    Meal Records
+                    Food Log
                 </RouterLink>
                 <RouterLink class="nav-link" to="/learning">
                     <i class="pi pi-book" aria-hidden="true"></i>
@@ -70,7 +70,7 @@ watch(() => route.fullPath, closeMenu)
                     </RouterLink>
                     <RouterLink class="nav-link" to="/meal-records" @click="closeMenu">
                         <i class="pi pi-list" aria-hidden="true"></i>
-                        Meal Records
+                        Food Log
                     </RouterLink>
                     <RouterLink class="nav-link" to="/learning" @click="closeMenu">
                         <i class="pi pi-book" aria-hidden="true"></i>

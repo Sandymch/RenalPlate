@@ -248,31 +248,11 @@ const describedBy = (item, i, field, errors, checks) => [
 }
 
 .field {
-    display: grid;
-    align-content: start;
-    gap: 0.375rem;
     min-width: 0;
 }
 
 .field--name {
     grid-column: 1 / -1;
-}
-
-.field-label {
-    color: var(--rp-ink);
-    font-size: 0.875rem;
-    font-weight: 650;
-}
-
-.field-label small {
-    margin-inline-start: 0.25rem;
-    color: var(--rp-muted);
-    font-size: 0.8125rem;
-    font-weight: 500;
-}
-
-.req {
-    color: var(--avoid-ink);
 }
 
 input,
@@ -305,8 +285,6 @@ select:focus-visible {
 
 .field-error {
     margin: 0;
-    color: var(--avoid-ink);
-    font-size: 0.875rem;
 }
 
 .prompt {
@@ -326,24 +304,6 @@ select:focus-visible {
 .link-button {
     min-height: 40px;
     padding: 0 0.25rem;
-    border: 0;
-    color: var(--rp-lavender-strong);
-    background: none;
-    font-weight: 650;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.tag {
-    padding: 0.0625rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 650;
-}
-
-.tag--demo {
-    color: var(--caution-ink);
-    background: var(--caution-bg);
 }
 
 .items-empty {

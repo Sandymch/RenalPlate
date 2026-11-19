@@ -203,18 +203,6 @@ function totalText(t, format, unit, word) {
     font-style: italic;
 }
 
-.tag {
-    padding: 0.0625rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 650;
-}
-
-.tag--demo {
-    color: var(--caution-ink);
-    background: var(--caution-bg);
-}
-
 .food-record__total {
     display: flex;
     flex-wrap: wrap;

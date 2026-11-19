@@ -1002,29 +1002,6 @@ h1 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.field {
-    display: grid;
-    align-content: start;
-    gap: 0.375rem;
-}
-
-.field-label {
-    color: var(--rp-ink);
-    font-size: 0.875rem;
-    font-weight: 650;
-}
-
-.field-label small {
-    margin-inline-start: 0.25rem;
-    color: var(--rp-muted);
-    font-size: 0.8125rem;
-    font-weight: 500;
-}
-
-.req {
-    color: var(--avoid-ink);
-}
-
 .form-hint {
     margin: 0 0 0.75rem;
     color: var(--rp-muted);
@@ -1066,29 +1043,8 @@ textarea:focus-visible {
     margin-bottom: 1rem;
 }
 
-.field-error {
-    color: var(--avoid-ink);
-    font-size: 0.875rem;
-}
-
 [aria-invalid="true"] {
     border-color: var(--avoid-ink);
-}
-
-.form-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-
-.section-feedback {
-    margin: 0;
-    color: var(--rp-lavender-strong);
-    font-weight: 650;
-}
-
-.section-feedback:not(:empty) {
-    margin-top: 0.875rem;
 }
 
 .reference-values {
@@ -1126,20 +1082,8 @@ textarea:focus-visible {
 }
 
 .info-bar {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
     margin: 0;
-    padding: 0.75rem 1rem;
-    border-radius: 14px;
-    color: var(--rp-text);
-    background: rgb(233 225 250 / 70%);
     font-size: 0.9375rem;
-}
-
-.info-bar .pi {
-    margin-top: 0.2rem;
-    color: var(--rp-lavender-strong);
 }
 
 .inset-note {
@@ -1232,10 +1176,6 @@ summary {
         width: 100%;
     }
 }
-.field-hint {
-    color: var(--rp-muted);
-    font-size: 0.8125rem;
-}
 
 .reference-values--three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1244,16 +1184,6 @@ summary {
 .value-tile__value--muted {
     color: var(--rp-muted);
     font-size: 1.125rem;
-}
-
-.info-bar--error {
-    align-items: center;
-    background: var(--avoid-bg);
-    color: var(--avoid-ink);
-}
-
-.info-bar--error .pi {
-    color: var(--avoid-ink);
 }
 
 .record-list {
@@ -1298,12 +1228,6 @@ summary {
 .link-button {
     min-height: 44px;
     padding: 0 0.5rem;
-    border: 0;
-    color: var(--rp-lavender-strong);
-    background: none;
-    font-weight: 650;
-    text-decoration: underline;
-    text-underline-offset: 3px;
 }
 
 .show-all {

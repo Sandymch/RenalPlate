@@ -377,12 +377,6 @@ h1 {
 .link-button {
     min-height: 40px;
     padding: 0 0.25rem;
-    border: 0;
-    color: var(--rp-lavender-strong);
-    background: none;
-    font-weight: 650;
-    text-decoration: underline;
-    text-underline-offset: 3px;
 }
 
 .edit-button {
@@ -545,35 +539,10 @@ h1 {
 }
 
 .info-bar {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
     margin: 0;
-    padding: 0.75rem 1rem;
-    border-radius: 14px;
-    color: var(--rp-text);
-    background: rgb(233 225 250 / 70%);
-}
-
-.info-bar .pi {
-    margin-top: 0.2rem;
-    color: var(--rp-lavender-strong);
-}
-
-.info-bar--error {
-    align-items: center;
-    color: var(--avoid-ink);
-    background: var(--avoid-bg);
-}
-
-.info-bar--error .pi {
-    color: var(--avoid-ink);
 }
 
 .form-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
     margin-top: 1rem;
 }
 

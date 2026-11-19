@@ -318,12 +318,6 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
 .link-button {
     min-height: 44px;
     padding: 0 0.25rem;
-    border: 0;
-    color: var(--rp-lavender-strong);
-    background: none;
-    font-weight: 650;
-    text-decoration: underline;
-    text-underline-offset: 3px;
 }
 
 @media (max-width: 520px) {
