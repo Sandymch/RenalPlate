@@ -13,8 +13,11 @@ import { plural } from '../../utils/format.js'
  *
  * States: no records (no number shown, never 0) · complete · partial · nothing known for
  * this nutrient · no goal · goal (value or range, ranges are kept as ranges).
- * DH-FL-003: the indicator appears only when there is recorded intake to place on it, and a
- * short visible key explains the band, line and dot.
+ * DH-FL-003: the indicator appears only when there is recorded intake to place on it.
+ * D-077 (option B): a labelled scale. The goal (tick, or band for a range) and the intake (dot)
+ * carry their numbers and 0 marks the start, so no legend is needed. The track has a visible
+ * thickness but is never filled from 0. At the goal the dot becomes a ring so the goal stays
+ * visible. Partial data is shown by the badge and the text, not by the dot.
  */
 const props = defineProps({
     label: { type: String, required: true }, // 'Energy'
@@ -35,32 +38,47 @@ const state = computed(() => {
     return props.total.missingItems > 0 ? 'partial' : 'complete'
 })
 
+const hasIntake = computed(() => state.value === 'complete' || state.value === 'partial')
+
+// next to the big number: "of 1539 kcal goal" when there is intake, "Goal 1539 kcal" when not
 const goalLine = computed(() => {
     if (!props.hasPlan) return 'No goal set'
     if (!props.goalText) return `No ${props.label.toLowerCase()} goal in your current plan`
-    return `Goal ${props.goalText} ${props.unit}`
+    const noun = props.goal?.kind === 'range' ? 'goal range' : 'goal'
+    return hasIntake.value ? `of ${props.goalText} ${props.unit} ${noun}` : `Goal ${props.goalText} ${props.unit}`
 })
 
 const comparison = computed(() =>
     (props.goalText && (state.value === 'complete' || state.value === 'partial'))
         ? compareWithGoal(props.total.sum, props.goal) : null)
 
-// indicator geometry: shown only with a valid goal AND recorded intake (DH-FL-003 §3);
-// the scale ends a little past whichever is larger, the goal or the intake
+// labelled scale geometry: shown only with a valid goal AND recorded intake (DH-FL-003 §3).
+// The scale ends a little past whichever is larger, the goal or the intake.
 const marker = computed(() => {
-    const hasIntake = state.value === 'complete' || state.value === 'partial'
-    if (!props.goalText || !hasIntake) return null
+    if (!props.goalText || !hasIntake.value) return null
     const g = props.goal
     const isRange = g.kind === 'range'
     const goalMax = isRange ? g.max : g.value
     const goalMin = isRange ? g.min : g.value
     const scale = Math.max(goalMax, props.total.sum) * 1.15 || 1
-    const pct = (n) => `${Math.min(100, (n / scale) * 100).toFixed(2)}%`
+    const at = (n) => Math.min(100, (n / scale) * 100)
+    const goalAt = isRange ? (at(goalMin) + at(goalMax)) / 2 : at(goalMax)
+    const dotAt = at(props.total.sum)
+    // keep labels inside the card: centre them, but anchor to an edge near either end
+    const anchor = (pct) => (pct < 8 ? 'start' : pct > 92 ? 'end' : 'middle')
     return {
-        bandLeft: pct(goalMin),
-        bandWidth: isRange ? `${(((goalMax - goalMin) / scale) * 100).toFixed(2)}%` : null,
-        dot: pct(props.total.sum),
-        key: isRange ? 'Shaded band: your goal range' : 'Line: your goal',
+        band: isRange ? { left: `${at(goalMin).toFixed(2)}%`, width: `${(at(goalMax) - at(goalMin)).toFixed(2)}%` } : null,
+        tick: isRange ? null : `${at(goalMax).toFixed(2)}%`,
+        goalLabel: isRange ? `Goal ${props.format(goalMin)}–${props.format(goalMax)}` : `Goal ${props.format(goalMax)}`,
+        goalAt: `${goalAt.toFixed(2)}%`,
+        goalAnchor: anchor(goalAt),
+        dot: `${dotAt.toFixed(2)}%`,
+        dotLabel: props.format(props.total.sum),
+        dotAnchor: anchor(dotAt),
+        // the dot sits on the goal tick: show it as a ring so the tick stays visible
+        ring: !isRange && Math.abs(dotAt - at(goalMax)) < 2.5,
+        // the "0" label would collide with an intake label near the start
+        showZero: dotAt >= 12,
     }
 })
 
@@ -70,7 +88,9 @@ const statusText = computed(() => {
         return `Partial: ${plural(props.total.missingItems, 'item')} without ${what}.`
     }
     if (state.value === 'unknown') return `No ${what} values recorded for these foods.`
-    if (state.value === 'complete') return `All ${plural(props.total.knownItems, 'item')} have ${what} values.`
+    if (state.value === 'complete') {
+        return props.total.knownItems === 1 ? `1 item has ${what} values.` : `All ${props.total.knownItems} items have ${what} values.`
+    }
     return ''
 })
 </script>
@@ -93,21 +113,16 @@ const statusText = computed(() => {
             {{ goalLine }}<template v-if="comparison?.above"> · <strong>Above your goal</strong></template>
         </p>
 
-        <div v-if="marker" class="track" aria-hidden="true">
-            <span v-if="marker.bandWidth" class="track__band" :style="{ left: marker.bandLeft, width: marker.bandWidth }"></span>
-            <span v-else class="track__tick" :style="{ left: marker.bandLeft }"></span>
-            <span :class="['track__dot', { 'track__dot--partial': state === 'partial' }]"
-                :style="{ left: marker.dot }"></span>
+        <div v-if="marker" class="scale" aria-hidden="true">
+            <span :class="['scale__label scale__label--goal', `is-${marker.goalAnchor}`]" :style="{ left: marker.goalAt }">{{ marker.goalLabel }}</span>
+            <div class="scale__track">
+                <span v-if="marker.band" class="scale__band" :style="{ left: marker.band.left, width: marker.band.width }"></span>
+                <span v-else class="scale__tick" :style="{ left: marker.tick }"></span>
+                <span :class="['scale__dot', { 'scale__dot--ring': marker.ring }]" :style="{ left: marker.dot }"></span>
+            </div>
+            <span v-if="marker.showZero" class="scale__label scale__label--zero">0</span>
+            <span :class="['scale__label scale__label--value', `is-${marker.dotAnchor}`]" :style="{ left: marker.dot }">{{ marker.dotLabel }}</span>
         </div>
-        <p v-if="marker" class="track-key">
-            <span class="track-key__item">
-                <span :class="marker.bandWidth ? 'key-band' : 'key-tick'" aria-hidden="true"></span>{{ marker.key }}
-            </span>
-            <span class="track-key__item">
-                <span :class="['key-dot', { 'key-dot--partial': state === 'partial' }]" aria-hidden="true"></span>
-                {{ state === 'partial' ? 'Hollow dot: recorded so far (partial)' : 'Dot: recorded so far' }}
-            </span>
-        </p>
 
         <p v-if="statusText" :class="['nutrient-card__status', `is-${state}`]">
             <i :class="['pi', state === 'complete' ? 'pi-check-circle' : 'pi-info-circle']" aria-hidden="true"></i>
@@ -213,104 +228,104 @@ const statusText = computed(() => {
     color: var(--rp-ink);
 }
 
-/* neutral position indicator, not a fill bar */
-.track {
+/* labelled scale (D-077): a thick neutral track, never filled from 0 */
+.scale {
     position: relative;
-    height: 14px;
-    margin: 0.25rem 0;
+    height: 56px;
+    margin: 0.125rem 0;
 }
 
-.track::before {
+.scale__track {
     position: absolute;
-    inset: 6px 0;
+    top: 22px;
+    right: 0;
+    left: 0;
+    height: 10px;
     border-radius: 999px;
-    background: rgb(52 75 82 / 12%);
-    content: '';
+    background: rgb(52 75 82 / 10%);
+    box-shadow: inset 0 1px 2px rgb(52 75 82 / 10%);
 }
 
-.track__band {
-    position: absolute;
-    top: 3px;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--accent-band);
-}
-
-.track__tick {
+.scale__band {
     position: absolute;
     top: 0;
-    width: 2px;
-    height: 14px;
-    border-radius: 1px;
-    background: var(--accent);
-    opacity: 0.55;
-    transform: translateX(-1px);
-}
-
-.track__dot {
-    position: absolute;
-    top: 1px;
-    width: 12px;
-    height: 12px;
-    border: 2px solid var(--rp-white);
-    border-radius: 999px;
-    background: var(--accent);
-    box-shadow: 0 1px 4px rgb(52 45 92 / 30%);
-    transform: translateX(-6px);
-}
-
-/* partial: hollow dot, the real value may be further right */
-.track__dot--partial {
-    border: 2px solid var(--accent);
-    background: var(--rp-white);
-}
-
-.track-key {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    margin: -0.25rem 0 0;
-    color: var(--rp-muted);
-    font-size: 0.75rem;
-}
-
-.track-key__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-}
-
-.key-band,
-.key-tick,
-.key-dot {
-    display: inline-block;
-    flex: none;
-}
-
-.key-band {
-    width: 16px;
-    height: 6px;
+    height: 10px;
     border-radius: 999px;
     background: var(--accent-band);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    opacity: 0.85;
 }
 
-.key-tick {
-    width: 2px;
-    height: 10px;
+.scale__tick {
+    position: absolute;
+    top: -5px;
+    width: 4px;
+    height: 20px;
+    border-radius: 2px;
     background: var(--accent);
-    opacity: 0.55;
+    opacity: 0.6;
+    transform: translateX(-2px);
 }
 
-.key-dot {
-    width: 8px;
-    height: 8px;
+.scale__dot {
+    position: absolute;
+    top: -4px;
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--rp-white);
     border-radius: 999px;
     background: var(--accent);
+    box-shadow: 0 1px 5px rgb(52 45 92 / 30%);
+    transform: translateX(-9px);
 }
 
-.key-dot--partial {
-    border: 1.5px solid var(--accent);
-    background: var(--rp-white);
+/* at the goal: a ring around the tick */
+.scale__dot--ring {
+    top: -6px;
+    width: 22px;
+    height: 22px;
+    border: 3px solid var(--accent);
+    background: transparent;
+    box-shadow: 0 0 0 2px var(--rp-white);
+    transform: translateX(-11px);
+}
+
+.scale__label {
+    position: absolute;
+    color: var(--rp-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.scale__label--goal {
+    top: 2px;
+    color: var(--accent);
+}
+
+.scale__label--value,
+.scale__label--zero {
+    top: 42px;
+}
+
+.scale__label--value {
+    color: var(--rp-ink);
+}
+
+.scale__label--zero {
+    left: 0;
+    color: var(--rp-muted);
+    font-weight: 500;
+}
+
+.scale__label.is-middle {
+    transform: translateX(-50%);
+}
+
+.scale__label.is-end {
+    transform: translateX(-100%);
 }
 
 .nutrient-card__status {

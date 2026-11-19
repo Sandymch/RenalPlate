@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import GlassCard from '../components/ui/GlassCard.vue'
@@ -118,6 +118,41 @@ function onEdit(record) {
 function backToLog() {
     router.push({ query: { date: selectedDate.value } })
 }
+
+// after saving: back to the same date, with the new record and updated totals (v0.1 §4)
+const savedMessage = ref('')
+const savedId = ref(null)
+const savedDate = ref(null)
+const savedBanner = ref(null)
+async function onSaved(record, info = {}) {
+    if (info.edited && info.movedFrom) {
+        savedMessage.value = `Changes saved. The record moved to ${formatLongDate(record.date)}, and both days' totals are updated.`
+    } else if (info.edited) {
+        savedMessage.value = `Changes saved to ${formatLongDate(record.date)}. Your day total is updated.`
+    } else {
+        savedMessage.value = `Saved to ${formatLongDate(record.date)}. Your day total is updated.`
+    }
+    savedId.value = record.id
+    savedDate.value = record.date
+    await router.push({ query: { date: record.date } })
+    await load() // the date watcher only reloads when the date changes; wait so the banner exists
+    await nextTick()
+    savedBanner.value?.focus()
+}
+async function onDeleted({ date }) {
+    savedMessage.value = `Record deleted from ${formatLongDate(date)}. Your day total is updated.`
+    savedId.value = null
+    savedDate.value = date
+    await router.push({ query: { date } })
+    await load()
+    await nextTick()
+    savedBanner.value?.focus()
+}
+
+// the message belongs to that save only: it goes when the user opens a flow or another date
+watch(() => route.query, (q) => {
+    if (q.mode || q.edit || (savedDate.value && q.date && q.date !== savedDate.value)) savedMessage.value = ''
+})
 </script>
 
 <template>
@@ -131,9 +166,11 @@ function backToLog() {
                 <DateNavigator v-if="!mode" :date="selectedDate" :today="today" @change="onDateChange" />
             </header>
 
-            <FoodEntryFlow v-if="mode === 'manual'" :date="selectedDate" method="manual" @cancel="backToLog" />
+            <FoodEntryFlow v-if="mode === 'manual'" :date="selectedDate" method="manual" @cancel="backToLog" @saved="onSaved" />
+            <FoodEntryFlow v-else-if="mode === 'edit'" :key="route.query.edit" :date="selectedDate"
+                :record-id="String(route.query.edit)" @cancel="backToLog" @saved="onSaved" @deleted="onDeleted" />
 
-            <!-- F5 (edit) and F6 (photo) replace this placeholder -->
+            <!-- F6 (photo) replaces this placeholder -->
             <GlassCard v-else-if="mode" icon="pi-plus" :title="modeTitle" :subtitle="`For ${dateLabel}`">
                 <p class="info-bar">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>
@@ -157,6 +194,12 @@ function backToLog() {
                 </div>
 
                 <template v-else>
+                    <p v-if="savedMessage" ref="savedBanner" class="saved-banner" role="status" tabindex="-1">
+                        <i class="pi pi-check-circle" aria-hidden="true"></i>
+                        <span>{{ savedMessage }}</span>
+                        <button class="link-button" type="button" aria-label="Dismiss message" @click="savedMessage = ''">Dismiss</button>
+                    </p>
+
                     <DayTotals :totals="totals" :plan="plan" />
 
                     <div class="log-layout">
@@ -170,7 +213,8 @@ function backToLog() {
                             </template>
 
                             <div v-if="records.length" class="record-list">
-                                <FoodRecordCard v-for="record in records" :key="record.id" :record="record">
+                                <FoodRecordCard v-for="record in records" :key="record.id" :record="record"
+                                    :class="{ 'is-new': record.id === savedId && savedMessage }">
                                     <template #actions>
                                         <button class="secondary edit-button" type="button"
                                             :aria-label="`Edit record: ${record.items.map((i) => i.name).join(', ')}`"
@@ -294,6 +338,47 @@ h1 {
 .record-list {
     display: grid;
     gap: 0.75rem;
+}
+
+.record-list .is-new {
+    border-color: rgb(106 82 158 / 45%);
+    box-shadow: 0 0 0 3px rgb(106 82 158 / 14%);
+}
+
+.saved-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    color: var(--rp-ink);
+    background: rgb(221 239 234 / 90%);
+}
+
+.saved-banner .pi {
+    color: #2f6b5f;
+}
+
+.saved-banner span {
+    flex: 1 1 14rem;
+}
+
+.saved-banner:focus-visible {
+    outline: 3px solid rgb(47 107 95 / 45%);
+    outline-offset: 2px;
+}
+
+.link-button {
+    min-height: 40px;
+    padding: 0 0.25rem;
+    border: 0;
+    color: var(--rp-lavender-strong);
+    background: none;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .edit-button {

@@ -85,3 +85,37 @@ export function compareWithGoal(sum, goal) {
     if (goal.kind === 'range' && Number.isFinite(goal.max)) return { target: goal, above: sum > goal.max }
     return null
 }
+
+const DISPLAY_DECIMALS = { energyKcal: 0, proteinG: 1 }
+
+/**
+ * Gentle Notice trigger (DH-FL-004, D-078 to D-080). Compares a projected nutrient total with
+ * the goal and returns how far it is ABOVE it, or null.
+ * - single value: above the value; range: above the top (never a midpoint); below never counts
+ * - no tolerance: any difference above 0 after rounding to the shown precision (D-079)
+ * - no known value, no goal, `none` or `pending`: null
+ * - `partial` tells the UI to say "at least", since missing values may add more
+ * No clinical meaning is inferred from the numbers (D-081).
+ * @param {{ sum: number, knownItems: number, missingItems: number, complete: boolean }} total
+ * @param {object|null} goal  GoalPlan nutrient
+ * @param {'energyKcal'|'proteinG'} key
+ */
+export function goalDifference(total, goal, key) {
+    if (!goal || !total || total.knownItems === 0) return null
+    let against
+    let reference
+    if (goal.kind === 'value' && Number.isFinite(goal.value)) {
+        against = 'value'
+        reference = goal.value
+    } else if (goal.kind === 'range' && Number.isFinite(goal.max)) {
+        against = 'range_top'
+        reference = goal.max
+    } else {
+        return null
+    }
+    const places = DISPLAY_DECIMALS[key] ?? 1
+    const factor = 10 ** places
+    const amount = Math.round((total.sum - reference) * factor) / factor
+    if (!(amount > 0)) return null
+    return { amount, against, goal, partial: !total.complete, missingItems: total.missingItems }
+}

@@ -57,3 +57,69 @@ test('goal comparison is neutral numbers only (D-056)', () => {
     assert.equal(compareWithGoal(40, { kind: 'none' }), null)
     assert.equal(compareWithGoal(40, null), null)
 })
+
+import { goalDifference } from '../src/services/foodTotals.js'
+
+const t = (sum, missingItems = 0) => ({ sum, knownItems: 1, missingItems, complete: missingItems === 0 })
+
+test('gentle notice: single value goal, above only (D-078, D-079)', () => {
+    const goal = { kind: 'value', value: 40 }
+    assert.equal(goalDifference(t(35), goal, 'proteinG'), null) // below
+    assert.equal(goalDifference(t(40), goal, 'proteinG'), null) // equal
+    assert.deepEqual(goalDifference(t(45), goal, 'proteinG'), { amount: 5, against: 'value', goal, partial: false, missingItems: 0 })
+    assert.equal(goalDifference(t(40.04), goal, 'proteinG'), null) // rounds to 0.0 g
+    assert.equal(goalDifference(t(40.06), goal, 'proteinG').amount, 0.1)
+    assert.equal(goalDifference(t(1600.4), { kind: 'value', value: 1600 }, 'energyKcal'), null) // rounds to 0 kcal
+})
+
+test('gentle notice: range compares with the top only, never a midpoint (R-1)', () => {
+    const goal = { kind: 'range', min: 1500, max: 1700 }
+    assert.equal(goalDifference(t(1400), goal, 'energyKcal'), null) // below the lower end: no notice
+    assert.equal(goalDifference(t(1600), goal, 'energyKcal'), null) // within
+    assert.equal(goalDifference(t(1700), goal, 'energyKcal'), null) // at the top
+    const d = goalDifference(t(1820), goal, 'energyKcal')
+    assert.equal(d.amount, 120)
+    assert.equal(d.against, 'range_top')
+})
+
+test('gentle notice: no goal, none, pending or no known value -> no notice', () => {
+    assert.equal(goalDifference(t(5000), null, 'energyKcal'), null)
+    assert.equal(goalDifference(t(5000), { kind: 'none' }, 'energyKcal'), null)
+    assert.equal(goalDifference(t(5000), { kind: 'pending' }, 'proteinG'), null)
+    assert.equal(goalDifference({ sum: 0, knownItems: 0, missingItems: 2, complete: false }, { kind: 'value', value: 1 }, 'proteinG'), null)
+})
+
+test('gentle notice: partial totals above the goal are flagged as partial', () => {
+    const d = goalDifference(t(45, 2), { kind: 'value', value: 40 }, 'proteinG')
+    assert.equal(d.partial, true)
+    assert.equal(d.missingItems, 2)
+    assert.equal(goalDifference(t(30, 2), { kind: 'value', value: 40 }, 'proteinG'), null)
+})
+
+test('gentle notice on add and edit uses the projected total without double counting (DH-FL-004 §5)', () => {
+    const goal = { kind: 'value', value: 1600 }
+    const day = [{ id: 'a', date: '2026-11-20', items: [{ energyKcal: 300, proteinG: 10 }] }]
+    const [add] = projectTotals(day, { date: '2026-11-20', items: [{ energyKcal: 1400, proteinG: 5 }] })
+    assert.equal(goalDifference(add.after.energyKcal, goal, 'energyKcal').amount, 100)
+
+    const records = [
+        { id: 'a', date: '2026-11-20', items: [{ energyKcal: 1200, proteinG: 10 }] },
+        { id: 'b', date: '2026-11-20', items: [{ energyKcal: 500, proteinG: 10 }] },
+    ]
+    // day 1700, editing b from 500 to 400 -> 1600: no notice
+    const [edit] = projectTotals(records, { date: '2026-11-20', items: [{ energyKcal: 400, proteinG: 10 }] }, 'b')
+    assert.equal(edit.after.energyKcal.sum, 1600)
+    assert.equal(goalDifference(edit.after.energyKcal, goal, 'energyKcal'), null)
+
+    // moving b to another date: only the new date can be above
+    const moved = projectTotals(records, { date: '2026-11-19', items: [{ energyKcal: 1700, proteinG: 1 }] }, 'b')
+    assert.equal(goalDifference(moved[0].after.energyKcal, goal, 'energyKcal').amount, 100)
+    assert.equal(goalDifference(moved[1].after.energyKcal, goal, 'energyKcal'), null)
+})
+
+test('gentle notice: energy and protein are independent', () => {
+    const goalE = { kind: 'value', value: 1600 }
+    const goalP = { kind: 'value', value: 40 }
+    assert.ok(goalDifference(t(1700), goalE, 'energyKcal'))
+    assert.equal(goalDifference(t(20, 3), goalP, 'proteinG'), null)
+})

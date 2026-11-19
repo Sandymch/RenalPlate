@@ -24,6 +24,12 @@ const title = computed(() => {
 
 const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit}` : 'Not provided')
 const photos = computed(() => props.record.photos ?? [])
+
+// a nutrient with no known value at all is "not provided", never 0 (D-068)
+function totalText(t, format, unit, word) {
+    if (t.knownItems === 0) return `${word} not provided`
+    return `${format(t.sum)} ${unit}${t.complete ? '' : ' (partial)'}`
+}
 </script>
 
 <template>
@@ -62,10 +68,7 @@ const photos = computed(() => props.record.photos ?? [])
 
         <footer class="food-record__total tabular">
             <span>Record total</span>
-            <span>
-                {{ formatKcal(totals.energyKcal.sum) }} kcal<template v-if="!totals.energyKcal.complete"> (partial)</template>
-                · {{ formatGrams(totals.proteinG.sum) }} g protein<template v-if="!totals.proteinG.complete"> (partial)</template>
-            </span>
+            <span>{{ totalText(totals.energyKcal, formatKcal, 'kcal', 'energy') }} · {{ totalText(totals.proteinG, formatGrams, 'g protein', 'protein') }}</span>
         </footer>
     </article>
 </template>
