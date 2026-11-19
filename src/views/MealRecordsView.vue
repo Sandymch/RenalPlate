@@ -7,6 +7,7 @@ import DayTotals from '../components/food/DayTotals.vue'
 import FoodRecordCard from '../components/food/FoodRecordCard.vue'
 import AddFoodMenu from '../components/food/AddFoodMenu.vue'
 import DateNavigator from '../components/food/DateNavigator.vue'
+import FoodEntryFlow from '../components/food/FoodEntryFlow.vue'
 import { api, ApiError } from '../api/index.js'
 import { dayTotals } from '../services/foodTotals.js'
 import { localToday, isCalendarDate, isFutureDate } from '../utils/dates.js'
@@ -72,14 +73,31 @@ function onDateChange(value) {
     if (isCalendarDate(value) && !isFutureDate(value, today.value)) goTo(value)
 }
 
-// context panel: where the comparison goal comes from
-const goalSource = computed(() => {
+// goal card (DH-FL-003 §4): the source of the comparison goal, with each date labelled for
+// what it is. Recommendation date = when the care team gave it (care team plans only);
+// active since = when the goal became the current one (effectiveAt, shown as a local date).
+const GOAL_SOURCE_TITLES = {
+    calculated: 'Calculated reference',
+    care_team: 'Care team recommendation',
+    custom: 'Your own goal',
+    legacy: 'Earlier goal',
+}
+const goalInfo = computed(() => {
     const p = plan.value
     if (!p) return null
-    const label = SOURCE_LABELS[p.sourceType] ?? 'Goal'
-    if (p.sourceType === 'care_team' && p.sourceRef?.recommendedOn) return `${label}, ${formatDate(p.sourceRef.recommendedOn)}`
-    return `${label}, set ${formatTimestampDate(p.effectiveAt)}`
+    const dates = []
+    if (p.sourceType === 'care_team' && p.sourceRef?.recommendedOn) {
+        dates.push({ label: 'Recommended on', value: formatDate(p.sourceRef.recommendedOn) })
+    }
+    if (p.effectiveAt) dates.push({ label: 'Active since', value: formatTimestampDate(p.effectiveAt) })
+    return {
+        title: GOAL_SOURCE_TITLES[p.sourceType] ?? SOURCE_LABELS[p.sourceType] ?? 'Goal',
+        note: p.sourceType === 'calculated' ? 'Reference only, from the team-provided workbook.' : '',
+        dates,
+    }
 })
+const hasPartial = computed(() => totals.value.itemCount > 0 &&
+    (totals.value.energyKcal.missingItems > 0 || totals.value.proteinG.missingItems > 0))
 const hasDemoValues = computed(() => records.value.some((r) => r.items.some((i) => i.valueSource === 'demo_estimate')))
 
 const mode = computed(() => {
@@ -113,8 +131,10 @@ function backToLog() {
                 <DateNavigator v-if="!mode" :date="selectedDate" :today="today" @change="onDateChange" />
             </header>
 
-            <!-- F3 to F6 replace this placeholder with the entry and edit flow -->
-            <GlassCard v-if="mode" icon="pi-plus" :title="modeTitle" :subtitle="`For ${dateLabel}`">
+            <FoodEntryFlow v-if="mode === 'manual'" :date="selectedDate" method="manual" @cancel="backToLog" />
+
+            <!-- F5 (edit) and F6 (photo) replace this placeholder -->
+            <GlassCard v-else-if="mode" icon="pi-plus" :title="modeTitle" :subtitle="`For ${dateLabel}`">
                 <p class="info-bar">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>
                     <span>This step is still being built.</span>
@@ -186,17 +206,37 @@ function backToLog() {
                         </GlassCard>
 
                         <aside class="context-panel" aria-labelledby="context-title">
-                            <h2 id="context-title" class="context-panel__title">About these numbers</h2>
-                            <dl class="context-panel__list">
-                                <div>
-                                    <dt>Compared with</dt>
-                                    <dd v-if="goalSource">{{ goalSource }}</dd>
-                                    <dd v-else>No goal yet. Totals are shown without a comparison.</dd>
-                                    <dd><RouterLink to="/nutrition-goals">{{ goalSource ? 'View goals' : 'Set a goal' }}</RouterLink></dd>
-                                </div>
-                                <div>
-                                    <dt>Totals</dt>
-                                    <dd>Only values you record are added up. A missing value is never counted as 0.</dd>
+                            <h2 id="context-title" class="context-panel__title">
+                                <i class="pi pi-info-circle" aria-hidden="true"></i>
+                                About these numbers
+                            </h2>
+
+                            <div class="goal-ref">
+                                <p class="goal-ref__label">Compared with</p>
+                                <template v-if="goalInfo">
+                                    <p class="goal-ref__source">{{ goalInfo.title }}</p>
+                                    <p v-if="goalInfo.note" class="goal-ref__note">{{ goalInfo.note }}</p>
+                                    <dl v-if="goalInfo.dates.length" class="goal-ref__dates">
+                                        <div v-for="d in goalInfo.dates" :key="d.label">
+                                            <dt>{{ d.label }}</dt>
+                                            <dd class="tabular">{{ d.value }}</dd>
+                                        </div>
+                                    </dl>
+                                </template>
+                                <template v-else>
+                                    <p class="goal-ref__source goal-ref__source--none">No current goal</p>
+                                    <p class="goal-ref__note">Totals are shown without a comparison.</p>
+                                </template>
+                                <RouterLink class="goal-ref__link" to="/nutrition-goals">
+                                    {{ goalInfo ? 'View goals' : 'Set a goal' }}
+                                    <i class="pi pi-arrow-right" aria-hidden="true"></i>
+                                </RouterLink>
+                            </div>
+
+                            <dl v-if="hasPartial || hasDemoValues" class="context-panel__list">
+                                <div v-if="hasPartial">
+                                    <dt>Partial totals</dt>
+                                    <dd>Only foods with a value are added up. A missing value is never counted as 0, so the real total may be higher.</dd>
                                 </div>
                                 <div v-if="hasDemoValues">
                                     <dt>Demo values</dt>
@@ -305,14 +345,97 @@ h1 {
 }
 
 .context-panel__title {
-    margin: 0 0 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.875rem;
     font-size: 0.9375rem;
+}
+
+.context-panel__title .pi {
+    color: var(--rp-lavender-strong);
+    font-size: 0.875rem;
+}
+
+.goal-ref {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid rgb(255 255 255 / 85%);
+    border-radius: 16px;
+    background: rgb(255 255 255 / 70%);
+}
+
+.goal-ref p {
+    margin: 0;
+}
+
+.goal-ref__label {
+    color: var(--rp-muted);
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.goal-ref__source {
+    color: var(--rp-ink);
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 650;
+}
+
+.goal-ref__source--none {
+    color: var(--rp-text);
+}
+
+.goal-ref__note {
+    color: var(--rp-text);
+    font-size: 0.875rem;
+}
+
+.goal-ref__dates {
+    display: grid;
+    gap: 0.125rem;
+    margin: 0.25rem 0 0;
+}
+
+.goal-ref__dates div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    font-size: 0.875rem;
+}
+
+.goal-ref__dates dt {
+    color: var(--rp-muted);
+}
+
+.goal-ref__dates dd {
+    margin: 0;
+    color: var(--rp-ink);
+}
+
+.goal-ref__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    justify-self: start;
+    min-height: 44px;
+    margin-top: 0.25rem;
+    color: var(--rp-lavender-strong);
+    font-weight: 650;
+}
+
+.goal-ref__link .pi {
+    font-size: 0.75rem;
 }
 
 .context-panel__list {
     display: grid;
     gap: 0.875rem;
-    margin: 0;
+    margin: 1rem 0 0;
 }
 
 .context-panel__list dt {

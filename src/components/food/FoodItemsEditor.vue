@@ -1,0 +1,385 @@
+<script setup>
+import { nextTick } from 'vue'
+import { FOOD_UNITS } from '../../config/foodUnits.js'
+import { blankItem, onFieldEdited, confirmItemCheck } from '../../utils/foodDraft.js'
+
+/**
+ * Review foods & portions: the editable food list shared by Manual Log, Food Photo and
+ * Edit record (v0.1 §3, A-5, A-6). Each item has a name, amount, unit and optional energy
+ * and protein. Empty means Not provided, which is different from 0.
+ * Errors block (D-061); large numbers only ask "Is this right?".
+ */
+const items = defineModel('items', { type: Array, required: true })
+defineProps({
+    errors: { type: Object, default: () => ({}) }, // `items-${i}-${field}` -> message
+    checks: { type: Object, default: () => ({}) }, // typing-mistake prompts, same keys
+})
+
+const fieldId = (item, field) => `food-${item.key}-${field}`
+const err = (errors, i, field) => errors[`items-${i}-${field}`]
+
+function edited(item, field) {
+    onFieldEdited(item, field)
+}
+
+function keepValue(item, field) {
+    if (!item.confirmedChecks.includes(field)) item.confirmedChecks.push(field)
+}
+
+async function addItem() {
+    const item = blankItem()
+    items.value.push(item)
+    await nextTick()
+    document.getElementById(fieldId(item, 'name'))?.focus()
+}
+
+async function removeItem(index) {
+    items.value.splice(index, 1)
+    await nextTick()
+    // keep focus in the list: the next item's name, or the add button
+    const next = items.value[index] ?? items.value[index - 1]
+    const target = next ? document.getElementById(`food-${next.key}-name`) : document.getElementById('add-food-item')
+    target?.focus()
+}
+
+const describedBy = (item, i, field, errors, checks) => [
+    err(errors, i, field) ? `${fieldId(item, field)}-error` : null,
+    err(checks, i, field) ? `${fieldId(item, field)}-check` : null,
+    field === 'energyKcal' || field === 'proteinG' ? 'values-hint' : null,
+].filter(Boolean).join(' ') || undefined
+</script>
+
+<template>
+    <div class="items-editor">
+        <p id="values-hint" class="items-editor__hint">
+            Leave energy or protein empty if you don't know it. Empty shows as Not provided, which is different from 0.
+        </p>
+
+        <ol v-if="items.length" class="item-list">
+            <li v-for="(item, i) in items" :key="item.key" class="item-card" :aria-labelledby="`${item.key}-title`">
+                <div class="item-card__head">
+                    <h3 :id="`${item.key}-title`" class="item-card__title">{{ item.name.trim() || `Food item ${i + 1}` }}</h3>
+                    <span v-if="item.valueSource === 'demo_estimate'" class="tag tag--demo">Demo estimate</span>
+                    <button class="remove-button" type="button" :aria-label="`Remove ${item.name.trim() || `food item ${i + 1}`}`"
+                        @click="removeItem(i)">
+                        <i class="pi pi-trash" aria-hidden="true"></i>
+                        <span>Remove</span>
+                    </button>
+                </div>
+
+                <div v-if="item.needsCheck" class="check-banner" role="status">
+                    <i class="pi pi-info-circle" aria-hidden="true"></i>
+                    <span>
+                        {{ item.needsCheck === 'values'
+                            ? 'The amount changed. Check that the energy and protein values match the new amount.'
+                            : 'Check this portion. The amount is a suggestion.' }}
+                    </span>
+                    <button class="secondary" type="button" @click="confirmItemCheck(item)">
+                        {{ item.needsCheck === 'values' ? 'Values are right' : 'Portion is right' }}
+                    </button>
+                </div>
+
+                <div class="item-fields">
+                    <div class="field field--name">
+                        <label class="field-label" :for="fieldId(item, 'name')">Food name <span class="req" aria-hidden="true">*</span></label>
+                        <input :id="fieldId(item, 'name')" v-model="item.name" type="text" autocomplete="off" required
+                            :aria-invalid="Boolean(err(errors, i, 'name'))"
+                            :aria-describedby="describedBy(item, i, 'name', errors, checks)"
+                            @input="edited(item, 'name')">
+                        <span v-if="err(errors, i, 'name')" :id="`${fieldId(item, 'name')}-error`" class="field-error">{{ err(errors, i, 'name') }}</span>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" :for="fieldId(item, 'quantity')">Amount <span class="req" aria-hidden="true">*</span></label>
+                        <input :id="fieldId(item, 'quantity')" v-model="item.quantity" type="text" inputmode="decimal" required
+                            :aria-invalid="Boolean(err(errors, i, 'quantity'))"
+                            :aria-describedby="describedBy(item, i, 'quantity', errors, checks)"
+                            @input="edited(item, 'quantity')">
+                        <span v-if="err(errors, i, 'quantity')" :id="`${fieldId(item, 'quantity')}-error`" class="field-error">{{ err(errors, i, 'quantity') }}</span>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" :for="fieldId(item, 'unit')">Unit <span class="req" aria-hidden="true">*</span></label>
+                        <select :id="fieldId(item, 'unit')" v-model="item.unit" required
+                            :aria-invalid="Boolean(err(errors, i, 'unit'))"
+                            :aria-describedby="describedBy(item, i, 'unit', errors, checks)"
+                            @change="edited(item, 'unit')">
+                            <option value="" disabled>Choose</option>
+                            <option v-for="u in FOOD_UNITS" :key="u.code" :value="u.code">{{ u.label }}</option>
+                        </select>
+                        <span v-if="err(errors, i, 'unit')" :id="`${fieldId(item, 'unit')}-error`" class="field-error">{{ err(errors, i, 'unit') }}</span>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" :for="fieldId(item, 'energyKcal')">Energy (kcal) <small>Optional</small></label>
+                        <input :id="fieldId(item, 'energyKcal')" v-model="item.energyKcal" type="text" inputmode="decimal"
+                            placeholder="Not provided"
+                            :aria-invalid="Boolean(err(errors, i, 'energyKcal'))"
+                            :aria-describedby="describedBy(item, i, 'energyKcal', errors, checks)"
+                            @input="edited(item, 'energyKcal')">
+                        <span v-if="err(errors, i, 'energyKcal')" :id="`${fieldId(item, 'energyKcal')}-error`" class="field-error">{{ err(errors, i, 'energyKcal') }}</span>
+                    </div>
+
+                    <div class="field">
+                        <label class="field-label" :for="fieldId(item, 'proteinG')">Protein (g) <small>Optional</small></label>
+                        <input :id="fieldId(item, 'proteinG')" v-model="item.proteinG" type="text" inputmode="decimal"
+                            placeholder="Not provided"
+                            :aria-invalid="Boolean(err(errors, i, 'proteinG'))"
+                            :aria-describedby="describedBy(item, i, 'proteinG', errors, checks)"
+                            @input="edited(item, 'proteinG')">
+                        <span v-if="err(errors, i, 'proteinG')" :id="`${fieldId(item, 'proteinG')}-error`" class="field-error">{{ err(errors, i, 'proteinG') }}</span>
+                    </div>
+                </div>
+
+                <!-- typing-mistake prompts (D-061): not errors, the user can keep the value -->
+                <template v-for="field in ['quantity', 'energyKcal', 'proteinG']" :key="field">
+                    <p v-if="err(checks, i, field)" :id="`${fieldId(item, field)}-check`" class="prompt">
+                        <i class="pi pi-question-circle" aria-hidden="true"></i>
+                        <span>{{ err(checks, i, field) }}</span>
+                        <button class="link-button" type="button" @click="keepValue(item, field)">Yes, keep it</button>
+                    </p>
+                </template>
+            </li>
+        </ol>
+
+        <div v-else class="items-empty">
+            <p>No food items yet.</p>
+        </div>
+
+        <p v-if="errors.items" class="field-error" role="alert">{{ errors.items }}</p>
+
+        <button id="add-food-item" class="secondary add-item" type="button" @click="addItem">
+            <i class="pi pi-plus" aria-hidden="true"></i>
+            Add food item
+        </button>
+    </div>
+</template>
+
+<style scoped>
+.items-editor {
+    display: grid;
+    gap: 1rem;
+}
+
+.items-editor__hint {
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 0.9375rem;
+}
+
+.item-list {
+    display: grid;
+    gap: 0.875rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.item-card {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid rgb(255 255 255 / 90%);
+    border-radius: 18px;
+    background: rgb(255 255 255 / 78%);
+    box-shadow: 0 4px 14px rgb(52 45 92 / 6%);
+}
+
+.item-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.item-card__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.remove-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: 12px;
+    color: var(--avoid-ink);
+    background: transparent;
+    font-weight: 650;
+}
+
+.remove-button:hover {
+    background: var(--avoid-bg);
+}
+
+.remove-button .pi {
+    font-size: 0.875rem;
+}
+
+.check-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 14px;
+    color: var(--caution-ink);
+    background: var(--caution-bg);
+    font-size: 0.9375rem;
+}
+
+.check-banner span {
+    flex: 1 1 14rem;
+}
+
+.check-banner button {
+    min-height: 40px;
+}
+
+.item-fields {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+}
+
+.field {
+    display: grid;
+    align-content: start;
+    gap: 0.375rem;
+    min-width: 0;
+}
+
+.field--name {
+    grid-column: 1 / -1;
+}
+
+.field-label {
+    color: var(--rp-ink);
+    font-size: 0.875rem;
+    font-weight: 650;
+}
+
+.field-label small {
+    margin-inline-start: 0.25rem;
+    color: var(--rp-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+
+.req {
+    color: var(--avoid-ink);
+}
+
+input,
+select {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--rp-field-border);
+    border-radius: 12px;
+    color: var(--rp-ink);
+    background-color: var(--glass-field-bg);
+}
+
+input::placeholder {
+    color: var(--rp-muted);
+    font-style: italic;
+}
+
+input:focus-visible,
+select:focus-visible {
+    outline: none;
+    border-color: var(--rp-lavender-strong);
+    box-shadow: 0 0 0 3px rgb(106 82 158 / 25%);
+}
+
+[aria-invalid="true"] {
+    border-color: var(--avoid-ink);
+}
+
+.field-error {
+    margin: 0;
+    color: var(--avoid-ink);
+    font-size: 0.875rem;
+}
+
+.prompt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    margin: 0;
+    color: var(--rp-ink);
+    font-size: 0.9375rem;
+}
+
+.prompt .pi {
+    color: var(--rp-lavender-strong);
+}
+
+.link-button {
+    min-height: 40px;
+    padding: 0 0.25rem;
+    border: 0;
+    color: var(--rp-lavender-strong);
+    background: none;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.tag {
+    padding: 0.0625rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 650;
+}
+
+.tag--demo {
+    color: var(--caution-ink);
+    background: var(--caution-bg);
+}
+
+.items-empty {
+    padding: 1.25rem;
+    border: 1px dashed rgb(106 82 158 / 28%);
+    border-radius: 16px;
+    color: var(--rp-text);
+    text-align: center;
+}
+
+.items-empty p {
+    margin: 0;
+}
+
+.add-item {
+    justify-self: start;
+}
+
+@media (max-width: 640px) {
+    .item-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    input,
+    select {
+        padding-inline: 0.625rem;
+    }
+
+    input::placeholder {
+        font-size: 0.9375rem;
+    }
+}
+
+@media (max-width: 360px) {
+    .item-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+</style>

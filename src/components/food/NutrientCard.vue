@@ -13,6 +13,8 @@ import { plural } from '../../utils/format.js'
  *
  * States: no records (no number shown, never 0) · complete · partial · nothing known for
  * this nutrient · no goal · goal (value or range, ranges are kept as ranges).
+ * DH-FL-003: the indicator appears only when there is recorded intake to place on it, and a
+ * short visible key explains the band, line and dot.
  */
 const props = defineProps({
     label: { type: String, required: true }, // 'Energy'
@@ -43,26 +45,29 @@ const comparison = computed(() =>
     (props.goalText && (state.value === 'complete' || state.value === 'partial'))
         ? compareWithGoal(props.total.sum, props.goal) : null)
 
-// indicator geometry: the scale ends a little past whichever is larger, the goal or the intake
+// indicator geometry: shown only with a valid goal AND recorded intake (DH-FL-003 §3);
+// the scale ends a little past whichever is larger, the goal or the intake
 const marker = computed(() => {
-    if (!props.goalText) return null
+    const hasIntake = state.value === 'complete' || state.value === 'partial'
+    if (!props.goalText || !hasIntake) return null
     const g = props.goal
-    const goalMax = g.kind === 'range' ? g.max : g.value
-    const goalMin = g.kind === 'range' ? g.min : g.value
-    const showDot = state.value === 'complete' || state.value === 'partial'
-    const scale = Math.max(goalMax, showDot ? props.total.sum : 0) * 1.15 || 1
+    const isRange = g.kind === 'range'
+    const goalMax = isRange ? g.max : g.value
+    const goalMin = isRange ? g.min : g.value
+    const scale = Math.max(goalMax, props.total.sum) * 1.15 || 1
     const pct = (n) => `${Math.min(100, (n / scale) * 100).toFixed(2)}%`
     return {
         bandLeft: pct(goalMin),
-        bandWidth: g.kind === 'range' ? `${(((goalMax - goalMin) / scale) * 100).toFixed(2)}%` : null,
-        dot: showDot ? pct(props.total.sum) : null,
+        bandWidth: isRange ? `${(((goalMax - goalMin) / scale) * 100).toFixed(2)}%` : null,
+        dot: pct(props.total.sum),
+        key: isRange ? 'Shaded band: your goal range' : 'Line: your goal',
     }
 })
 
 const statusText = computed(() => {
     const what = props.label.toLowerCase()
     if (state.value === 'partial') {
-        return `Partial: ${plural(props.total.missingItems, 'item')} without ${what}. The real total may be higher.`
+        return `Partial: ${plural(props.total.missingItems, 'item')} without ${what}.`
     }
     if (state.value === 'unknown') return `No ${what} values recorded for these foods.`
     if (state.value === 'complete') return `All ${plural(props.total.knownItems, 'item')} have ${what} values.`
@@ -91,9 +96,18 @@ const statusText = computed(() => {
         <div v-if="marker" class="track" aria-hidden="true">
             <span v-if="marker.bandWidth" class="track__band" :style="{ left: marker.bandLeft, width: marker.bandWidth }"></span>
             <span v-else class="track__tick" :style="{ left: marker.bandLeft }"></span>
-            <span v-if="marker.dot" :class="['track__dot', { 'track__dot--partial': state === 'partial' }]"
+            <span :class="['track__dot', { 'track__dot--partial': state === 'partial' }]"
                 :style="{ left: marker.dot }"></span>
         </div>
+        <p v-if="marker" class="track-key">
+            <span class="track-key__item">
+                <span :class="marker.bandWidth ? 'key-band' : 'key-tick'" aria-hidden="true"></span>{{ marker.key }}
+            </span>
+            <span class="track-key__item">
+                <span :class="['key-dot', { 'key-dot--partial': state === 'partial' }]" aria-hidden="true"></span>
+                {{ state === 'partial' ? 'Hollow dot: recorded so far (partial)' : 'Dot: recorded so far' }}
+            </span>
+        </p>
 
         <p v-if="statusText" :class="['nutrient-card__status', `is-${state}`]">
             <i :class="['pi', state === 'complete' ? 'pi-check-circle' : 'pi-info-circle']" aria-hidden="true"></i>
@@ -248,6 +262,54 @@ const statusText = computed(() => {
 /* partial: hollow dot, the real value may be further right */
 .track__dot--partial {
     border: 2px solid var(--accent);
+    background: var(--rp-white);
+}
+
+.track-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: -0.25rem 0 0;
+    color: var(--rp-muted);
+    font-size: 0.75rem;
+}
+
+.track-key__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.key-band,
+.key-tick,
+.key-dot {
+    display: inline-block;
+    flex: none;
+}
+
+.key-band {
+    width: 16px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent-band);
+}
+
+.key-tick {
+    width: 2px;
+    height: 10px;
+    background: var(--accent);
+    opacity: 0.55;
+}
+
+.key-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--accent);
+}
+
+.key-dot--partial {
+    border: 1.5px solid var(--accent);
     background: var(--rp-white);
 }
 
