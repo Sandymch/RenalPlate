@@ -37,5 +37,5 @@ class RecognizedFood(RecognitionBase):
     photoIndex: int = Field(ge=0)
 
 
-class RecoginitionOutput(RecognitionBase):
+class RecognitionOutput(RecognitionBase):
     items: list[RecognizedFood] = Field(min_length=1, max_length=30)
