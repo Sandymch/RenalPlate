@@ -8,7 +8,9 @@
  */
 import { createMockApi } from './mockApi.js'
 import { createHttpApi } from './httpApi.js'
+import { createAuthApi, unavailableAuth } from './authApi.js'
 import { readMode, scopeKeys } from '../prototype/dataScope.js'
+import { endSession } from '../auth/sessionCheck.js'
 
 const apiMode = import.meta.env.VITE_API_MODE ?? 'mock'
 
@@ -34,6 +36,17 @@ export const dataInBrowser = dataMode === 'demo' || apiMode !== 'http'
 
 export const api = dataInBrowser
     ? createMockApi({ storage, latencyMs: 300, storeKey: keys.store, legacyKey: keys.legacy })
-    : createHttpApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '' })
+    : createHttpApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '', onUnauthorized: sessionEnded })
+
+// a 401 from the server: the sign-in ended, so go back to Welcome (full reload) and keep the page to return to
+function sessionEnded() {
+    endSession(storage)
+    const here = `${window.location.pathname}${window.location.search}`
+    if (window.location.pathname.startsWith('/welcome')) return
+    window.location.assign(`/welcome?redirect=${encodeURIComponent(here)}`)
+}
+
+/** Accounts exist only with the server; in mock mode and in the demo there is nothing to sign in to. */
+export const auth = dataInBrowser ? unavailableAuth : createAuthApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '' })
 
 export { ApiError } from './errors.js'

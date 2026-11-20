@@ -5,12 +5,17 @@
  */
 import { ApiError } from './errors.js'
 
-export function createHttpApi({ baseUrl, fetchImpl = globalThis.fetch } = {}) {
+/**
+ * @param {object} options
+ * @param {() => void} [options.onUnauthorized]  called when the server answers 401 (the session ended, D-124)
+ */
+export function createHttpApi({ baseUrl, fetchImpl = globalThis.fetch, onUnauthorized = null } = {}) {
     async function request(method, path, body) {
         let response
         try {
             response = await fetchImpl(`${baseUrl}${path}`, {
                 method,
+                credentials: 'include', // the account session cookie (draft, D-123)
                 headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body),
             })
@@ -18,6 +23,7 @@ export function createHttpApi({ baseUrl, fetchImpl = globalThis.fetch } = {}) {
             throw new ApiError({ code: 'UNAVAILABLE', status: 503, message: 'Cannot reach the server. Try again.' })
         }
         const payload = await response.json().catch(() => null)
+        if (response.status === 401 && onUnauthorized) onUnauthorized()
         if (!response.ok) {
             const error = payload?.error ?? {}
             throw new ApiError({

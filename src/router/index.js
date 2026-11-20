@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { storage } from '../api/index.js'
+import { storage, auth } from '../api/index.js'
+import { loadAccountSession } from '../auth/session.js'
 import { readMode } from '../prototype/dataScope.js'
 import { loadLocalProfile } from '../prototype/localProfile.js'
 import { entryDecision } from './entryGuard.js'
@@ -16,6 +17,18 @@ const routes = [
     name: 'welcome',
     component: () => import('../views/WelcomeView.vue'),
     meta: { step: 'entry' }
+  },
+  {
+    path: '/welcome/log-in',
+    name: 'welcome-login',
+    component: () => import('../views/WelcomeView.vue'),
+    meta: { step: 'login' }
+  },
+  {
+    path: '/welcome/create-account',
+    name: 'welcome-register',
+    component: () => import('../views/WelcomeView.vue'),
+    meta: { step: 'register' }
   },
   {
     path: '/welcome/profile',
@@ -75,6 +88,12 @@ const router = createRouter({
 })
 
 // read fresh on every navigation: the profile and mode can change in this tab
-router.beforeEach((to) => entryDecision({ to, mode: readMode(storage), profile: loadLocalProfile(storage) }) ?? true)
+router.beforeEach((to) => entryDecision({
+  to,
+  mode: readMode(storage),
+  profile: loadLocalProfile(storage),
+  accountsOn: auth.available,
+  signedIn: Boolean(loadAccountSession(storage)),
+}) ?? true)
 
 export default router
