@@ -1,12 +1,19 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
+import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
+import HealthSection from '../components/goals/HealthSection.vue'
+import ReferencePreview from '../components/goals/ReferencePreview.vue'
+import { HEALTH_SECTIONS, PROFILE_FIELDS } from '../config/healthQuestions.js'
+import { answersFrom, draftFrom, validateSection, splitPatches, sectionChanged, latestTimestamp } from '../utils/healthDetails.js'
+import { loadHealthContext, saveHealthContext } from '../prototype/healthContext.js'
 import GlassCard from '../components/ui/GlassCard.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import CurrentGoalsSummary from '../components/goals/CurrentGoalsSummary.vue'
 import DietaryNeedsCard from '../components/goals/DietaryNeedsCard.vue'
 import { api, ApiError } from '../api/index.js'
-import { CKD_STAGES, RULES_VERSION, nutritionRules } from '../config/nutritionRules.js'
+import { RULES_VERSION, nutritionRules } from '../config/nutritionRules.js'
 import { calculateReferencePlan } from '../services/nutritionCalculator.js'
 import { localToday } from '../utils/dates.js'
 import {
@@ -14,9 +21,6 @@ import {
     nutrientStatusText, SOURCE_LABELS,
 } from '../utils/format.js'
 
-const stages = CKD_STAGES
-const sexLabels = { male: 'Male', female: 'Female', prefer_not_to_say: 'Prefer not to say' }
-const dialysisLabels = { no: 'No', yes: 'Yes', unknown: 'Not sure' }
 const today = () => localToday() // local calendar day, not the UTC day (D-073)
 
 // ---- data loaded through the API (mock now, teammate's backend later; D-047) ----
@@ -52,7 +56,7 @@ onMounted(loadAll)
 const current = computed(() => plans.value.items.find((plan) => plan.id === plans.value.activePlanId) ?? null)
 
 // ---- editing state shared by the cards ----
-const editing = ref('') // 'details' | 'care-new' | 'care:<id>'
+const editing = ref('') // 'health:<section>' | 'care-new' | 'care:<id>' | 'custom'
 const draft = ref({})
 const errors = ref({})
 const saving = ref('')
@@ -95,21 +99,71 @@ async function submit(section, request, successMessage) {
     }
 }
 
-// ---- Health Details ----
+// ---- Health Details (DH-NG-004, D-105): four sections, each saved on its own ----
 const asText = (value) => (value === null || value === undefined ? '' : String(value))
+const route = useRoute()
 
-function editDetails() {
-    const p = profile.value
-    startEdit('details', {
-        heightCm: asText(p.heightCm), weightKg: asText(p.weightKg), age: asText(p.age),
-        sex: p.sex ?? '', ckdStage: p.ckdStage ?? '', dialysis: p.dialysis ?? '', otherConditions: p.otherConditions ?? '',
-    })
+// new answers live in the isolated prototype store, never in the API payload (Q1 B)
+const healthContext = ref(loadHealthContext())
+const answers = computed(() => answersFrom(profile.value ?? {}, healthContext.value))
+const healthUpdatedAt = computed(() => latestTimestamp(profile.value?.updatedAt, healthContext.value.updatedAt))
+const sectionTitle = (key) => HEALTH_SECTIONS.find((s) => s.key === key).title
+
+const confirmSwitch = ref(null)
+const healthSnapshot = ref('')
+const isHealthEditing = computed(() => editing.value.startsWith('health:'))
+
+async function editSection(key) {
+    if (isHealthEditing.value && JSON.stringify(draft.value) !== healthSnapshot.value) {
+        if (!(await confirmSwitch.value.ask())) return
+    }
+    startEdit(`health:${key}`, draftFrom(key, answers.value))
+    healthSnapshot.value = JSON.stringify(draft.value)
 }
 
-function saveDetails() {
-    return submit('details', async () => {
-        profile.value = (await api.putProfile(draft.value)).data
-    }, 'Health details saved.')
+const pickProfile = (p) => Object.fromEntries(PROFILE_FIELDS.map((f) => [f, p?.[f] ?? null]))
+const differs = (patch, saved) => Object.entries(patch).some(([k, v]) => (saved?.[k] ?? null) !== (v ?? null))
+
+/**
+ * Save one section (Q2): check its formats only, then merge just its fields into the latest
+ * saved profile (read again first, so a newer change elsewhere is not overwritten) and into the
+ * prototype context. Unchanged sections write nothing, so Last updated only moves on real saves.
+ */
+async function saveSection(key) {
+    const section = `health:${key}`
+    const { values, errors: found } = validateSection(key, draft.value, { today: today() })
+    feedbackSection.value = section
+    if (Object.keys(found).length) {
+        errors.value = found
+        feedback.value = 'Check the highlighted answers.'
+        await nextTick()
+        document.getElementById(`health-${Object.keys(found)[0]}`)?.focus()
+        return
+    }
+    if (!sectionChanged(key, values, answers.value)) {
+        editing.value = ''
+        errors.value = {}
+        feedback.value = 'No changes to save.'
+        return
+    }
+    const { profilePatch, contextPatch } = splitPatches(key, values)
+    await submit(section, async () => {
+        if (differs(profilePatch, profile.value)) {
+            const latest = (await api.getProfile()).data
+            profile.value = (await api.putProfile({ ...pickProfile(latest), ...profilePatch })).data
+        }
+        if (differs(contextPatch, healthContext.value)) healthContext.value = saveHealthContext(contextPatch)
+    }, `${sectionTitle(key)} saved.`)
+}
+
+// ?preview=reference shows the isolated UX preview of the five reference states (Q7)
+const showReferencePreview = computed(() => route.query.preview === 'reference')
+const healthCard = ref(null)
+const careCard = ref(null)
+function goTo(target) {
+    const el = (target === 'goals' ? careCard.value : healthCard.value)?.$el
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el?.querySelector('h2')?.focus?.()
 }
 
 // ---- Calculated reference (frontend preview; the server recomputes on save, D-047) ----
@@ -119,7 +173,8 @@ const reference = computed(() => {
     return calculateReferencePlan({ heightCm, age, sex, ckdStage, dialysis }, nutritionRules)
 })
 
-const missingLabels = { heightCm: 'height', age: 'age', sex: 'sex', ckdStage: 'CKD stage', dialysis: 'dialysis status' }
+// sex is optional now (Q3): the energy note explains it; it is not listed as missing here
+const missingLabels = { heightCm: 'height', age: 'age', ckdStage: 'CKD stage', dialysis: 'dialysis status' }
 const referenceMessage = computed(() => {
     const r = reference.value
     if (!r) return ''
@@ -131,10 +186,14 @@ const referenceMessage = computed(() => {
     }
     if (r.reasons.includes('unsupported:age')) return 'This reference is for adults aged 18 and over.'
     if (r.status === 'missing') {
+        // C4: "I'm not sure" is an answer, not a missing or unsupported stage
+        const stageUnsure = r.reasons.includes('missing:ckdStage') && healthContext.value.ckdStageUnknown
         const missing = Object.keys(missingLabels)
-            .filter((field) => r.reasons.includes(`missing:${field}`))
+            .filter((field) => r.reasons.includes(`missing:${field}`) && !(stageUnsure && field === 'ckdStage'))
             .map((field) => missingLabels[field])
         const list = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0]
+        const unsure = 'Your CKD stage is marked \u201cI\u2019m not sure\u201d, so this reference can\u2019t be shown yet. You can add it later in Your kidney care.'
+        if (stageUnsure) return list ? `${unsure} Your ${list} ${missing.length > 1 ? 'are' : 'is'} also needed.` : unsure
         return `Add your ${list} in Health Details to see a reference.`
     }
     return ''
@@ -443,137 +502,26 @@ function historyLine(plan, nutrient) {
 
                 <div class="goal-layout">
                     <div class="goal-main">
-                        <GlassCard icon="pi-user" title="Health Details"
-                            subtitle="Personal information used for nutrition reference estimates.">
-                            <template #actions>
-                                <button v-if="editing !== 'details'" class="secondary" type="button"
-                                    aria-label="Edit health details" @click="editDetails">
-                                    <i class="pi pi-pencil" aria-hidden="true"></i>
-                                    Edit
-                                </button>
-                            </template>
-
-                            <form v-if="editing === 'details'" novalidate @submit.prevent="saveDetails">
-                                <p class="form-hint"><span class="req" aria-hidden="true">*</span> Required</p>
-                                <div class="fields fields--three">
-                                    <div class="field">
-                                        <label class="field-label" for="field-heightCm">Height (cm) <span class="req" aria-hidden="true">*</span></label>
-                                        <input id="field-heightCm" v-model="draft.heightCm" type="text" required inputmode="decimal"
-                                            :aria-invalid="Boolean(errors.heightCm)"
-                                            :aria-describedby="errors.heightCm ? 'heightCm-error' : undefined"
-                                            @input="delete errors.heightCm">
-                                        <span v-if="errors.heightCm" id="heightCm-error" class="field-error" role="alert">{{ errors.heightCm }}</span>
-                                    </div>
-
-                                    <div class="field">
-                                        <label class="field-label" for="field-weightKg">Weight (kg) <span class="req" aria-hidden="true">*</span></label>
-                                        <input id="field-weightKg" v-model="draft.weightKg" type="text" required inputmode="decimal"
-                                            :aria-invalid="Boolean(errors.weightKg)"
-                                            :aria-describedby="errors.weightKg ? 'weightKg-error' : undefined"
-                                            @input="delete errors.weightKg">
-                                        <span v-if="errors.weightKg" id="weightKg-error" class="field-error" role="alert">{{ errors.weightKg }}</span>
-                                    </div>
-
-                                    <div class="field">
-                                        <label class="field-label" for="field-age">Age <span class="req" aria-hidden="true">*</span></label>
-                                        <input id="field-age" v-model="draft.age" type="text" required inputmode="numeric"
-                                            :aria-invalid="Boolean(errors.age)"
-                                            :aria-describedby="errors.age ? 'age-error' : undefined"
-                                            @input="delete errors.age">
-                                        <span v-if="errors.age" id="age-error" class="field-error" role="alert">{{ errors.age }}</span>
-                                    </div>
-
-                                    <div class="field">
-                                        <label class="field-label" for="field-sex">Sex <span class="req" aria-hidden="true">*</span></label>
-                                        <select id="field-sex" v-model="draft.sex" required
-                                            :aria-invalid="Boolean(errors.sex)"
-                                            :aria-describedby="errors.sex ? 'sex-error' : 'sex-hint'"
-                                            @change="delete errors.sex">
-                                            <option value="" disabled>Select an option</option>
-                                            <option value="male">Male</option>
-                                            <option value="female">Female</option>
-                                            <option value="prefer_not_to_say">Prefer not to say</option>
-                                        </select>
-                                        <span v-if="errors.sex" id="sex-error" class="field-error" role="alert">{{ errors.sex }}</span>
-                                        <span v-else id="sex-hint" class="field-hint">Used for the energy reference.</span>
-                                    </div>
-
-                                    <div class="field">
-                                        <label class="field-label" for="field-ckdStage">CKD stage <span class="req" aria-hidden="true">*</span></label>
-                                        <select id="field-ckdStage" v-model="draft.ckdStage" required
-                                            :aria-invalid="Boolean(errors.ckdStage)"
-                                            :aria-describedby="errors.ckdStage ? 'ckdStage-error' : undefined"
-                                            @change="delete errors.ckdStage">
-                                            <option value="" disabled>Select a stage</option>
-                                            <option v-for="stage in stages" :key="stage">{{ stage }}</option>
-                                        </select>
-                                        <span v-if="errors.ckdStage" id="ckdStage-error" class="field-error" role="alert">{{ errors.ckdStage }}</span>
-                                    </div>
-
-                                    <div class="field">
-                                        <label class="field-label" for="field-dialysis">On dialysis? <span class="req" aria-hidden="true">*</span></label>
-                                        <select id="field-dialysis" v-model="draft.dialysis" required
-                                            :aria-invalid="Boolean(errors.dialysis)"
-                                            :aria-describedby="errors.dialysis ? 'dialysis-error' : undefined"
-                                            @change="delete errors.dialysis">
-                                            <option value="" disabled>Select an option</option>
-                                            <option value="no">No</option>
-                                            <option value="yes">Yes</option>
-                                            <option value="unknown">Not sure</option>
-                                        </select>
-                                        <span v-if="errors.dialysis" id="dialysis-error" class="field-error" role="alert">{{ errors.dialysis }}</span>
-                                    </div>
-                                </div>
-
-                                <div class="field notes-field">
-                                    <label class="field-label" for="field-otherConditions">Other chronic conditions <small>Optional</small></label>
-                                    <input id="field-otherConditions" v-model="draft.otherConditions" type="text" placeholder="e.g. diabetes, hypertension"
-                                        :aria-invalid="Boolean(errors.otherConditions)"
-                                        :aria-describedby="errors.otherConditions ? 'otherConditions-error' : undefined"
-                                        @input="delete errors.otherConditions">
-                                    <span v-if="errors.otherConditions" id="otherConditions-error" class="field-error" role="alert">{{ errors.otherConditions }}</span>
-                                </div>
-
-                                <div class="form-actions">
-                                    <button class="primary" :disabled="saving === 'details'">
-                                        {{ saving === 'details' ? 'Saving…' : 'Save details' }}
-                                    </button>
-                                    <button class="secondary" type="button" @click="cancelEdit">Cancel</button>
-                                </div>
-                            </form>
-
-                            <dl v-else class="detail-grid">
-                                <div class="detail-tile">
-                                    <dt>Height (cm)</dt>
-                                    <dd :class="{ 'is-empty': profile.heightCm == null }">{{ profile.heightCm != null ? profile.heightCm + ' cm' : 'Not set' }}</dd>
-                                </div>
-                                <div class="detail-tile">
-                                    <dt>Weight (kg)</dt>
-                                    <dd :class="{ 'is-empty': profile.weightKg == null }">{{ profile.weightKg != null ? profile.weightKg + ' kg' : 'Not set' }}</dd>
-                                </div>
-                                <div class="detail-tile">
-                                    <dt>Age</dt>
-                                    <dd :class="{ 'is-empty': profile.age == null }">{{ profile.age ?? 'Not set' }}</dd>
-                                </div>
-                                <div class="detail-tile">
-                                    <dt>Sex</dt>
-                                    <dd :class="{ 'is-empty': !profile.sex }">{{ sexLabels[profile.sex] || 'Not set' }}</dd>
-                                </div>
-                                <div class="detail-tile">
-                                    <dt>CKD stage</dt>
-                                    <dd :class="{ 'is-empty': !profile.ckdStage }">{{ profile.ckdStage || 'Not set' }}</dd>
-                                </div>
-                                <div class="detail-tile">
-                                    <dt>On dialysis?</dt>
-                                    <dd :class="{ 'is-empty': !profile.dialysis }">{{ dialysisLabels[profile.dialysis] || 'Not set' }}</dd>
-                                </div>
-                                <div class="detail-tile detail-tile--wide">
-                                    <dt>Other chronic conditions</dt>
-                                    <dd :class="{ 'is-empty': !profile.otherConditions }">{{ profile.otherConditions || 'None added' }}</dd>
-                                </div>
-                            </dl>
-
-                            <p class="section-feedback" role="status">{{ feedbackFor('details') }}</p>
+                        <GlassCard ref="healthCard" class="health-card" icon="pi-user" title="Your health details"
+                            subtitle="Answer what you can, in any order. You can leave any question for later.">
+                            <div class="health-meta">
+                                <p class="health-meta__updated">
+                                    Last updated:
+                                    <strong v-if="healthUpdatedAt" class="tabular">{{ formatTimestampDate(healthUpdatedAt) }}</strong>
+                                    <span v-else class="is-empty">not available</span>
+                                </p>
+                                <p class="health-meta__note">
+                                    <i class="pi pi-info-circle" aria-hidden="true"></i>
+                                    Answers to the newer questions are kept in this browser only while the team confirms how they're stored.
+                                </p>
+                            </div>
+                            <div class="health-sections">
+                                <HealthSection v-for="sec in HEALTH_SECTIONS" :key="sec.key" v-model:draft="draft" :section="sec"
+                                    :answers="answers" :editing="editing === `health:${sec.key}`"
+                                    :saving="saving === `health:${sec.key}`" :errors="editing === `health:${sec.key}` ? errors : {}"
+                                    :feedback="feedbackFor(`health:${sec.key}`)"
+                                    @edit="editSection(sec.key)" @save="saveSection(sec.key)" @cancel="cancelEdit" />
+                            </div>
                         </GlassCard>
 
                         <DietaryNeedsCard />
@@ -622,7 +570,9 @@ function historyLine(plan, nutrient) {
                             </template>
                         </GlassCard>
 
-                        <GlassCard icon="pi-users" title="Care team recommendation"
+                        <ReferencePreview v-if="showReferencePreview" @go="goTo" />
+
+                        <GlassCard ref="careCard" icon="pi-users" title="Care team recommendation"
                             subtitle="Dated targets or notes from your care team, newest first.">
                             <template #actions>
                                 <button v-if="!editing.startsWith('care')" id="care-add-button" class="secondary" type="button"
@@ -898,10 +848,46 @@ function historyLine(plan, nutrient) {
                 </div>
             </template>
         </div>
+        <ConfirmDialog ref="confirmSwitch" title="Discard your changes?"
+            message="Your changes in the section you're editing are not saved yet."
+            confirm-label="Discard changes" cancel-label="Keep editing" />
     </ScreenLayout>
 </template>
 
 <style scoped>
+/* Health Details v2 (DH-NG-004) */
+.health-meta {
+    display: grid;
+    gap: 0.375rem;
+    margin: 1rem 0;
+}
+
+.health-meta p {
+    margin: 0;
+}
+
+.health-meta__updated {
+    color: var(--rp-text);
+}
+
+.health-meta__updated .is-empty {
+    color: var(--rp-muted);
+    font-style: italic;
+}
+
+.health-meta__note {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    color: var(--rp-muted);
+    font-size: 0.875rem;
+}
+
+.health-sections {
+    display: grid;
+    gap: 0.875rem;
+}
+
 .page-intro {
     margin-bottom: 1.5rem;
 }

@@ -19,8 +19,10 @@ test('envelope: data + meta with versions', async () => {
 
 test('profile: validation errors come back as 422 field errors', async () => {
     const api = newApi()
-    await assert.rejects(api.putProfile({ ...profile, heightCm: '70kg', sex: undefined }), (e) =>
+    await assert.rejects(api.putProfile({ ...profile, heightCm: '70kg', sex: 'x' }), (e) =>
         Boolean(e.status === 422 && e.fieldErrors.heightCm && e.fieldErrors.sex))
+    // sex may be left out (DH-NG-004 Q3)
+    assert.equal((await api.putProfile({ ...profile, sex: undefined })).data.sex, null)
     const saved = await api.putProfile(profile)
     assert.equal(saved.data.heightCm, 159)
 })

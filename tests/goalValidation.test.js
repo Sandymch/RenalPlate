@@ -31,11 +31,22 @@ test('dates: format, real calendar date, not in the future', () => {
     assert.match(parseDate('', { today, label: 'the recommendation date' }).error, /recommendation date/)
 })
 
-test('profile: sex is required (D-037), other rules unchanged', () => {
+test('profile: present values must be valid (format rules unchanged)', () => {
     const ok = validateProfile({ heightCm: '159', weightKg: '60', age: '62', ckdStage: 'G3a', dialysis: 'no', sex: 'female' })
     assert.deepEqual(ok.errors, {})
-    const bad = validateProfile({ heightCm: '159', weightKg: '60', age: '62', ckdStage: 'G9', dialysis: 'maybe' })
-    assert.deepEqual(Object.keys(bad.errors).sort(), ['ckdStage', 'dialysis', 'sex'])
+    const bad = validateProfile({ heightCm: '159', weightKg: '70kg', age: '62.5', ckdStage: 'G9', dialysis: 'maybe', sex: 'x' })
+    assert.deepEqual(Object.keys(bad.errors).sort(), ['age', 'ckdStage', 'dialysis', 'sex', 'weightKg'])
+})
+
+test('profile: unanswered is not an error, sex optional (DH-NG-004 Q2, Q3)', () => {
+    const empty = validateProfile({})
+    assert.deepEqual(empty.errors, {})
+    assert.deepEqual(empty.value, { heightCm: null, weightKg: null, age: null, otherConditions: null, ckdStage: null, dialysis: null, sex: null })
+    const partial = validateProfile({ heightCm: '165', ckdStage: '', dialysis: 'unknown', sex: '' })
+    assert.deepEqual(partial.errors, {})
+    assert.equal(partial.value.sex, null)
+    assert.equal(partial.value.dialysis, 'unknown')
+    assert.equal(validateProfile({ ckdStage: 'unknown' }).errors.ckdStage, 'Select a valid CKD stage.') // "not sure" stays out of the API (C4)
 })
 
 test('care team: date required, at least one value (D-032, D-034, D-041)', () => {

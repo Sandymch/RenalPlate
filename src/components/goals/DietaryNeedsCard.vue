@@ -4,7 +4,7 @@ import GlassCard from '../ui/GlassCard.vue'
 import ChipSelect from '../ui/ChipSelect.vue'
 import { api, ApiError } from '../../api/index.js'
 import { ALLERGEN_LIST_SOURCE } from '../../config/allergenCategories.js'
-import { formatDate } from '../../utils/format.js'
+import { formatDate, formatTimestampDate } from '../../utils/format.js'
 import { localToday } from '../../utils/dates.js'
 
 /**
@@ -41,11 +41,12 @@ async function load() {
 }
 onMounted(load)
 
-const allergyStatusText = {
-    unknown: 'Not provided',
+// DH-NG-004 §9: three states kept apart; "not sure" is shown only after the person saved it
+const allergyStatusText = computed(() => ({
+    unknown: needs.value?.updatedAt ? 'Not sure' : 'Not provided yet',
     none_known: 'No known food allergies',
     specified: 'Food allergies recorded',
-}
+}))
 
 const typeLabels = { limit: 'Limit', avoid: 'Avoid' }
 const sourceLabels = { care_team: 'Care team', other: 'Other' }
@@ -140,7 +141,7 @@ const allergyHint = computed(() =>
                 <div class="radio-list" :aria-describedby="errors.allergies ? 'allergies-error' : undefined">
                     <label class="radio-row">
                         <input v-model="draft.allergyStatus" type="radio" name="allergy-status" value="unknown" @change="delete errors.allergies">
-                        <span>I haven't said yet</span>
+                        <span>I'm not sure</span>
                     </label>
                     <label class="radio-row">
                         <input v-model="draft.allergyStatus" type="radio" name="allergy-status" value="none_known" @change="delete errors.allergies">
@@ -148,10 +149,11 @@ const allergyHint = computed(() =>
                     </label>
                     <label class="radio-row">
                         <input v-model="draft.allergyStatus" type="radio" name="allergy-status" value="specified" @change="delete errors.allergies">
-                        <span>I have food allergies</span>
+                        <span>Yes, I have food allergies</span>
                     </label>
                 </div>
                 <div v-if="draft.allergyStatus === 'specified'" class="needs-section__chips">
+                    <p class="needs-section__question">Which foods are you allergic to?</p>
                     <p id="allergen-source" class="field-hint">Common allergen categories. {{ ALLERGEN_LIST_SOURCE }}.</p>
                     <ChipSelect v-model="draft.allergyItems" :options="categories" group-label="Allergens"
                         add-label="Add another allergy" add-placeholder="Add another food or ingredient"
@@ -161,16 +163,16 @@ const allergyHint = computed(() =>
             </fieldset>
 
             <fieldset class="needs-section">
-                <legend class="needs-section__title">Foods to avoid</legend>
-                <p class="field-hint">Foods you choose not to eat. These are preferences, not medical allergies.</p>
+                <legend class="needs-section__title">Foods you prefer or need to avoid</legend>
+                <p class="field-hint">This can include foods you dislike or choose to avoid. It does not automatically mean you have an allergy.</p>
                 <ChipSelect v-model="draft.avoidFoods" group-label="Foods to avoid" add-label="Add a food to avoid"
                     add-placeholder="e.g. bitter melon" @update:model-value="delete errors.avoidFoods" />
                 <p v-if="errors.avoidFoods" class="field-error" role="alert">{{ errors.avoidFoods }}</p>
             </fieldset>
 
             <fieldset class="needs-section">
-                <legend class="needs-section__title">Confirmed dietary restrictions</legend>
-                <p class="field-hint">Only restrictions your care team or another professional confirmed for you.</p>
+                <legend class="needs-section__title">Dietary restrictions recommended by your care team</legend>
+                <p class="field-hint">Add any dietary guidance you've been given. RenalPlate won't automatically assign restrictions based on your CKD stage.</p>
 
                 <div v-for="(row, i) in draft.restrictions" :key="row.id ?? `new-${i}`" class="restriction-row">
                     <div class="fields fields--three">
@@ -243,7 +245,7 @@ const allergyHint = computed(() =>
                 </dd>
             </div>
             <div class="needs-view__row">
-                <dt>Foods to avoid</dt>
+                <dt>Foods you prefer or need to avoid</dt>
                 <dd>
                     <ul v-if="needs.avoidFoods.length" class="chip-list" aria-label="Foods to avoid">
                         <li v-for="food in needs.avoidFoods" :key="food.label" class="chip-static">{{ food.label }}</li>
@@ -252,7 +254,7 @@ const allergyHint = computed(() =>
                 </dd>
             </div>
             <div class="needs-view__row">
-                <dt>Confirmed dietary restrictions</dt>
+                <dt>Dietary restrictions recommended by your care team</dt>
                 <dd>
                     <ul v-if="needs.restrictions.length" class="restriction-list">
                         <li v-for="r in needs.restrictions" :key="r.id">
@@ -264,6 +266,12 @@ const allergyHint = computed(() =>
                 </dd>
             </div>
         </dl>
+
+        <p v-if="needs && !editing" class="needs-updated">
+            Last updated:
+            <strong v-if="needs.updatedAt" class="tabular">{{ formatTimestampDate(needs.updatedAt) }}</strong>
+            <span v-else class="is-empty">not available</span>
+        </p>
 
         <p v-if="needs && !editing" class="info-bar needs-safety">
             <i class="pi pi-info-circle" aria-hidden="true"></i>
@@ -284,6 +292,24 @@ const allergyHint = computed(() =>
     padding: 0 0 1.25rem;
     border: 0;
     border-bottom: 1px solid var(--rp-border);
+}
+
+.needs-section__question {
+    margin: 0.25rem 0 0;
+    color: var(--rp-ink);
+    font-weight: 650;
+}
+
+/* its own timestamp, separate from Health Details (DH-NG-004 §10) */
+.needs-updated {
+    margin: 0.75rem 0 0;
+    color: var(--rp-text);
+    font-size: 0.9375rem;
+}
+
+.needs-updated .is-empty {
+    color: var(--rp-muted);
+    font-style: italic;
 }
 
 .needs-section__title {

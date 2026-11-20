@@ -71,19 +71,26 @@ function collect(fields) {
     return { value, errors }
 }
 
+/**
+ * Profile format check (DH-NG-004 Q2, Q3; D-105). Every field may be unanswered (null): being
+ * unanswered is not an input error, and whether a reference can be calculated is decided by
+ * the calculator. Sex is optional. Only values that are present must be valid.
+ */
 export function validateProfile(input = {}) {
+    const optional = (limits) => ({ ...limits, optional: true })
     const result = collect({
-        heightCm: parseNumber(input.heightCm, LIMITS.heightCm),
-        weightKg: parseNumber(input.weightKg, LIMITS.weightKg),
-        age: parseNumber(input.age, LIMITS.age),
+        heightCm: parseNumber(input.heightCm, optional(LIMITS.heightCm)),
+        weightKg: parseNumber(input.weightKg, optional(LIMITS.weightKg)),
+        age: parseNumber(input.age, optional(LIMITS.age)),
         otherConditions: parseText(input.otherConditions, LIMITS.otherConditions),
     })
-    result.value.ckdStage = input.ckdStage
-    result.value.dialysis = input.dialysis
-    result.value.sex = input.sex ?? null
-    if (!CKD_STAGES.includes(input.ckdStage)) result.errors.ckdStage = 'Select a valid CKD stage.'
-    if (!DIALYSIS_OPTIONS.includes(input.dialysis)) result.errors.dialysis = 'Select your dialysis status.'
-    if (!SEX_OPTIONS.includes(input.sex)) result.errors.sex = 'Select an option.'
+    const choice = (value) => (value === undefined || value === '' ? null : value)
+    result.value.ckdStage = choice(input.ckdStage)
+    result.value.dialysis = choice(input.dialysis)
+    result.value.sex = choice(input.sex)
+    if (result.value.ckdStage !== null && !CKD_STAGES.includes(result.value.ckdStage)) result.errors.ckdStage = 'Select a valid CKD stage.'
+    if (result.value.dialysis !== null && !DIALYSIS_OPTIONS.includes(result.value.dialysis)) result.errors.dialysis = 'Select your dialysis status.'
+    if (result.value.sex !== null && !SEX_OPTIONS.includes(result.value.sex)) result.errors.sex = 'Select an option.'
     return result
 }
 
