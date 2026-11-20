@@ -12,7 +12,8 @@ import { computed, nextTick, ref } from 'vue'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import GlassCard from '../components/ui/GlassCard.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
-import { storage, dataMode, dataInBrowser } from '../api/index.js'
+import { storage, dataMode, dataInBrowser, auth } from '../api/index.js'
+import { loadAccountSession, clearAccountSession } from '../auth/session.js'
 import { deletePersonalData } from '../prototype/dataScope.js'
 import { loadLocalProfile, exitLocalProfile, renameLocalProfile, DISPLAY_NAME_MAX } from '../prototype/localProfile.js'
 import { exitDemo, buildDemoData, DEMO_PERSONA } from '../prototype/demoPersona.js'
@@ -25,6 +26,7 @@ const displayName = computed(() => (inDemo ? DEMO_PERSONA.displayName : profile.
 const initial = computed(() => displayName.value?.trim().charAt(0).toUpperCase() ?? '')
 const since = computed(() => (profile.value?.createdAt ? formatDate(localToday(new Date(profile.value.createdAt))) : null))
 const error = ref('')
+const account = inDemo ? null : loadAccountSession(storage) // only with the server (D-123)
 
 // ---- edit display name ----
 const editing = ref(false)
@@ -72,6 +74,21 @@ function exitProfile() {
     window.location.assign('/welcome') // full reload: nothing from this profile stays on screen
 }
 
+const loggingOut = ref(false)
+async function logOut() {
+    error.value = ''
+    loggingOut.value = true
+    try {
+        await auth.logout()
+    } catch {
+        loggingOut.value = false
+        error.value = 'You could not be logged out because the RenalPlate server did not respond. Try again.'
+        return
+    }
+    clearAccountSession(storage)
+    window.location.assign('/welcome')
+}
+
 function leaveDemo() {
     exitDemo(storage)
     window.location.assign('/welcome')
@@ -90,6 +107,7 @@ async function deleteData() {
     if (!(await confirmDelete.value.ask())) return
     let failed
     try {
+        if (account) await auth.logout().catch(() => null) // end the server session too, if it answers
         failed = deletePersonalData(storage).failed
     } catch {
         failed = ['all']
@@ -163,6 +181,7 @@ const storageFacts = inDemo
                         <p v-else class="profile__name profile__name--missing">Display name not available</p>
                         <p class="profile__meta">
                             <template v-if="inDemo"><span class="tag tag--demo">Sample</span> Fictional demo profile</template>
+                            <template v-else-if="account">{{ account.email }} · RenalPlate account</template>
                             <template v-else>Local profile on this device<template v-if="since"> · created {{ since }}</template></template>
                         </p>
                     </div>
@@ -265,7 +284,17 @@ const storageFacts = inDemo
                     </div>
                 </template>
                 <template v-else>
-                    <div class="manage__row">
+                    <div v-if="account" class="manage__row">
+                        <div>
+                            <p class="manage__label">Log out</p>
+                            <p class="muted">Sign out of your RenalPlate account in this browser.</p>
+                        </div>
+                        <button type="button" class="secondary" :disabled="loggingOut" @click="logOut">
+                            <i class="pi pi-sign-out" aria-hidden="true"></i>
+                            {{ loggingOut ? 'Logging out…' : 'Log out' }}
+                        </button>
+                    </div>
+                    <div v-else class="manage__row">
                         <div>
                             <p class="manage__label">Exit profile</p>
                             <p class="muted">Return to Welcome without deleting your saved information. Anyone using this browser can still continue this profile.</p>
