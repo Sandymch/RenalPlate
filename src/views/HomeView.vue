@@ -6,7 +6,11 @@ import AddFoodMenu from '../components/food/AddFoodMenu.vue'
 import TodaySnapshot from '../components/home/TodaySnapshot.vue'
 import RecentFoods from '../components/home/RecentFoods.vue'
 import CurrentGoals from '../components/home/CurrentGoals.vue'
-import { api, ApiError } from '../api/index.js'
+import SetupCard from '../components/home/SetupCard.vue'
+import { api, ApiError, storage, dataMode } from '../api/index.js'
+import { loadHealthContext } from '../prototype/healthContext.js'
+import { loadOnboarding, updateOnboarding } from '../prototype/localProfile.js'
+import { setupItems } from '../utils/setupProgress.js'
 import { dayTotals } from '../services/foodTotals.js'
 import { recentFoods } from '../services/foodHistory.js'
 import { localToday } from '../utils/dates.js'
@@ -33,9 +37,10 @@ async function load() {
     try {
         // P0 reads every record and picks the newest in the browser; a backend "recent N items"
         // query is a future API need, not part of this change
-        const [r, g] = await Promise.all([api.listFoodRecords(), api.listGoalPlans()])
+        const [r, g, p, d] = await Promise.all([api.listFoodRecords(), api.listGoalPlans(), api.getProfile(), api.getDietaryNeeds()])
         records.value = r.data.items
-        plan.value = g.data.items.find((p) => p.id === g.data.activePlanId) ?? null
+        plan.value = g.data.items.find((x) => x.id === g.data.activePlanId) ?? null
+        setup.value = setupItems({ profile: p.data, healthContext: loadHealthContext(), dietaryNeeds: d.data, activePlanId: g.data.activePlanId })
     } catch (error) {
         loadError.value = error instanceof ApiError ? error.message : 'Your Home summary could not be loaded.'
     } finally {
@@ -43,6 +48,21 @@ async function load() {
     }
 }
 onMounted(load)
+
+// Make RenalPlate yours (DH-ACC-002 §13): personal mode only, until dismissed
+const setup = ref([])
+const setupDismissed = ref(dataMode === 'demo' || Boolean(loadOnboarding(storage).setupCardDismissedAt))
+const showSetup = computed(() => !setupDismissed.value && setup.value.length > 0)
+const logButton = ref(null)
+function dismissSetup() {
+    setupDismissed.value = true
+    try {
+        updateOnboarding(storage, { setupCardDismissedAt: new Date().toISOString() })
+    } catch {
+        // stays hidden for this visit even if it cannot be saved
+    }
+    logButton.value?.focus()
+}
 
 const totals = computed(() => dayTotals(records.value, today.value))
 const todayHasDemo = computed(() => records.value.some((r) => r.date === today.value && r.items.some((i) =>
@@ -59,12 +79,12 @@ function onMethod(method) {
 
 <template>
     <ScreenLayout>
-        <div class="home">
+        <div class="home" :class="{ 'home--setup': showSetup }">
             <section class="hero" aria-labelledby="home-title">
                 <h1 id="home-title" class="hero__title">Your food, your pace.</h1>
                 <p class="hero__text">Log what you eat, understand your nutrition, and find helpful guidance along the way.</p>
                 <div class="hero__actions">
-                    <button class="primary hero__log" type="button" @click="openMenu">
+                    <button ref="logButton" class="primary hero__log" type="button" @click="openMenu">
                         <i class="pi pi-plus" aria-hidden="true"></i>
                         Log food
                     </button>
@@ -82,6 +102,7 @@ function onMethod(method) {
             </div>
 
             <template v-else>
+                <SetupCard v-if="showSetup" class="home__setup" :items="setup" @dismiss="dismissSetup" />
                 <TodaySnapshot class="home__today" :date="today" :totals="totals" :has-demo="todayHasDemo" />
                 <RecentFoods class="home__recent" :foods="recents" />
                 <CurrentGoals class="home__goals" :plan="plan" />
@@ -102,6 +123,17 @@ function onMethod(method) {
         "recent goals";
     align-items: stretch;
     gap: 1.25rem;
+}
+
+.home--setup {
+    grid-template-areas:
+        "hero today"
+        "setup setup"
+        "recent goals";
+}
+
+.home__setup {
+    grid-area: setup;
 }
 
 .hero {
@@ -169,6 +201,15 @@ function onMethod(method) {
             "recent"
             "goals";
         gap: 1rem;
+    }
+
+    .home--setup {
+        grid-template-areas:
+            "hero"
+            "setup"
+            "today"
+            "recent"
+            "goals";
     }
 
     .hero__log {

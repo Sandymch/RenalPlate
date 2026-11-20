@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Account overview (DH-ACC-002 Q4; ACC-P1–P3): Personal profile, Your nutrition information,
+ * Account overview (DH-ACC-002 Q4; ACC-P1–P3; Getting Started entry from Phase C): Personal profile, Your nutrition information,
  * Help & About, Data & Privacy, and Data management kept apart at the bottom.
  * Only working settings are shown (ACC-P2), so App Preferences stays hidden for now.
  *
@@ -209,6 +209,14 @@ const storageFacts = inDemo
 
             <!-- Help & About -->
             <GlassCard icon="pi-info-circle" title="Help & About">
+                <RouterLink class="row guide-row" to="/getting-started">
+                    <span class="row__icon" aria-hidden="true"><i class="pi pi-compass"></i></span>
+                    <span class="row__text">
+                        <span class="row__title">Getting Started Guide</span>
+                        <span class="row__desc">A short tour of RenalPlate. Your saved information stays as it is.</span>
+                    </span>
+                    <i class="pi pi-chevron-right row__chevron" aria-hidden="true"></i>
+                </RouterLink>
                 <div class="about">
                     <h3 class="about__title">About RenalPlate</h3>
                     <p>RenalPlate helps people living with chronic kidney disease track everyday food intake, understand their recorded protein and energy, and prepare for more informed conversations with their care team.</p>
@@ -461,6 +469,10 @@ const storageFacts = inDemo
 }
 
 /* about */
+.guide-row {
+    margin-bottom: 1rem;
+}
+
 .about {
     display: grid;
     gap: 0.5rem;

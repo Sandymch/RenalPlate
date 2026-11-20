@@ -3,6 +3,9 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
+import { guideStep, nextGuideStep } from '../config/gettingStarted.js'
+import { updateOnboarding } from '../prototype/localProfile.js'
+import { safeRedirect } from '../router/entryGuard.js'
 import HealthSection from '../components/goals/HealthSection.vue'
 import ReferencePreview from '../components/goals/ReferencePreview.vue'
 import ModuleTabs from '../components/ui/ModuleTabs.vue'
@@ -13,7 +16,7 @@ import GlassCard from '../components/ui/GlassCard.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import CurrentGoalsSummary from '../components/goals/CurrentGoalsSummary.vue'
 import DietaryNeedsCard from '../components/goals/DietaryNeedsCard.vue'
-import { api, ApiError } from '../api/index.js'
+import { api, ApiError, storage, dataMode } from '../api/index.js'
 import { RULES_VERSION, nutritionRules } from '../config/nutritionRules.js'
 import { calculateReferencePlan } from '../services/nutritionCalculator.js'
 import { localToday } from '../utils/dates.js'
@@ -188,6 +191,33 @@ async function selectModule(key) {
     router.replace({ query })
     return true
 }
+// ---- Getting Started (D-111): opened from the guide, offer the way back ----
+const fromGuide = computed(() => route.query.from === 'guide')
+const guideNext = computed(() => nextGuideStep(guideStep(route.query.step).key))
+const guideThen = computed(() => safeRedirect(route.query.after))
+
+async function leaveFor(location) {
+    if (hasUnsavedChanges() && !(await confirmSwitch.value.ask())) return
+    if (editing.value) cancelEdit()
+    dietaryCard.value?.cancel?.()
+    router.push(location)
+}
+
+function continueGuide() {
+    leaveFor({ name: 'getting-started', query: { step: guideNext.value, ...(guideThen.value ? { after: guideThen.value } : {}) } })
+}
+
+function finishGuide() {
+    if (dataMode !== 'demo') {
+        try {
+            updateOnboarding(storage, { guideFinishedAt: new Date().toISOString() })
+        } catch {
+            // progress is a convenience only
+        }
+    }
+    leaveFor(guideThen.value ?? '/home')
+}
+
 watch(() => route.query.tab, () => {
     const key = moduleFromQuery()
     if (key !== activeModule.value && !hasUnsavedChanges()) activeModule.value = key
@@ -541,6 +571,17 @@ function historyLine(plan, nutrient) {
                 <h1>My Nutrition</h1>
                 <p class="page-lead">Manage your nutrition goals, health details, and dietary preferences.</p>
             </header>
+
+            <aside v-if="fromGuide" class="guide-bar" aria-label="Getting started">
+                <p class="guide-bar__text">
+                    <i class="pi pi-compass" aria-hidden="true"></i>
+                    <span><strong>Getting started.</strong> When you’re ready, continue the guide or go to Home. Nothing here is required.</span>
+                </p>
+                <div class="guide-bar__actions">
+                    <button v-if="guideNext" type="button" class="primary" @click="continueGuide">Continue setup</button>
+                    <button type="button" class="secondary" @click="finishGuide">{{ guideNext ? (guideThen ? 'Finish guide' : 'Go to Home') : (guideThen ? 'Finish guide' : 'Finish and go to Home') }}</button>
+                </div>
+            </aside>
 
             <p v-if="loading" class="info-bar" role="status">
                 <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
@@ -956,6 +997,48 @@ function historyLine(plan, nutrient) {
 </template>
 
 <style scoped>
+/* Getting Started return bar (D-111) */
+.guide-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem 1.25rem;
+    align-items: center;
+    margin-bottom: 1.25rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid rgb(106 82 158 / 22%);
+    border-radius: 18px;
+    background: rgb(233 225 250 / 70%);
+}
+
+.guide-bar__text {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    margin: 0;
+    color: var(--rp-ink);
+}
+
+.guide-bar__text .pi {
+    margin-top: 0.2rem;
+    color: var(--rp-lavender-strong);
+}
+
+.guide-bar__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+}
+
+@media (max-width: 700px) {
+    .guide-bar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .guide-bar__actions > * {
+        flex: 1 1 8rem;
+    }
+}
+
 /* Health Details v2 (DH-NG-004) */
 .health-meta {
     display: grid;

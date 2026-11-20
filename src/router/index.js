@@ -29,6 +29,12 @@ const routes = [
     component: () => import('../views/WelcomeView.vue'),
     meta: { step: 'acknowledge' }
   },
+  // Getting Started guide: automatic once for a new profile, reopenable from Account (D-111)
+  {
+    path: '/getting-started',
+    name: 'getting-started',
+    component: () => import('../views/GettingStartedView.vue')
+  },
   {
     path: '/home',
     name: 'home',

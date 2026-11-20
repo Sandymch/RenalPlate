@@ -17,7 +17,7 @@ import { storage, dataInBrowser } from '../api/index.js'
 import { findPersonalData, deletePersonalData } from '../prototype/dataScope.js'
 import {
     loadLocalProfile, createLocalProfile, acknowledgeLocalProfile, continueLocalProfile, profileState,
-    storageWorks, DISPLAY_NAME_MAX,
+    storageWorks, DISPLAY_NAME_MAX, loadOnboarding, guideDue,
 } from '../prototype/localProfile.js'
 import { enterDemo } from '../prototype/demoPersona.js'
 import { safeRedirect } from '../router/entryGuard.js'
@@ -130,6 +130,11 @@ function acknowledge() {
         continueLocalProfile(storage)
     } catch {
         error.value = 'This could not be saved in this browser. Private browsing or full storage can cause this.'
+        return
+    }
+    // first use of a new profile: the short guide, once (D-111); the first address waits in ?after
+    if (guideDue(loadOnboarding(storage))) {
+        router.replace({ name: 'getting-started', query: redirect.value ? { after: redirect.value } : {} })
         return
     }
     router.replace(redirect.value ?? '/home')
