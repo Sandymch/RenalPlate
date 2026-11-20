@@ -2,8 +2,8 @@ import os
 from pathlib import Path
 
 import firebase_admin
+from firebase_admin import firestore
 from dotenv import load_dotenv
-
 
 # Load local settings without overriding existing environment variables.
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -16,3 +16,5 @@ if not project_id:
 firebase_app = firebase_admin.initialize_app(
     options={"projectId": project_id}
 )
+
+db = firestore.client(app=firebase_app)
