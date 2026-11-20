@@ -1,4 +1,5 @@
 <script setup>
+import logoUrl from '../../assets/brand/renalplate-logo.png'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
@@ -25,8 +26,7 @@ watch(() => route.fullPath, closeMenu)
             </button>
 
             <RouterLink class="brand" to="/home">
-                <i class="pi pi-home brand-icon" aria-hidden="true"></i>
-                <span>RenalPlate</span>
+                <img class="brand-logo" :src="logoUrl" alt="RenalPlate" width="157" height="42">
             </RouterLink>
 
             <nav class="desktop-nav" aria-label="Main navigation">
@@ -53,8 +53,7 @@ watch(() => route.fullPath, closeMenu)
             <div class="drawer-panel">
                 <div class="drawer-heading">
                     <RouterLink class="brand" to="/home" @click="closeMenu">
-                        <i class="pi pi-home brand-icon" aria-hidden="true"></i>
-                        <span>RenalPlate</span>
+                        <img class="brand-logo" :src="logoUrl" alt="RenalPlate" width="157" height="42">
                     </RouterLink>
 
                     <button class="close-button" type="button" aria-label="Close navigation" autofocus
@@ -117,9 +116,10 @@ watch(() => route.fullPath, closeMenu)
     text-decoration: none;
 }
 
-.brand-icon {
-    color: var(--rp-lavender-strong);
-    font-size: 1.125rem;
+.brand-logo {
+    display: block;
+    width: auto;
+    height: 42px;
 }
 
 .desktop-nav {

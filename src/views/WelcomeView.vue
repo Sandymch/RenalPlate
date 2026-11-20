@@ -12,6 +12,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppFooter from '../components/ScreenLayout/AppFooter.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import WelcomePreview from '../components/welcome/WelcomePreview.vue'
+import logoUrl from '../assets/brand/renalplate-logo.png'
 import { storage, dataInBrowser } from '../api/index.js'
 import { findPersonalData, deletePersonalData } from '../prototype/dataScope.js'
 import {
@@ -140,8 +141,7 @@ function acknowledge() {
         <div class="welcome__grid">
             <section class="welcome__brand" aria-labelledby="welcome-title">
                 <p class="welcome__logo">
-                    <i class="pi pi-home" aria-hidden="true"></i>
-                    RenalPlate
+                    <img :src="logoUrl" alt="RenalPlate" width="225" height="60">
                 </p>
                 <h1 id="welcome-title" class="welcome__title">Your food, your pace.</h1>
                 <p class="welcome__lead">Track what you eat, understand your nutrition, and find helpful guidance along the way.</p>
@@ -292,8 +292,10 @@ function acknowledge() {
     font-weight: 750;
 }
 
-.welcome__logo .pi {
-    color: var(--rp-lavender-strong);
+.welcome__logo img {
+    display: block;
+    width: auto;
+    height: 60px;
 }
 
 .welcome__title {
@@ -474,6 +476,10 @@ input[aria-invalid="true"] {
 
     .welcome__logo {
         margin-bottom: 0.75rem;
+    }
+
+    .welcome__logo img {
+        height: 44px;
     }
 
     .welcome__lead {
