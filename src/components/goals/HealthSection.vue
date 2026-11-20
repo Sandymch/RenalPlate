@@ -2,12 +2,12 @@
 import { computed, useId } from 'vue'
 import ChoiceQuestion from './ChoiceQuestion.vue'
 import { HEALTH_FIELDS } from '../../config/healthQuestions.js'
-import { sectionCounts, isVisible, answerText } from '../../utils/healthDetails.js'
-import { formatDate, plural } from '../../utils/format.js'
+import { sectionCounts, isVisible, sectionSummary } from '../../utils/healthDetails.js'
+import { plural } from '../../utils/format.js'
 
 /**
- * One Health Details section (DH-NG-004 §4, NG-D1, NG-D2, NG-D4). Shows saved answers, or an
- * edit form with its own Save and Cancel. Fields are rendered from config/healthQuestions.js.
+ * One Health Details section (DH-NG-004 §4, NG-D1, NG-D2, NG-D4). Shows a compact summary of the
+ * saved answers (DH-NG-006 §5), or an edit form with its own Save and Cancel. Fields are rendered from config/healthQuestions.js.
  * Follow-ups appear right after their parent only when relevant. Answer counts are plain
  * counts, never a score.
  */
@@ -38,18 +38,12 @@ function ordered(source, includeHidden) {
     }
     return list
 }
-const viewFields = computed(() => ordered(props.answers, false))
 const formFields = computed(() => ordered(draft.value, false))
 const extraFields = computed(() => (props.section.optional ?? []).filter((k) => HEALTH_FIELDS[k].extra))
 const extrasAnswered = computed(() => extraFields.value.some((k) => props.answers[k]))
+const summary = computed(() => sectionSummary(props.section.key, props.answers))
 
 const fieldId = (key) => `health-${key}`
-const viewText = (key) => {
-    const v = props.answers[key]
-    if (HEALTH_FIELDS[key].kind === 'date') return v ? formatDate(v) : null
-    if (HEALTH_FIELDS[key].kind === 'flag') return v === true ? 'Not known' : null
-    return answerText(key, v)
-}
 const isFollowUp = (key) => Boolean(HEALTH_FIELDS[key].parent)
 const describedBy = (key) => [HEALTH_FIELDS[key].hint ? `${fieldId(key)}-hint` : null, props.errors[key] ? `${fieldId(key)}-error` : null]
     .filter(Boolean).join(' ') || undefined
@@ -128,16 +122,7 @@ const weightDetailsLocked = computed(() => draft.value.previousWeightUnknown ===
             </div>
         </form>
 
-        <dl v-else class="health-section__answers">
-            <div v-for="key in viewFields" :key="key" :class="['answer', { 'answer--follow-up': isFollowUp(key) }]">
-                <dt>{{ HEALTH_FIELDS[key].viewLabel ?? HEALTH_FIELDS[key].label }}</dt>
-                <dd :class="{ 'is-empty': viewText(key) === null }">{{ viewText(key) ?? 'Not answered' }}</dd>
-            </div>
-            <div v-for="key in extraFields.filter((k) => answers[k])" :key="key" class="answer">
-                <dt>{{ HEALTH_FIELDS[key].label }}</dt>
-                <dd>{{ answers[key] }}</dd>
-            </div>
-        </dl>
+        <p v-else :class="['health-section__summary', { 'is-empty': !summary }]">{{ summary ?? 'No answers yet' }}</p>
 
         <p class="section-feedback" role="status">{{ feedback }}</p>
     </section>
@@ -268,49 +253,27 @@ select:focus-visible {
     box-shadow: 0 0 0 3px rgb(106 82 158 / 25%);
 }
 
-.health-section__answers {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-    gap: 0.5rem 1rem;
-    margin: 0;
-}
-
-.answer {
-    display: grid;
-    gap: 0.125rem;
-    min-width: 0;
-}
-
-.answer dt {
-    color: var(--rp-muted);
-    font-size: 0.8125rem;
-}
-
-.answer dd {
+.health-section__summary {
     margin: 0;
     color: var(--rp-ink);
     font-weight: 600;
     overflow-wrap: anywhere;
 }
 
-.answer dd.is-empty {
+.health-section__summary.is-empty {
     color: var(--rp-muted);
     font-style: italic;
     font-weight: 400;
 }
 
-.answer--follow-up dt::before {
-    content: "↳ ";
-}
-
+/* narrow screens: drop the icon so the title and Edit stay on one row above the summary */
 @media (max-width: 480px) {
     .health-section__head {
-        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) auto;
     }
 
-    .health-section__edit {
-        grid-column: 1 / -1;
-        justify-self: start;
+    .health-section__icon {
+        display: none;
     }
 }
 </style>

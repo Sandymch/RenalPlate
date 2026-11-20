@@ -92,7 +92,7 @@ const checks = computed(() => {
     const out = []
     const allergies = needs?.allergies
     if (!allergies || allergies.status === 'unknown') {
-        out.push({ kind: 'gap', title: 'Allergy information is incomplete.', text: 'Some foods could not be checked. Add your allergy status in Nutrition Goals.' })
+        out.push({ kind: 'gap', title: 'Allergy information is incomplete.', text: 'Some foods could not be checked. Add your allergy status in My Nutrition, under Dietary Needs.' })
     } else if (allergies.status === 'specified') {
         const n = allergies.items.length
         out.push({ kind: 'gap', title: n === 1 ? 'Your 1 recorded allergy was not checked.' : `Your ${n} recorded allergies were not checked.`,

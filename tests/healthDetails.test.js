@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
     answersFrom, sectionCounts, draftFrom, validateSection, splitPatches, sectionChanged, latestTimestamp, answerText, isVisible,
+    sectionSummary,
 } from '../src/utils/healthDetails.js'
 import { emptyHealthContext, loadHealthContext, saveHealthContext, HEALTH_CONTEXT_KEY } from '../src/prototype/healthContext.js'
 import { emptyStore } from '../src/api/migrateV1.js'
@@ -115,4 +116,17 @@ test('answerText: labels, units, unanswered is null', () => {
     assert.equal(answerText('age', 62), '62')
     assert.equal(answerText('diabetes', null), null)
     assert.equal(answerText('dialysisType', 'peritoneal'), 'Peritoneal dialysis')
+})
+
+test('sectionSummary: compact view text, answers only (DH-NG-006)', () => {
+    const empty = answersFrom(null, emptyHealthContext())
+    for (const key of ['measurements', 'kidney', 'recent', 'other']) assert.equal(sectionSummary(key, empty), null)
+    const a = answersFrom(PROFILE, { ...emptyHealthContext(), weightMeasuredOn: '2026-11-15', transplant: 'unknown' })
+    assert.equal(sectionSummary('measurements', a), '62 years · 165 cm · 60 kg (measured Nov 15, 2026)')
+    assert.equal(sectionSummary('kidney', a), 'Stage: G3b · Dialysis: No · Transplant: I’m not sure')
+    // a hidden follow-up never appears; a visible one follows its parent
+    const d = { ...a, dialysis: 'yes', dialysisType: 'peritoneal' }
+    assert.match(sectionSummary('kidney', d), /Dialysis: Yes · Type: Peritoneal dialysis/)
+    assert.doesNotMatch(sectionSummary('kidney', { ...d, dialysis: 'no' }), /Type:/)
+    assert.match(sectionSummary('other', a), /Other conditions: High blood pressure/)
 })

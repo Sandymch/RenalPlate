@@ -11,6 +11,7 @@
  */
 import { HEALTH_FIELDS, HEALTH_SECTIONS } from '../config/healthQuestions.js'
 import { LIMITS, parseNumber, parseDate, parseText } from './goalValidation.js'
+import { formatDate } from './format.js'
 
 export const sectionByKey = (key) => HEALTH_SECTIONS.find((s) => s.key === key)
 
@@ -149,4 +150,35 @@ export function answerText(key, value) {
     if (def.options) return def.options.find((o) => o.value === value)?.label ?? String(value)
     if (def.unit && def.unit !== 'years') return `${value} ${def.unit}`
     return String(value)
+}
+
+/**
+ * One short line for a section's summary card (DH-NG-006 §5), from saved answers only;
+ * null when nothing is answered. Neutral wording: it lists answers, it never interprets them.
+ */
+export function sectionSummary(sectionKey, answers) {
+    const a = answers
+    const parts = []
+    const choice = (key) => {
+        const text = answerText(key, a[key])
+        if (text) parts.push(`${HEALTH_FIELDS[key].short}: ${text}`)
+    }
+    if (sectionKey === 'measurements') {
+        if (a.age !== null && a.age !== undefined) parts.push(`${a.age} years`)
+        if (a.heightCm !== null && a.heightCm !== undefined) parts.push(`${a.heightCm} cm`)
+        if (a.weightKg !== null && a.weightKg !== undefined) {
+            parts.push(a.weightMeasuredOn ? `${a.weightKg} kg (measured ${formatDate(a.weightMeasuredOn)})` : `${a.weightKg} kg`)
+        } else if (a.weightMeasuredOn) parts.push(`Weight measured ${formatDate(a.weightMeasuredOn)}`)
+        if (a.sex) parts.push(answerText('sex', a.sex))
+    } else {
+        const section = sectionByKey(sectionKey)
+        for (const key of section.core) {
+            choice(key)
+            for (const f of section.followUps ?? []) {
+                if (HEALTH_FIELDS[f].parent === key && HEALTH_FIELDS[f].kind === 'choice' && isVisible(f, a)) choice(f)
+            }
+        }
+        if (sectionKey === 'other' && a.otherConditions) parts.push(`Other conditions: ${a.otherConditions}`)
+    }
+    return parts.length ? parts.join(' · ') : null
 }

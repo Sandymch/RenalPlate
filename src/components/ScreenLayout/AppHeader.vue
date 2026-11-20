@@ -32,7 +32,7 @@ watch(() => route.fullPath, closeMenu)
             <nav class="desktop-nav" aria-label="Main navigation">
                 <RouterLink class="nav-link" to="/nutrition-goals">
                     <i class="pi pi-bullseye" aria-hidden="true"></i>
-                    Nutrition Goals
+                    My Nutrition
                 </RouterLink>
                 <RouterLink class="nav-link" to="/meal-records">
                     <i class="pi pi-list" aria-hidden="true"></i>
@@ -66,7 +66,7 @@ watch(() => route.fullPath, closeMenu)
                 <nav class="drawer-nav" aria-label="Mobile navigation">
                     <RouterLink class="nav-link" to="/nutrition-goals" @click="closeMenu">
                         <i class="pi pi-bullseye" aria-hidden="true"></i>
-                        Nutrition Goals
+                        My Nutrition
                     </RouterLink>
                     <RouterLink class="nav-link" to="/meal-records" @click="closeMenu">
                         <i class="pi pi-list" aria-hidden="true"></i>

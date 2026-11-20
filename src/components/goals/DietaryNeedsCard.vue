@@ -22,6 +22,7 @@ const draft = ref(null)
 const errors = ref({})
 const saving = ref(false)
 const feedback = ref('')
+const draftSnapshot = ref('')
 
 const today = () => localToday() // local calendar day, not the UTC day (D-073)
 const clone = (value) => JSON.parse(JSON.stringify(value))
@@ -66,12 +67,17 @@ function startEdit() {
     errors.value = {}
     feedback.value = ''
     editing.value = true
+    draftSnapshot.value = JSON.stringify(draft.value)
 }
 
 function cancel() {
     editing.value = false
     errors.value = {}
 }
+
+// DH-NG-006 §5: the page asks before leaving this module with unsaved changes
+const hasUnsavedChanges = () => editing.value && JSON.stringify(draft.value) !== draftSnapshot.value
+defineExpose({ hasUnsavedChanges, cancel })
 
 function addRestriction() {
     draft.value.restrictions.push({
