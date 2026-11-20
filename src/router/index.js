@@ -1,10 +1,33 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { storage } from '../api/index.js'
+import { readMode } from '../prototype/dataScope.js'
+import { loadLocalProfile } from '../prototype/localProfile.js'
+import { entryDecision } from './entryGuard.js'
 
 const routes = [
   // the site address opens Home (D-098)
   {
     path: '/',
     redirect: '/home'
+  },
+  // first use and Exit profile: Welcome, local profile, Before you begin (DH-ACC-002 Phase B)
+  {
+    path: '/welcome',
+    name: 'welcome',
+    component: () => import('../views/WelcomeView.vue'),
+    meta: { step: 'entry' }
+  },
+  {
+    path: '/welcome/profile',
+    name: 'welcome-profile',
+    component: () => import('../views/WelcomeView.vue'),
+    meta: { step: 'profile' }
+  },
+  {
+    path: '/welcome/before-you-begin',
+    name: 'welcome-acknowledge',
+    component: () => import('../views/WelcomeView.vue'),
+    meta: { step: 'acknowledge' }
   },
   {
     path: '/home',
@@ -44,5 +67,8 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
 })
+
+// read fresh on every navigation: the profile and mode can change in this tab
+router.beforeEach((to) => entryDecision({ to, mode: readMode(storage), profile: loadLocalProfile(storage) }) ?? true)
 
 export default router

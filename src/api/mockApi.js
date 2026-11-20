@@ -34,8 +34,13 @@ const hasErrors = (errors) => Object.keys(errors).length > 0
  * @param {() => Date} [options.now]
  * @param {() => string} [options.createId]
  * @param {number} [options.latencyMs]  simulated network delay
+ * @param {string} [options.storeKey]  where the store lives (the demo uses its own key, DH-ACC-002)
+ * @param {string|null} [options.legacyKey]  v1 data to migrate from when the store is missing; null for none
  */
-export function createMockApi({ storage, now = () => new Date(), createId = defaultCreateId, latencyMs = 0 } = {}) {
+export function createMockApi({
+    storage, now = () => new Date(), createId = defaultCreateId, latencyMs = 0,
+    storeKey = MOCK_STORE_KEY, legacyKey = V1_KEY,
+} = {}) {
     let failNextWith = null
 
     const nowIso = () => now().toISOString()
@@ -56,7 +61,7 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
     function load() {
         let raw
         try {
-            raw = storage.getItem(MOCK_STORE_KEY)
+            raw = storage.getItem(storeKey)
         } catch {
             throw unavailable()
         }
@@ -74,7 +79,7 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
         }
         let v1
         try {
-            v1 = JSON.parse(storage.getItem(V1_KEY))
+            v1 = legacyKey ? JSON.parse(storage.getItem(legacyKey)) : null
         } catch {
             v1 = null
         }
@@ -85,7 +90,7 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
 
     function save(store) {
         try {
-            storage.setItem(MOCK_STORE_KEY, JSON.stringify(store))
+            storage.setItem(storeKey, JSON.stringify(store))
         } catch {
             throw unavailable()
         }
@@ -114,7 +119,7 @@ export function createMockApi({ storage, now = () => new Date(), createId = defa
     /** Saves; if the device is full, saves again without the new thumbnails (D-082). */
     function saveWithThumbnails(store, record, newThumbIds) {
         try {
-            storage.setItem(MOCK_STORE_KEY, JSON.stringify(store))
+            storage.setItem(storeKey, JSON.stringify(store))
             return false
         } catch {
             if (!newThumbIds.length) throw unavailable()

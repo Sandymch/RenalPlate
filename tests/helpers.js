@@ -4,6 +4,7 @@ export function memoryStorage(initial = {}) {
     return {
         getItem: (k) => (data.has(k) ? data.get(k) : null),
         setItem: (k, v) => data.set(k, String(v)),
+        removeItem: (k) => data.delete(k),
         raw: data,
     }
 }

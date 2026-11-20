@@ -1,11 +1,14 @@
 <script setup>
 import AppHeader from './AppHeader.vue'
 import AppFooter from './AppFooter.vue'
+import DemoStrip from './DemoStrip.vue'
+import { dataMode } from '../../api/index.js'
 </script>
 
 <template>
     <div class="screen-layout">
         <AppHeader />
+        <DemoStrip v-if="dataMode === 'demo'" />
 
         <main id="main-content" class="screen-content">
             <slot></slot>
