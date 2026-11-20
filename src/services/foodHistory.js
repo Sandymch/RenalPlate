@@ -163,3 +163,25 @@ function daysBetween(from, to) {
     const t = (d) => { const [y, m, day] = d.split('-').map(Number); return Date.UTC(y, m - 1, day) }
     return Math.round((t(to) - t(from)) / 86400000)
 }
+
+/**
+ * Most recent foods for Home (DH-HOME-002 D): individual items, newest food-log date first;
+ * on the same date the most recently saved record first, then the order inside the record,
+ * then the record id, so the order is stable. Same-name foods are not merged.
+ * Returns `[{ record, item }]`.
+ */
+export function recentFoods(records, limit = 3) {
+    const rows = []
+    for (const record of records ?? []) {
+        if (!isCalendarDate(record.date)) continue
+        ;(record.items ?? []).forEach((item, index) => rows.push({ record, item, index }))
+    }
+    rows.sort((a, b) => {
+        if (a.record.date !== b.record.date) return a.record.date < b.record.date ? 1 : -1
+        const byCreated = String(b.record.createdAt ?? '').localeCompare(String(a.record.createdAt ?? ''))
+        if (byCreated) return byCreated
+        const byId = String(a.record.id).localeCompare(String(b.record.id))
+        return byId || a.index - b.index
+    })
+    return rows.slice(0, Math.max(0, limit)).map(({ record, item }) => ({ record, item }))
+}

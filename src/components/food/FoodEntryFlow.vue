@@ -197,7 +197,7 @@ function addFoodsYourself() {
 
 /** "Camera not working": switch to the Manual log path, keeping the date (v0.1 §2.4). */
 function switchToManual() {
-    router.push({ query: { date: entryDate.value, mode: 'new', method: 'manual' } })
+    router.push({ query: { date: entryDate.value, mode: 'new', method: 'manual', ...(route.query.from ? { from: route.query.from } : {}) } })
 }
 
 function backToPhotos() {

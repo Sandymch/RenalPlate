@@ -12,7 +12,8 @@ import FoodHistory from '../components/food/FoodHistory.vue'
 import { api, ApiError } from '../api/index.js'
 import { dayTotals } from '../services/foodTotals.js'
 import { localToday, isCalendarDate, isFutureDate } from '../utils/dates.js'
-import { formatLongDate, formatDate, formatTimestampDate, SOURCE_LABELS } from '../utils/format.js'
+import { formatLongDate } from '../utils/format.js'
+import { goalSourceInfo } from '../utils/goalDisplay.js'
 
 /**
  * Food Log date view (plan v2 C-8, F2). Route stays /meal-records (D-059); the date lives in
@@ -27,6 +28,7 @@ const router = useRouter()
 
 const view = computed(() => (route.query.view === 'history' ? 'history' : 'daily'))
 const fromHistory = computed(() => route.query.from === 'history')
+const fromHome = computed(() => route.query.from === 'home') // Home's Log food (DH-HOME-002 C)
 const HISTORY_KEYS = ['range', 'q', 'missing', 'page']
 const historyQuery = () => Object.fromEntries(HISTORY_KEYS.filter((k) => route.query[k]).map((k) => [k, route.query[k]]))
 
@@ -61,6 +63,25 @@ async function load() {
     }
 }
 
+// ?focus=<recordId> (from Home's recent foods): bring that record into view once, briefly marked
+const focusedId = ref(null)
+async function focusRequested() {
+    const id = route.query.focus
+    if (!id || mode.value) return
+    await nextTick()
+    const el = document.getElementById(`food-record-${id}`)
+    if (el) {
+        el.scrollIntoView({ block: 'center' })
+        el.focus({ preventScroll: true })
+        focusedId.value = String(id)
+    }
+    const rest = { ...route.query }
+    delete rest.focus
+    router.replace({ query: rest })
+}
+watch(loading, (now) => { if (!now) focusRequested() })
+watch(() => route.query.date, () => { focusedId.value = null })
+
 // a missing, invalid or future date in the URL becomes today (kept as a calendar date);
 // the day is (re)loaded when the date changes or when Daily Log is shown again
 watch(() => [route.query.date, view.value], ([raw, v], old) => {
@@ -82,29 +103,8 @@ function onDateChange(value) {
     if (isCalendarDate(value) && !isFutureDate(value, today.value)) goTo(value)
 }
 
-// goal card (DH-FL-003 §4): the source of the comparison goal, with each date labelled for
-// what it is. Recommendation date = when the care team gave it (care team plans only);
-// active since = when the goal became the current one (effectiveAt, shown as a local date).
-const GOAL_SOURCE_TITLES = {
-    calculated: 'Calculated reference',
-    care_team: 'Care team recommendation',
-    custom: 'Your own goal',
-    legacy: 'Earlier goal',
-}
-const goalInfo = computed(() => {
-    const p = plan.value
-    if (!p) return null
-    const dates = []
-    if (p.sourceType === 'care_team' && p.sourceRef?.recommendedOn) {
-        dates.push({ label: 'Recommended on', value: formatDate(p.sourceRef.recommendedOn) })
-    }
-    if (p.effectiveAt) dates.push({ label: 'Active since', value: formatTimestampDate(p.effectiveAt) })
-    return {
-        title: GOAL_SOURCE_TITLES[p.sourceType] ?? SOURCE_LABELS[p.sourceType] ?? 'Goal',
-        note: p.sourceType === 'calculated' ? 'Reference only, from the team-provided workbook.' : '',
-        dates,
-    }
-})
+// goal card (DH-FL-003 §4): source and labelled dates, shared with Home (utils/goalDisplay.js)
+const goalInfo = computed(() => goalSourceInfo(plan.value))
 const hasPartial = computed(() => totals.value.itemCount > 0 &&
     (totals.value.energyKcal.missingItems > 0 || totals.value.proteinG.missingItems > 0))
 const hasDemoValues = computed(() => records.value.some((r) => r.items.some((i) => i.valueSource === 'demo_estimate')))
@@ -130,8 +130,10 @@ const openDay = (date) => router.push({ query: { date } })
 // where a flow returns to: History when it was opened from there, otherwise the day
 const returnQuery = (date) => (fromHistory.value ? { view: 'history', ...historyQuery() } : { date })
 
+// cancel goes back where the flow started; a save always lands on the day (DH-HOME-002 C)
 function backToLog() {
-    router.push({ query: returnQuery(selectedDate.value) })
+    if (fromHome.value) router.push('/home')
+    else router.push({ query: returnQuery(selectedDate.value) })
 }
 
 const viewLinks = computed(() => {
@@ -262,7 +264,8 @@ watch(() => route.query, (q, old) => {
 
                             <div v-if="records.length" class="record-list">
                                 <FoodRecordCard v-for="record in records" :key="record.id" :record="record"
-                                    :class="{ 'is-new': record.id === savedId && savedMessage }">
+                                    :id="`food-record-${record.id}`" tabindex="-1"
+                                    :class="{ 'is-new': (record.id === savedId && savedMessage) || record.id === focusedId }">
                                     <template #actions>
                                         <button class="secondary edit-button" type="button"
                                             :aria-label="`Edit record: ${record.items.map((i) => i.name).join(', ')}`"

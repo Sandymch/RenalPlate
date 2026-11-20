@@ -1,10 +1,179 @@
 <script setup>
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
+import AddFoodMenu from '../components/food/AddFoodMenu.vue'
+import TodaySnapshot from '../components/home/TodaySnapshot.vue'
+import RecentFoods from '../components/home/RecentFoods.vue'
+import CurrentGoals from '../components/home/CurrentGoals.vue'
+import { api, ApiError } from '../api/index.js'
+import { dayTotals } from '../services/foodTotals.js'
+import { recentFoods } from '../services/foodHistory.js'
+import { localToday } from '../utils/dates.js'
+import { formatLongDate } from '../utils/format.js'
+
+/**
+ * Home P0 (DH-HOME-001, DH-HOME-002; supersedes D-057). A daily entry point: log food, see what
+ * has been recorded today, find recent foods, see the current goals. Everything comes from the
+ * existing data and Food Log functions; Home calculates nothing of its own and compares nothing
+ * with goals. Not in P0: Quick Re-log, Learning preview, Weekly Recap, trends.
+ */
+const router = useRouter()
+const today = ref(localToday())
+
+const loading = ref(true)
+const loadError = ref('')
+const records = ref([])
+const plan = ref(null)
+
+async function load() {
+    loading.value = true
+    loadError.value = ''
+    today.value = localToday()
+    try {
+        // P0 reads every record and picks the newest in the browser; a backend "recent N items"
+        // query is a future API need, not part of this change
+        const [r, g] = await Promise.all([api.listFoodRecords(), api.listGoalPlans()])
+        records.value = r.data.items
+        plan.value = g.data.items.find((p) => p.id === g.data.activePlanId) ?? null
+    } catch (error) {
+        loadError.value = error instanceof ApiError ? error.message : 'Your Home summary could not be loaded.'
+    } finally {
+        loading.value = false
+    }
+}
+onMounted(load)
+
+const totals = computed(() => dayTotals(records.value, today.value))
+const todayHasDemo = computed(() => records.value.some((r) => r.date === today.value && r.items.some((i) =>
+    i.valueSource === 'demo_estimate' && (typeof i.energyKcal === 'number' || typeof i.proteinG === 'number'))))
+const recents = computed(() => recentFoods(records.value, 3))
+
+// Log food: the Food Log's own menu and flow, for today; cancel comes back here (DH-HOME-002 C)
+const menu = ref(null)
+const openMenu = () => menu.value?.open()
+function onMethod(method) {
+    router.push({ path: '/meal-records', query: { date: today.value, mode: 'new', method, from: 'home' } })
+}
 </script>
 
 <template>
     <ScreenLayout>
-        <h1>Home</h1>
-        
+        <div class="home">
+            <section class="hero" aria-labelledby="home-title">
+                <h1 id="home-title" class="hero__title">Your food, your pace.</h1>
+                <p class="hero__text">Log what you eat, understand your nutrition, and find helpful guidance along the way.</p>
+                <div class="hero__actions">
+                    <button class="primary hero__log" type="button" @click="openMenu">
+                        <i class="pi pi-plus" aria-hidden="true"></i>
+                        Log food
+                    </button>
+                </div>
+            </section>
+
+            <p v-if="loading" class="info-bar home__status" role="status">
+                <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                <span>Loading your summary…</span>
+            </p>
+            <div v-else-if="loadError" class="info-bar info-bar--error home__status" role="alert">
+                <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+                <span>{{ loadError }}</span>
+                <button class="secondary" type="button" @click="load">Try again</button>
+            </div>
+
+            <template v-else>
+                <TodaySnapshot class="home__today" :date="today" :totals="totals" :has-demo="todayHasDemo" />
+                <RecentFoods class="home__recent" :foods="recents" />
+                <CurrentGoals class="home__goals" :plan="plan" />
+            </template>
+        </div>
+
+        <AddFoodMenu ref="menu" :date-label="formatLongDate(today)" @select="onMethod" />
     </ScreenLayout>
 </template>
+
+<style scoped>
+/* desktop: hero | today, then recent | goals, 60:40 (DH-HOME-001 §4); one column on narrow screens */
+.home {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas:
+        "hero today"
+        "recent goals";
+    align-items: stretch;
+    gap: 1.25rem;
+}
+
+.hero {
+    grid-area: hero;
+    display: grid;
+    align-content: center;
+    gap: 0.75rem;
+    padding: clamp(1.5rem, 3.5vw, 2.5rem);
+    border: 1px solid rgb(255 255 255 / 85%);
+    border-radius: 24px;
+    background:
+        linear-gradient(135deg, rgb(233 225 250 / 95%) 0%, rgb(243 238 252 / 90%) 55%, rgb(236 246 243 / 85%) 100%);
+    box-shadow: 0 8px 28px rgb(52 45 92 / 8%);
+}
+
+.hero__title {
+    margin: 0;
+    color: var(--rp-ink);
+    font-size: clamp(1.875rem, 1.4rem + 1.6vw, 2.625rem);
+    line-height: 1.15;
+}
+
+.hero__text {
+    max-width: 34rem;
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 1.0625rem;
+}
+
+.hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+
+.hero__log {
+    min-height: 48px;
+    padding-inline: 1.5rem;
+}
+
+.home__status {
+    grid-area: today;
+    align-self: start;
+}
+
+.home__today {
+    grid-area: today;
+}
+
+.home__recent {
+    grid-area: recent;
+}
+
+.home__goals {
+    grid-area: goals;
+}
+
+@media (max-width: 860px) {
+    .home {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "hero"
+            "today"
+            "recent"
+            "goals";
+        gap: 1rem;
+    }
+
+    .hero__log {
+        width: 100%;
+        justify-content: center;
+    }
+}
+</style>
