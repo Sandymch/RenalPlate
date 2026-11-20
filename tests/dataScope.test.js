@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createMockApi, MOCK_STORE_KEY } from '../src/api/mockApi.js'
 import { V1_KEY } from '../src/api/migrateV1.js'
 import {
-    MODE_KEY, PERSONAL_STORE_KEY, LEGACY_STORE_KEY, HEALTH_CONTEXT_KEY, LOCAL_PROFILE_KEY, ONBOARDING_KEY,
+    MODE_KEY, ACCOUNT_SESSION_KEY, PERSONAL_STORE_KEY, LEGACY_STORE_KEY, HEALTH_CONTEXT_KEY, LOCAL_PROFILE_KEY, ONBOARDING_KEY,
     DEMO_STORE_KEY, DEMO_HEALTH_CONTEXT_KEY, PERSONAL_DATA_KEYS, DEMO_DATA_KEYS,
     scopeKeys, readMode, writeMode, removeKeys, deletePersonalData, clearDemoData, findPersonalData,
 } from '../src/prototype/dataScope.js'
@@ -85,6 +85,7 @@ test('Delete my local data removes the listed keys only', async () => {
     saveHealthContext({ transplant: 'no' }, { storage: s })
     s.setItem(LOCAL_PROFILE_KEY, '{"displayName":"Ana"}')
     s.setItem(ONBOARDING_KEY, '{}')
+    s.setItem(ACCOUNT_SESSION_KEY, '{"email":"ana@example.com"}')
     await apiFor(s, 'demo').putProfile(profile)
     writeMode(s, 'personal')
     const { removed, failed } = deletePersonalData(s)

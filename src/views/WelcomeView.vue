@@ -1,9 +1,13 @@
 <script setup>
 /**
- * Welcome, local profile and Before you begin (DH-ACC-002 Phase B, ACC-D1, D3, D5, D6, D7, ACC-UX-01).
- * One view for three routes; the step comes from route.meta.step.
+ * Welcome, Log in, Create account, profile name and Before you begin
+ * (DH-ACC-002 Phase B, ACC-D3, D5, D6, D7, ACC-UX-01; accounts D-123). One view for five routes;
+ * the step comes from route.meta.step.
  *
- * A local profile is a display name in this browser, not an account (no email, no password).
+ * Accounts (email and password) work only with the RenalPlate server. Until it is connected
+ * (mock mode) the forms check what is typed, say plainly that sign-in isn't connected, save nothing,
+ * and offer "Continue on this device", the local profile (a display name in this browser).
+ * Passwords are never stored and are cleared after every submit.
  * Existing RenalPlate data is kept by default; Start over is a confirmed deletion (ACC-D7, ACC-D8).
  * The browser-local copy is used only when the data really stays in this browser (dataInBrowser).
  */
@@ -13,7 +17,10 @@ import AppFooter from '../components/ScreenLayout/AppFooter.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import WelcomePreview from '../components/welcome/WelcomePreview.vue'
 import logoUrl from '../assets/brand/renalplate-logo.png'
-import { storage, dataInBrowser } from '../api/index.js'
+import { storage, dataInBrowser, auth, ApiError } from '../api/index.js'
+import { validateCredentials, PASSWORD_MIN } from '../auth/validation.js'
+import { loadAccountSession, saveAccountSession } from '../auth/session.js'
+import { takeSessionEndedNote } from '../auth/sessionCheck.js'
 import { findPersonalData, deletePersonalData } from '../prototype/dataScope.js'
 import {
     loadLocalProfile, createLocalProfile, acknowledgeLocalProfile, continueLocalProfile, profileState,
@@ -31,7 +38,12 @@ const keepQuery = () => (redirect.value ? { redirect: redirect.value } : {})
 
 const profile = ref(loadLocalProfile(storage))
 const state = computed(() => profileState(profile.value))
-const found = ref(profile.value ? [] : findPersonalData(storage))
+const accountsOn = auth.available
+const signedIn = ref(Boolean(loadAccountSession(storage)))
+// the sign-in choices show while there is nothing to continue: no account yet, or no local profile
+const showSignIn = computed(() => (accountsOn ? !signedIn.value : state.value === 'none'))
+// data already in this browser can only be continued on this device (mock mode)
+const found = ref(profile.value || accountsOn ? [] : findPersonalData(storage))
 const canSave = storageWorks(storage)
 const foundText = computed(() => listText(found.value))
 
@@ -42,6 +54,7 @@ function listText(items) {
 
 const error = ref('')
 const feedback = ref('')
+const sessionEnded = ref(accountsOn && takeSessionEndedNote()) // D-124
 const busy = ref(false)
 const stepHeading = ref(null)
 
@@ -56,8 +69,81 @@ watch(step, async () => {
 })
 
 // ---- entry ----
-function getStarted() {
+function continueOnDevice() {
     router.push({ name: 'welcome-profile', query: keepQuery() })
+}
+
+function goTo(name) {
+    router.push({ name, query: keepQuery() })
+}
+
+// ---- log in and create account (D-123) ----
+const email = ref('')
+const password = ref('')
+const showPassword = ref(false)
+const fieldErrors = ref({})
+const notConnected = ref(false)
+const creating = computed(() => step.value === 'register')
+
+watch(step, () => {
+    password.value = ''
+    showPassword.value = false
+    fieldErrors.value = {}
+    notConnected.value = false
+})
+
+async function submitAccount() {
+    error.value = ''
+    notConnected.value = false
+    const { value, errors } = validateCredentials({ email: email.value, password: password.value }, { creating: creating.value })
+    fieldErrors.value = errors
+    if (!value) {
+        password.value = errors.password ? '' : password.value
+        await nextTick()
+        document.getElementById(errors.email ? 'account-email' : 'account-password')?.focus()
+        return
+    }
+    if (!accountsOn) {
+        // mock mode: nothing to sign in to; nothing typed is kept
+        password.value = ''
+        notConnected.value = true
+        await nextTick()
+        document.getElementById('not-connected')?.focus()
+        return
+    }
+    busy.value = true
+    try {
+        const response = creating.value ? await auth.register(value) : await auth.login(value)
+        password.value = ''
+        saveAccountSession(storage, { email: response?.data?.email ?? value.email })
+        signedIn.value = true
+        afterSignIn(response?.data?.displayName)
+    } catch (e) {
+        password.value = ''
+        if (e instanceof ApiError && e.fieldErrors) fieldErrors.value = e.fieldErrors
+        error.value = e instanceof ApiError ? e.message : 'Something went wrong. Try again.'
+    } finally {
+        busy.value = false
+    }
+}
+
+/** After the server accepts the account: name step, Before you begin, or straight on. */
+function afterSignIn(displayName) {
+    let current = loadLocalProfile(storage)
+    if (!current && displayName) {
+        try {
+            current = createLocalProfile(storage, displayName).profile
+        } catch {
+            current = null
+        }
+    }
+    if (!current) {
+        router.replace({ name: 'welcome-profile', query: keepQuery() })
+        return
+    }
+    continueLocalProfile(storage)
+    if (!current.acknowledgedAt) router.replace({ name: 'welcome-acknowledge', query: keepQuery() })
+    else router.replace(redirect.value ?? '/home')
 }
 
 function continueProfile() {
@@ -165,11 +251,16 @@ function acknowledge() {
                     <span>{{ error }}</span>
                 </p>
 
+                <p v-if="sessionEnded && !signedIn" class="info-bar" role="status">
+                    <i class="pi pi-info-circle" aria-hidden="true"></i>
+                    <span>Your sign-in has ended. Log in again to continue.</span>
+                </p>
+
                 <!-- entry -->
                 <template v-if="step === 'entry'">
-                    <template v-if="state === 'none'">
+                    <template v-if="showSignIn">
                         <h2 ref="stepHeading" class="panel__title" tabindex="-1">Welcome to RenalPlate</h2>
-                        <p class="panel__text">Start on this device in a minute, or look around first with fictional sample data.</p>
+                        <p class="panel__text">Log in or create an account, or look around first with fictional sample data.</p>
 
                         <div v-if="found.length" class="found" role="status">
                             <p class="found__title">We found RenalPlate information saved in this browser</p>
@@ -178,13 +269,16 @@ function acknowledge() {
                         <p v-if="feedback" class="section-feedback" role="status">{{ feedback }}</p>
 
                         <div class="panel__actions">
-                            <button type="button" class="primary" :disabled="busy" @click="getStarted">
-                                {{ found.length ? 'Continue with existing data' : 'Get started' }}
+                            <button v-if="found.length" type="button" class="primary" :disabled="busy" @click="continueOnDevice">
+                                Continue with existing data
                             </button>
-                            <button type="button" class="secondary" :disabled="busy" @click="tryDemo">
-                                {{ busy ? 'Opening the demo…' : 'Try the demo' }}
-                            </button>
+                            <button type="button" :class="found.length ? 'secondary' : 'primary'" :disabled="busy" @click="goTo('welcome-login')">Log in</button>
+                            <button type="button" class="secondary" :disabled="busy" @click="goTo('welcome-register')">Create account</button>
                         </div>
+                        <p class="panel__divider"><span>or</span></p>
+                        <button type="button" class="link-button panel__demo" :disabled="busy" @click="tryDemo">
+                            {{ busy ? 'Opening the demo…' : 'Try the demo' }}
+                        </button>
                         <p class="panel__hint">The demo opens fictional sample data. It doesn’t change your own information.</p>
                         <p v-if="found.length" class="panel__hint">
                             Prefer a fresh start?
@@ -207,6 +301,58 @@ function acknowledge() {
                     <p class="panel__disclaimer">RenalPlate supports nutrition awareness. It does not replace advice from your healthcare team.</p>
                 </template>
 
+                <!-- log in / create account (D-123) -->
+                <form v-else-if="step === 'login' || step === 'register'" class="panel__form" novalidate @submit.prevent="submitAccount">
+                    <h2 ref="stepHeading" class="panel__title" tabindex="-1">{{ creating ? 'Create your account' : 'Log in' }}</h2>
+                    <p v-if="!accountsOn" class="info-bar">
+                        <i class="pi pi-info-circle" aria-hidden="true"></i>
+                        <span>Accounts aren’t connected yet in this preview. Nothing you type here is saved.</span>
+                    </p>
+                    <div class="field">
+                        <label class="field-label" for="account-email">Email</label>
+                        <input id="account-email" v-model="email" type="email" autocomplete="email" inputmode="email"
+                            :aria-invalid="fieldErrors.email ? 'true' : undefined" aria-describedby="account-email-error"
+                            @input="fieldErrors = { ...fieldErrors, email: undefined }">
+                        <p id="account-email-error" class="field-error" aria-live="polite">{{ fieldErrors.email }}</p>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="account-password">Password</label>
+                        <div class="password">
+                            <input id="account-password" v-model="password" :type="showPassword ? 'text' : 'password'"
+                                :autocomplete="creating ? 'new-password' : 'current-password'"
+                                :aria-invalid="fieldErrors.password ? 'true' : undefined"
+                                :aria-describedby="creating ? 'account-password-hint account-password-error' : 'account-password-error'"
+                                @input="fieldErrors = { ...fieldErrors, password: undefined }">
+                            <button type="button" class="password__toggle" :aria-pressed="showPassword ? 'true' : 'false'"
+                                @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
+                        </div>
+                        <p v-if="creating" id="account-password-hint" class="field-hint">At least {{ PASSWORD_MIN }} characters.</p>
+                        <p id="account-password-error" class="field-error" aria-live="polite">{{ fieldErrors.password }}</p>
+                    </div>
+
+                    <div v-if="notConnected" id="not-connected" class="not-connected" role="status" tabindex="-1">
+                        <p class="not-connected__title">Account sign-in isn’t connected yet</p>
+                        <p>{{ creating ? 'Creating an account' : 'Logging in' }} will work once the RenalPlate server is connected. Nothing you typed was saved.</p>
+                        <p>For now you can continue on this device. Your information then stays in this browser only.</p>
+                        <div class="panel__actions">
+                            <button type="button" class="primary" @click="continueOnDevice">Continue on this device (prototype)</button>
+                            <button type="button" class="secondary" :disabled="busy" @click="tryDemo">Try the demo</button>
+                        </div>
+                    </div>
+                    <div v-else class="panel__actions">
+                        <button type="submit" class="primary" :disabled="busy">
+                            {{ busy ? 'Please wait…' : creating ? 'Create account' : 'Log in' }}
+                        </button>
+                        <RouterLink class="secondary" :to="{ name: 'welcome', query: keepQuery() }">Back</RouterLink>
+                    </div>
+                    <p class="panel__hint">
+                        <template v-if="creating">Already have an account?
+                            <RouterLink :to="{ name: 'welcome-login', query: keepQuery() }">Log in</RouterLink></template>
+                        <template v-else>New to RenalPlate?
+                            <RouterLink :to="{ name: 'welcome-register', query: keepQuery() }">Create an account</RouterLink></template>
+                    </p>
+                </form>
+
                 <!-- local profile -->
                 <form v-else-if="step === 'profile'" class="panel__form" novalidate @submit.prevent="saveName">
                     <h2 ref="stepHeading" class="panel__title" tabindex="-1">Let’s get started.</h2>
@@ -214,7 +360,8 @@ function acknowledge() {
                         <label class="field-label" for="display-name">What would you like us to call you?</label>
                         <input id="display-name" v-model="name" type="text" autocomplete="nickname" :aria-invalid="nameError ? 'true' : undefined"
                             aria-describedby="display-name-hint display-name-error" @input="nameError = ''">
-                        <p id="display-name-hint" class="field-hint">Display name, up to {{ DISPLAY_NAME_MAX }} characters. This creates a local profile on this device, not an online account.</p>
+                        <p id="display-name-hint" class="field-hint">Display name, up to {{ DISPLAY_NAME_MAX }} characters.
+                            {{ accountsOn ? 'Shown in RenalPlate.' : 'This creates a local profile on this device, not an online account.' }}</p>
                         <p id="display-name-error" class="field-error" aria-live="polite">{{ nameError }}</p>
                     </div>
                     <p v-if="found.length" class="panel__hint">Your saved information ({{ foundText }}) will stay with this profile.</p>
@@ -397,6 +544,103 @@ function acknowledge() {
     border-top: 1px solid var(--rp-border);
     color: var(--rp-muted);
     font-size: 0.875rem;
+}
+
+.panel__divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0;
+    color: var(--rp-muted);
+    font-size: 0.8125rem;
+}
+
+.panel__divider::before,
+.panel__divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--rp-border);
+}
+
+.panel__demo {
+    justify-self: center;
+    min-height: 44px;
+    padding: 0 0.5rem;
+    font-size: 1rem;
+}
+
+.panel__hint a {
+    color: var(--rp-lavender-strong);
+    font-weight: 650;
+}
+
+input[type="email"],
+input[type="password"],
+.password input {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--rp-field-border);
+    border-radius: 12px;
+    color: var(--rp-ink);
+    background-color: var(--glass-field-bg);
+    font-size: 1rem;
+}
+
+.password {
+    position: relative;
+}
+
+.password input {
+    padding-right: 4.5rem;
+}
+
+.password__toggle {
+    position: absolute;
+    top: 50%;
+    right: 0.375rem;
+    min-width: 3.75rem;
+    min-height: 36px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--rp-lavender-strong);
+    background: transparent;
+    font-weight: 650;
+    transform: translateY(-50%);
+    cursor: pointer;
+}
+
+.password__toggle:hover {
+    background: var(--rp-lavender-soft);
+}
+
+.not-connected {
+    display: grid;
+    gap: 0.5rem;
+    padding: 1rem;
+    border: 1px solid rgb(106 82 158 / 25%);
+    border-radius: 16px;
+    background: rgb(233 225 250 / 60%);
+}
+
+.not-connected p {
+    margin: 0;
+}
+
+.not-connected__title {
+    color: var(--rp-ink);
+    font-weight: 700;
+}
+
+.not-connected:focus {
+    outline: none;
+}
+
+.not-connected:focus-visible {
+    outline: 2px solid var(--brand-action);
+    outline-offset: 3px;
 }
 
 .found {

@@ -16,6 +16,7 @@ export const LEGACY_STORE_KEY = 'renalplate:nutrition-goals:v1' // same value as
 export const HEALTH_CONTEXT_KEY = 'renalplate:prototype:health-context:v1'
 export const LOCAL_PROFILE_KEY = 'renalplate:local-profile:v1'
 export const ONBOARDING_KEY = 'renalplate:onboarding:v1'
+export const ACCOUNT_SESSION_KEY = 'renalplate:account-session:v1' // email only, http mode (D-123)
 export const DEMO_STORE_KEY = 'renalplate:demo:mock-api:v2'
 export const DEMO_HEALTH_CONTEXT_KEY = 'renalplate:demo:health-context:v1'
 
@@ -23,7 +24,7 @@ export const MODES = Object.freeze(['personal', 'demo'])
 
 /** Everything that belongs to the local profile, current and legacy (ACC-D8). */
 export const PERSONAL_DATA_KEYS = Object.freeze([
-    PERSONAL_STORE_KEY, LEGACY_STORE_KEY, HEALTH_CONTEXT_KEY, LOCAL_PROFILE_KEY, ONBOARDING_KEY,
+    PERSONAL_STORE_KEY, LEGACY_STORE_KEY, HEALTH_CONTEXT_KEY, LOCAL_PROFILE_KEY, ONBOARDING_KEY, ACCOUNT_SESSION_KEY,
 ])
 /** Everything the demo writes. */
 export const DEMO_DATA_KEYS = Object.freeze([DEMO_STORE_KEY, DEMO_HEALTH_CONTEXT_KEY])
