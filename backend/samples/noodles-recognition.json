@@ -1,0 +1,19 @@
+{
+    "items": [
+        {
+            "name": "fried noodles with vegetables and meat",
+            "foodCandidates": [
+                "chow fun",
+                "soba noodles with stir-fry"
+            ],
+            "portionDescription": "A mound of cooked, stir-fried noodles mixed with sliced meat, chopped carrots, green onions, and dark mushrooms, served on a floral-patterned plate.",
+            "estimatedGrams": {
+                "min": 150,
+                "max": 250
+            },
+            "portionUncertainty": "The plate size and noodle thickness vary, and the dish is not weighed or measured, so the weight is estimated based on typical serving sizes for similar dishes.",
+            "uncertainIngredients": [],
+            "photoIndex": 0
+        }
+    ]
+}
