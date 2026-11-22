@@ -1,9 +1,8 @@
 from datetime import datetime, timezone
 
 from goal_schemas import CareTeamGoalInput, CustomGoalInput
-from nutrition_calculator import calculate_reference
+from functions.nutrition_calculator import calculate_reference
 from schemas import ProfileInput
-
 
 class GoalReferenceUnavailable(ValueError):
     def __init__(self, result: dict[str, object]):

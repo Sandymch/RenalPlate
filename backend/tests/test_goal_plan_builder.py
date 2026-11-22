@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from goal_plan_builder import (
+from RenalPlate.backend.functions.goal_plan_builder import (
     GoalReferenceUnavailable,
     build_goal_plan,
 )
@@ -115,7 +115,7 @@ class GoalPlanBuilderTests(unittest.TestCase):
         )
 
         with patch(
-            "goal_plan_builder.calculate_reference"
+            "functions.goal_plan_builder.calculate_reference"
         ) as calculator:
             plan = build_goal_plan(
                 "plan-2",
@@ -164,7 +164,7 @@ class GoalPlanBuilderTests(unittest.TestCase):
         )
 
         with patch(
-            "goal_plan_builder.calculate_reference"
+            "functions.goal_plan_builder.calculate_reference"
         ) as calculator:
             plan = build_goal_plan("plan-3", goal)
 
