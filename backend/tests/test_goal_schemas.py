@@ -189,6 +189,30 @@ class GoalSchemaTests(unittest.TestCase):
                 self.custom_data(userId="another-user")
             )
 
+    def test_accepts_note_with_1000_characters(self):
+        for source in ("care_team", "custom"):
+            with self.subTest(source=source):
+                data = (
+                    self.care_team_data(note="a" * 1000)
+                    if source == "care_team"
+                    else self.custom_data(note="a" * 1000)
+                )
+
+                goal = goal_adapter.validate_python(data)
+
+                self.assertEqual(goal.note, "a" * 1000)
+
+    def test_rejects_note_over_1000_characters(self):
+        for source in ("care_team", "custom"):
+            with self.subTest(source=source):
+                data = (
+                    self.care_team_data(note="a" * 1001)
+                    if source == "care_team"
+                    else self.custom_data(note="a" * 1001)
+                )
+
+                with self.assertRaises(ValidationError):
+                    goal_adapter.validate_python(data)
 
 if __name__ == "__main__":
     unittest.main()
