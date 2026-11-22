@@ -1,7 +1,7 @@
-Identify the foods shown and estimate the visible edible portions.
+Identify the visible foods and estimate their edible portions.
 
-Treat the food shown as the portion the user intends to eat.
-There is no known physical scale or measured plate size.
+Treat the visible food as the portion the user intends to eat.
+There is no known physical scale or measured container size.
 
 Return ONLY valid JSON:
 {
@@ -9,9 +9,9 @@ Return ONLY valid JSON:
     {
       "name": "short English food name",
       "foodCandidates": [],
-      "portionDescription": "visible portion description",
-      "estimatedGrams": {"min": 100, "max": 200},
-      "portionUncertainty": "why this estimate is uncertain",
+      "portionDescription": "description of the visible portion",
+      "estimatedGrams": null,
+      "portionUncertainty": "why the weight estimate is uncertain",
       "uncertainIngredients": [],
       "photoIndex": 0
     }
@@ -19,22 +19,44 @@ Return ONLY valid JSON:
 }
 
 Rules:
-- The numbers in the example illustrate the format only.
-  Do not copy them as default estimates.
-- Estimate a broad, plausible edible weight range in grams.
-- Use estimatedGrams: null when there is insufficient evidence.
-- Do not assume a standard plate or bowl diameter.
-- Exclude containers, bones, and other inedible material from weight.
-- Do not invent food hidden beneath other food.
-- Describe visible counts, approximate fullness, and locations.
-- For separately served foods, create separate items.
+- Identify foods from visible evidence.
+- Use generic names when the exact identity is uncertain.
+- foodCandidates may contain at most two useful alternative names.
+  Leave it empty when no useful alternatives are supported.
+- Do not suggest foods or ingredients that are not visually supported.
+
+- Separate foods served separately, including visible rice and eggs.
 - For a mixed dish such as fried noodles, create ONE item for the
-  whole dish. Mention visible ingredients in its description;
-  do not list those ingredients again as separately weighed items.
+  whole dish and mention visible ingredients in its description.
+- Do not list those mixed-dish ingredients again as separate items.
+- Each item's description and weight must exclude other listed foods.
 - Do not count the same food twice.
-- Use generic names when food identity is uncertain.
-- foodCandidates contains at most two plausible alternative names.
-- Record unknown sauces, fillings, or ingredients where relevant.
-- Do not infer the contents of opaque cups.
-- Do not estimate calories or nutrients, or give medical advice.
+- Do not invent food hidden beneath other food.
+
+- Describe visible counts, approximate fullness, and locations.
+- Estimate only the visible edible portion.
+- If half an egg is visible, describe and estimate that half,
+  not a whole egg.
+- Exclude containers, bones, shells, and other inedible material.
+- Estimate food in its visible preparation state, such as cooked rice
+  rather than dry rice.
+
+- estimatedGrams must be either null or an object containing numeric
+  "min" and "max" fields. Never return a single number.
+- For a weight range, require 0 < min <= max.
+- Give a broad, plausible range rather than a precise measurement.
+- Do not assume a standard plate, bowl, or container size.
+- Lack of a physical scale alone does not require null.
+  Use null when the visible evidence is insufficient for a useful estimate.
+- Explain the main uncertainty in portionUncertainty.
+
+- Record uncertain identity, fillings, or visible sauce ingredients
+  in uncertainIngredients where relevant.
+- Do not claim uncertain ingredients are confirmed.
+- Do not infer the contents of opaque cups or covered containers.
+
+- Do not estimate calories, protein, fat, carbohydrates, or other nutrients.
+- Do not add nutrition fields to the JSON.
+- Do not claim doneness, tenderness, food safety, or medical effects.
+- Use photoIndex 0 for this single image.
 - Do not include Markdown fences or text outside the JSON.
