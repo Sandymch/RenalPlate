@@ -8,11 +8,13 @@
  */
 import { createMockApi } from './mockApi.js'
 import { createHttpApi } from './httpApi.js'
-import { createAuthApi, unavailableAuth } from './authApi.js'
+import { unavailableAuth } from './authApi.js'
+import { createFirebaseAuthApi } from './firebaseAuthApi.js'
 import { readMode, scopeKeys } from '../prototype/dataScope.js'
 import { endSession } from '../auth/sessionCheck.js'
 
 const apiMode = import.meta.env.VITE_API_MODE ?? 'mock'
+const authMode = import.meta.env.VITE_AUTH_MODE ?? 'off'
 
 const memoryStorage = () => {
     const data = new Map()
@@ -36,8 +38,11 @@ export const dataInBrowser = dataMode === 'demo' || apiMode !== 'http'
 
 export const api = dataInBrowser
     ? createMockApi({ storage, latencyMs: 300, storeKey: keys.store, legacyKey: keys.legacy })
-    : createHttpApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '', onUnauthorized: sessionEnded })
-
+    : createHttpApi({
+        baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
+        onUnauthorized: sessionEnded,
+        getIdToken: () => auth.getIdToken(),
+    })
 // a 401 from the server: the sign-in ended, so go back to Welcome (full reload) and keep the page to return to
 function sessionEnded() {
     endSession(storage)
@@ -46,7 +51,9 @@ function sessionEnded() {
     window.location.assign(`/welcome?redirect=${encodeURIComponent(here)}`)
 }
 
-/** Accounts exist only with the server; in mock mode and in the demo there is nothing to sign in to. */
-export const auth = dataInBrowser ? unavailableAuth : createAuthApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '' })
+// Demo stays independent of account sign-in.
+export const auth = dataMode !== 'demo' && authMode === 'firebase'
+    ? createFirebaseAuthApi()
+    : unavailableAuth
 
 export { ApiError } from './errors.js'

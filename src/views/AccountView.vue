@@ -82,7 +82,7 @@ async function logOut() {
         await auth.logout()
     } catch {
         loggingOut.value = false
-        error.value = 'You could not be logged out because the RenalPlate server did not respond. Try again.'
+        error.value = 'You could not be logged out. Please try again.'
         return
     }
     clearAccountSession(storage)
