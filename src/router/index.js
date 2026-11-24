@@ -1,6 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { storage, auth } from '../api/index.js'
-import { loadAccountSession } from '../auth/session.js'
+import {
+  loadAccountSession,
+  saveAccountSession,
+  clearAccountSession,
+} from '../auth/session.js'
+
 import { readMode } from '../prototype/dataScope.js'
 import { loadLocalProfile } from '../prototype/localProfile.js'
 import { entryDecision } from './entryGuard.js'
@@ -88,12 +93,35 @@ const router = createRouter({
 })
 
 // read fresh on every navigation: the profile and mode can change in this tab
-router.beforeEach((to) => entryDecision({
-  to,
-  mode: readMode(storage),
-  profile: loadLocalProfile(storage),
-  accountsOn: auth.available,
-  signedIn: Boolean(loadAccountSession(storage)),
-}) ?? true)
+router.beforeEach(async (to) => {
+  const mode = readMode(storage)
+
+  if (mode !== 'demo' && auth.available) {
+    try {
+      const response = await auth.me()
+      const email = response.data.email
+      const current = loadAccountSession(storage)
+
+      if (current?.email !== email) {
+        saveAccountSession(storage, { email })
+      }
+    } catch (error) {
+      if (error.status === 401) {
+        clearAccountSession(storage)
+      } else {
+        console.error('Unable to check sign-in state.', error)
+        return false
+      }
+    }
+  }
+
+  return entryDecision({
+    to,
+    mode,
+    profile: loadLocalProfile(storage),
+    accountsOn: auth.available,
+    signedIn: Boolean(loadAccountSession(storage)),
+  }) ?? true
+})
 
 export default router
