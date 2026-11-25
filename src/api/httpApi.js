@@ -59,6 +59,7 @@ export function createHttpApi({
                 status: response.status,
                 message: error.message ?? 'Something went wrong. Try again.',
                 fieldErrors: error.fieldErrors ?? null,
+                details: error.details ?? null,
             })
         }
 

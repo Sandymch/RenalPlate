@@ -7,9 +7,10 @@
  * No Vue imports.
  */
 
-import { nutritionRules, RULES_VERSION } from '../config/nutritionRules.js'
+import { calcSpecV1, FORMULA_VERSION } from '../config/calcSpecV1.js'
 import { ALLERGEN_CATEGORIES, ALLERGEN_CODES } from '../config/allergenCategories.js'
-import { calculateReferencePlan } from '../services/nutritionCalculator.js'
+import { assessReference, sameSnapshot } from '../services/referenceAssessment.js'
+import { answersFrom } from '../utils/healthDetails.js'
 import {
     validateProfile,
     validateCareTeamRecommendation,
@@ -36,16 +37,17 @@ const hasErrors = (errors) => Object.keys(errors).length > 0
  * @param {number} [options.latencyMs]  simulated network delay
  * @param {string} [options.storeKey]  where the store lives (the demo uses its own key, DH-ACC-002)
  * @param {string|null} [options.legacyKey]  v1 data to migrate from when the store is missing; null for none
+ * @param {() => object} [options.loadContext]  browser-only health answers (prototype store, D-105)
  */
 export function createMockApi({
     storage, now = () => new Date(), createId = defaultCreateId, latencyMs = 0,
-    storeKey = MOCK_STORE_KEY, legacyKey = V1_KEY,
+    storeKey = MOCK_STORE_KEY, legacyKey = V1_KEY, loadContext = () => ({}),
 } = {}) {
     let failNextWith = null
 
     const nowIso = () => now().toISOString()
     const today = () => localToday(now()) // local calendar day, not the UTC day (D-073)
-    const meta = () => ({ schemaVersion: SCHEMA_VERSION, rulesVersion: RULES_VERSION, computedBy: 'client' })
+    const meta = () => ({ schemaVersion: SCHEMA_VERSION, rulesVersion: FORMULA_VERSION, computedBy: 'client' })
     const respond = (data) => ({ data: clone(data), meta: meta() })
 
     async function call(handler) {
@@ -140,12 +142,18 @@ export function createMockApi({
         })),
     })
 
-    function profileInputs(profile) {
-        const { heightCm, age, sex, ckdStage, dialysis } = profile
-        return { heightCm, age, sex, ckdStage, dialysis }
+    // the reference answers: profile (API contract) plus the browser-only health context (D-105)
+    const referenceAnswers = (store) => answersFrom(store.profile ?? {}, loadContext() ?? {})
+
+    function assessmentSummary(result) {
+        return {
+            status: result.status,
+            energy: result.energy ? { min: result.energy.min, max: result.energy.max } : null,
+            protein: result.protein ? { value: result.protein.value } : null,
+        }
     }
 
-    function buildPlan(store, { sourceType, sourceRef, rulesVersion }) {
+    function buildPlan(store, { sourceType, sourceRef, formulaVersion, previewSnapshot }) {
         const stamp = nowIso()
         const base = {
             id: createId(), sourceType, sourceRef: null, calculation: null, computedBy: 'client',
@@ -153,30 +161,32 @@ export function createMockApi({
         }
 
         if (sourceType === 'calculated') {
-            if (rulesVersion !== RULES_VERSION) {
-                throw conflict('The calculation rules have changed. Review the reference again before saving.')
+            // spec v1 §5: recalculated here from the saved details; previewed numbers are never trusted
+            const result = assessReference(referenceAnswers(store), { today: today() })
+            if (formulaVersion !== FORMULA_VERSION) {
+                throw conflict('The calculation method has changed since your preview.',
+                    { reason: 'formula-version', current: assessmentSummary(result) })
             }
-            const result = calculateReferencePlan(profileInputs(store.profile), nutritionRules)
-            if (result.status === 'missing' || result.status === 'unsupported') {
-                throw validationFailed({ sourceType: result.reasons.join(', ') }, 'The calculated reference is not available.')
+            if (!sameSnapshot(previewSnapshot, result.profileSnapshot)) {
+                throw conflict('The information used for this calculation has changed since your preview.',
+                    { reason: 'inputs-changed', current: assessmentSummary(result) })
             }
-            if (!result.energy && result.protein?.kind !== 'value') {
-                throw validationFailed({ sourceType: result.reasons.join(', ') }, 'The calculated reference has no usable values yet.')
+            if (result.status !== 'reference-available') {
+                throw validationFailed({ sourceType: result.status }, 'The calculated reference is not available.')
             }
             return {
                 ...base,
-                energy: result.energy ? { kind: 'range', min: result.energy.min, max: result.energy.max } : { kind: 'none' },
-                protein: result.protein ?? { kind: 'none' },
-                nutrientSources: {
-                    energy: result.energy ? 'calculated' : null,
-                    protein: result.protein?.kind === 'value' || result.protein?.kind === 'range' ? 'calculated' : null,
-                },
+                energy: { kind: 'range', min: result.energy.min, max: result.energy.max },
+                protein: { kind: 'value', value: result.protein.value },
+                nutrientSources: { energy: 'calculated', protein: 'calculated' },
                 calculation: {
-                    version: result.version,
-                    inputsSnapshot: result.inputsSnapshot,
-                    ibwKg: result.ibwKg,
-                    energyCoefficients: result.energy?.coefficients ?? null,
-                    proteinFactor: result.protein?.factor ?? null,
+                    version: result.formulaVersion,
+                    method: 'calc-spec-v1',
+                    inputsSnapshot: result.profileSnapshot,
+                    weight: { ...result.weight },
+                    energyKcalPerKg: [calcSpecV1.energyKcalPerKg.min, calcSpecV1.energyKcalPerKg.max],
+                    proteinGPerKg: calcSpecV1.proteinGPerKg,
+                    guidance: result.guidance.map((g) => ({ ...g })),
                 },
             }
         }
@@ -386,7 +396,8 @@ export function createMockApi({
             return respond({ items, demo: true })
         }),
 
-        previewReferencePlan: (inputs) => call(() => respond(calculateReferencePlan(inputs, nutritionRules))),
+        /** The current assessment from the saved details (spec v1 §5 preview). */
+        previewReferencePlan: () => call(() => respond(assessReference(referenceAnswers(load()), { today: today() }))),
 
         listGoalPlans: () => call(() => {
             const store = load()
@@ -394,9 +405,9 @@ export function createMockApi({
         }),
 
         /** Sends the choice only; values are recomputed here, never taken from the client (D-047). */
-        createGoalPlan: ({ sourceType, sourceRef = null, rulesVersion = null } = {}) => call(() => {
+        createGoalPlan: ({ sourceType, sourceRef = null, formulaVersion = null, previewSnapshot = null } = {}) => call(() => {
             const store = load()
-            const plan = buildPlan(store, { sourceType, sourceRef, rulesVersion })
+            const plan = buildPlan(store, { sourceType, sourceRef, formulaVersion, previewSnapshot })
             store.goalPlans.unshift(plan)
             store.activePlanId = plan.id
             save(store)

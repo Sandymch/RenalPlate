@@ -12,9 +12,11 @@ const props = defineProps({
     plan: { type: Object, default: null }, // active GoalPlan v2 or null
 })
 const info = computed(() => goalSourceInfo(props.plan))
+// a calculated plan is a reference, named as such (DH-SPEC-001 §5.1); other sources are goals
+const calculated = computed(() => props.plan?.sourceType === 'calculated')
 const rows = computed(() => [
-    { key: 'protein', label: 'Protein goal', ...goalNutrientText(props.plan, 'protein') },
-    { key: 'energy', label: 'Energy goal', ...goalNutrientText(props.plan, 'energy') },
+    { key: 'protein', label: calculated.value ? 'Protein reference target' : 'Protein goal', ...goalNutrientText(props.plan, 'protein') },
+    { key: 'energy', label: calculated.value ? 'Energy reference range' : 'Energy goal', ...goalNutrientText(props.plan, 'energy') },
 ])
 </script>
 

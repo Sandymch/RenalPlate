@@ -11,6 +11,7 @@ import { createHttpApi } from './httpApi.js'
 import { unavailableAuth } from './authApi.js'
 import { createFirebaseAuthApi } from './firebaseAuthApi.js'
 import { readMode, scopeKeys } from '../prototype/dataScope.js'
+import { loadHealthContext } from '../prototype/healthContext.js'
 import { endSession } from '../auth/sessionCheck.js'
 
 const apiMode = import.meta.env.VITE_API_MODE ?? 'mock'
@@ -37,7 +38,10 @@ const keys = scopeKeys(dataMode)
 export const dataInBrowser = dataMode === 'demo' || apiMode !== 'http'
 
 export const api = dataInBrowser
-    ? createMockApi({ storage, latencyMs: 300, storeKey: keys.store, legacyKey: keys.legacy })
+    ? createMockApi({
+        storage, latencyMs: 300, storeKey: keys.store, legacyKey: keys.legacy,
+        loadContext: () => loadHealthContext(storage, { key: keys.healthContext }),
+    })
     : createHttpApi({
         baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
         onUnauthorized: sessionEnded,

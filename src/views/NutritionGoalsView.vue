@@ -17,8 +17,11 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import CurrentGoalsSummary from '../components/goals/CurrentGoalsSummary.vue'
 import DietaryNeedsCard from '../components/goals/DietaryNeedsCard.vue'
 import { api, ApiError, storage, dataMode } from '../api/index.js'
-import { RULES_VERSION, nutritionRules } from '../config/nutritionRules.js'
-import { calculateReferencePlan } from '../services/nutritionCalculator.js'
+import { FORMULA_VERSION } from '../config/calcSpecV1.js'
+import { assessReference } from '../services/referenceAssessment.js'
+import { describeAssessment, STATE_COPY } from '../utils/referenceDisplay.js'
+import { isSpecV1Plan } from '../utils/goalDisplay.js'
+import ReferenceState from '../components/goals/ReferenceState.vue'
 import { localToday } from '../utils/dates.js'
 import {
     energyText, proteinText, formatKg, formatExchanges, formatDate, formatDateTime, formatTimestampDate,
@@ -237,60 +240,33 @@ async function openHealth(sectionKey) {
     el?.focus({ preventScroll: true })
 }
 
-// from the preview panel: 'health' opens Health Details, 'goals' moves to the source picker
-function goTo(target) {
+// from a reference state: open Health Details (at the section a reason belongs to), or choose
+// another goal source (care team, own goal), or move to the source picker
+function goTo(target, section = null) {
     if (target === 'health') return openHealth(null)
+    if (target === 'health-error' || target === 'health-reason') return openHealth(section)
+    if (target === 'care_team' || target === 'custom') {
+        selectedMethod.value = target
+        return nextTick(() => {
+            const radio = document.getElementById(`goal-method-${target}`)
+            radio?.scrollIntoView({ block: 'center' })
+            radio?.focus({ preventScroll: true })
+        })
+    }
     const first = document.querySelector('#goal-source-picker input[name="goal-method"]')
     first?.scrollIntoView({ block: 'center' })
     first?.focus({ preventScroll: true })
 }
 
-// ---- Calculated reference (frontend preview; the server recomputes on save, D-047) ----
-const reference = computed(() => {
-    if (!profile.value) return null
-    const { heightCm, age, sex, ckdStage, dialysis } = profile.value
-    return calculateReferencePlan({ heightCm, age, sex, ckdStage, dialysis }, nutritionRules)
-})
+// ---- Calculated reference, spec v1 (DH-SPEC-001 §3, §6). A live preview from the saved
+// Health Details; the server recalculates on save and the user confirms first (D-047, D-128) ----
+const reference = computed(() => (profile.value ? assessReference(answers.value, { today: today() }) : null))
+const referenceState = computed(() => describeAssessment(reference.value))
+const referenceAvailable = computed(() => reference.value?.status === 'reference-available')
 
-// sex is optional now (Q3): the energy note explains it; it is not listed as missing here
-const missingLabels = { heightCm: 'height', age: 'age', ckdStage: 'CKD stage', dialysis: 'dialysis status' }
-const referenceMessage = computed(() => {
-    const r = reference.value
-    if (!r) return ''
-    if (r.reasons.includes('unsupported:dialysis')) {
-        return 'This reference is for people who are not on dialysis. Your care team will set your targets.'
-    }
-    if (r.reasons.includes('unsupported:dialysis-unknown')) {
-        return 'Tell us whether you are on dialysis to see this reference.'
-    }
-    if (r.reasons.includes('unsupported:age')) return 'This reference is for adults aged 18 and over.'
-    if (r.status === 'missing') {
-        // C4: "I'm not sure" is an answer, not a missing or unsupported stage
-        const stageUnsure = r.reasons.includes('missing:ckdStage') && healthContext.value.ckdStageUnknown
-        const missing = Object.keys(missingLabels)
-            .filter((field) => r.reasons.includes(`missing:${field}`) && !(stageUnsure && field === 'ckdStage'))
-            .map((field) => missingLabels[field])
-        const list = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0]
-        const unsure = 'Your CKD stage is marked \u201cI\u2019m not sure\u201d, so this reference can\u2019t be shown yet. You can add it later in Your kidney care.'
-        if (stageUnsure) return list ? `${unsure} Your ${list} ${missing.length > 1 ? 'are' : 'is'} also needed.` : unsure
-        return `Add your ${list} in Health Details to see a reference.`
-    }
-    return ''
-})
-
-const referenceHealthSection = computed(() => {
-    const r = reference.value
-    if (!r || r.status !== 'missing') return null
-    if (r.reasons.includes('missing:heightCm') || r.reasons.includes('missing:age')) return 'measurements'
-    return 'kidney'
-})
-
-const referenceEnergyNote = computed(() => {
-    const r = reference.value
-    if (!r || r.energy) return ''
-    if (r.reasons.includes('unsupported:sex')) return 'Energy reference is not available when sex is not specified.'
-    return 'Add your sex in Health Details to see energy.'
-})
+// Q5: a version or details conflict on save. Nothing is saved; the new result needs a new review.
+const referenceConflict = ref(null) // { reason, before: { energy, protein } }
+const conflictHeading = ref(null)
 
 // ---- Care team recommendations (dated records, latest 3, Show all; D-032, D-034, D-038) ----
 const careShowAll = ref(false)
@@ -417,8 +393,7 @@ function careChoiceLabel(record, index) {
 
 const goalOptions = computed(() => {
     const r = reference.value
-    const calculatedUsable = r && (r.status === 'ok' || r.status === 'partial') &&
-        (r.energy || r.protein?.kind === 'value' || r.protein?.kind === 'range')
+    const calculatedUsable = referenceAvailable.value
     const care = selectedCare.value
     const custom = customGoal.value
     const active = current.value
@@ -428,11 +403,11 @@ const goalOptions = computed(() => {
             title: 'Calculated reference',
             energy: calculatedUsable ? energyText(r.energy) : null,
             protein: calculatedUsable ? proteinText(r.protein) : null,
-            energyNote: calculatedUsable && !r.energy ? 'Not available' : null,
-            proteinNote: calculatedUsable && r.protein?.kind === 'pending' ? 'Pending confirmation' : null,
-            meta: `Team-provided workbook · ${RULES_VERSION}`,
-            disabledReason: calculatedUsable ? '' : (referenceMessage.value || 'Add your health details first.'),
-            isCurrent: Boolean(calculatedUsable && active?.sourceType === 'calculated' &&
+            meta: 'Reference only · calculation spec v1 (KDOQI 2020, KDIGO 2024)',
+            disabledReason: calculatedUsable ? '' : (r ? STATE_COPY[r.status].heading : 'Add your health details first.'),
+            snapshot: calculatedUsable ? r.profileSnapshot : null,
+            // an older workbook goal is never "current" for the new method, even with equal numbers
+            isCurrent: Boolean(calculatedUsable && isSpecV1Plan(active) &&
                 energyText(active.energy) === energyText(r.energy) && proteinText(active.protein) === proteinText(r.protein)),
         },
         {
@@ -467,20 +442,25 @@ const selectedMethod = ref('') // the goal source being viewed and, if chosen, r
 const goalError = ref('')
 const previewOpen = ref(false)
 const previewHeading = ref(null)
+// what the review step shows and confirms, frozen when it opens (a later change is a conflict, Q5)
+const reviewedOption = ref(null)
 
 const selectedOption = computed(() => goalOptions.value.find((o) => o.value === selectedMethod.value) ?? null)
 
 // close the preview whenever the choice changes, so it never shows stale values
-watch([selectedMethod, selectedCareId], () => { previewOpen.value = false })
+watch([selectedMethod, selectedCareId], () => {
+    previewOpen.value = false
+    referenceConflict.value = null
+})
 
 const previewNotes = computed(() => {
-    const option = selectedOption.value
+    const option = reviewedOption.value
     if (!option) return []
     const notes = []
     if (!option.energy) notes.push(`Energy: ${option.energyNote || 'Not available'}. Home will not show an energy bar.`)
     if (!option.protein) notes.push(`Protein: ${option.proteinNote || 'Not available'}. Home will not show a protein bar.`)
     if (option.value === 'calculated') {
-        notes.push('Reference only, from the team-provided workbook. Check these targets with your care team.')
+        notes.push('Reference only. The energy reference is a range, and protein is a reference target. Check these with your care team.')
     }
     if (option.value === 'custom') notes.push('You set these values yourself. Check them with your care team when you can.')
     return notes
@@ -502,6 +482,8 @@ async function reviewGoal() {
         goalError.value = 'This is already your current goal.'
         return
     }
+    reviewedOption.value = { ...option }
+    referenceConflict.value = null
     previewOpen.value = true
     await nextTick()
     previewHeading.value?.focus()
@@ -513,10 +495,10 @@ function backFromPreview() {
 }
 
 async function confirmGoal() {
-    const option = selectedOption.value
-    if (!option || option.disabledReason) return
+    const option = reviewedOption.value
+    if (!option || option.value !== selectedMethod.value) return
+    if (option.value === 'calculated') return confirmCalculated(option)
     const body = {
-        calculated: { sourceType: 'calculated', rulesVersion: RULES_VERSION },
         care_team: { sourceType: 'care_team', sourceRef: { careTeamRecommendationId: option.careTeamRecommendationId } },
         custom: { sourceType: 'custom' },
     }[option.value]
@@ -525,16 +507,74 @@ async function confirmGoal() {
         await api.createGoalPlan(body)
         plans.value = (await api.listGoalPlans()).data
     }, 'Current goal saved. History updated.')
-    if (ok) {
-        previewOpen.value = false
-        reviewedCare.value = null
-        await nextTick()
-        document.getElementById('goal-feedback')?.focus()
+    if (ok) await goalSaved()
+}
+
+async function goalSaved() {
+    previewOpen.value = false
+    reviewedOption.value = null
+    reviewedCare.value = null
+    await nextTick()
+    document.getElementById('goal-feedback')?.focus()
+}
+
+// spec v1 §5: the server recalculates from the saved details. The client sends the method version
+// and the answers it previewed, never the numbers; a mismatch comes back as a conflict.
+async function confirmCalculated(option) {
+    errors.value = {}
+    feedback.value = ''
+    feedbackSection.value = 'goal'
+    saving.value = 'goal'
+    carePrompt.value = null
+    try {
+        await api.createGoalPlan({ sourceType: 'calculated', formulaVersion: FORMULA_VERSION, previewSnapshot: option.snapshot })
+        plans.value = (await api.listGoalPlans()).data
+        feedback.value = 'Current goal saved. History updated.'
+        referenceConflict.value = null
+        await goalSaved()
+    } catch (error) {
+        if (error instanceof ApiError && error.code === 'CONFLICT') return showConflict(error, option)
+        feedback.value = error instanceof ApiError ? error.message : 'Something went wrong. Try again.'
+    } finally {
+        saving.value = ''
     }
 }
 
+async function showConflict(error, option) {
+    // read the saved details again, so the card shows what the server used
+    try {
+        profile.value = (await api.getProfile()).data
+    } catch {
+        // keep the profile on screen; the conflict notice still explains what to do
+    }
+    healthContext.value = loadHealthContext()
+    referenceConflict.value = {
+        reason: error.details?.reason === 'formula-version' ? 'formula-version' : 'inputs-changed',
+        before: { energy: option.energy, protein: option.protein },
+    }
+    previewOpen.value = false
+    reviewedOption.value = null
+    await nextTick()
+    conflictHeading.value?.scrollIntoView({ block: 'center' })
+    conflictHeading.value?.focus({ preventScroll: true })
+}
+
+async function reviewUpdatedReference() {
+    await reviewGoal()
+}
+
+function dismissConflict() {
+    referenceConflict.value = null
+    nextTick(() => document.getElementById('goal-method-calculated')?.focus())
+}
+
+// a newer calculation method needs the newer app: reload to recalculate with it
+const recalculateReference = () => window.location.reload()
+
 // D-039: a migrated goal stays current, with a notice
 const isLegacyCurrent = computed(() => current.value?.sourceType === 'legacy')
+// DH-SPEC-001 §7.4: a goal calculated with the workbook stays as saved, labelled with its method
+const isWorkbookCurrent = computed(() => current.value?.sourceType === 'calculated' && !isSpecV1Plan(current.value))
 
 async function goToSetGoal() {
     if (!(await selectModule('plans'))) return
@@ -595,13 +635,20 @@ function historyLine(plan, nutrient) {
             </div>
 
             <template v-else>
-                <CurrentGoalsSummary :plan="current" :reference-protein="reference?.protein ?? null" />
+                <CurrentGoalsSummary :plan="current" :reference-protein="referenceAvailable ? reference.protein : null" />
 
                 <div v-if="isLegacyCurrent" class="info-bar legacy-notice">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>
                     <span>
                         Your current goal was set with the previous method. You can keep it, or choose a calculated reference,
                         a care team recommendation or your own goal.
+                    </span>
+                    <button class="secondary" type="button" @click="goToSetGoal">Review options</button>
+                </div>
+                <div v-else-if="isWorkbookCurrent" class="info-bar legacy-notice">
+                    <i class="pi pi-info-circle" aria-hidden="true"></i>
+                    <span>
+                        Your current goal was calculated with the earlier workbook method. It stays as it is until you choose a new goal.
                     </span>
                     <button class="secondary" type="button" @click="goToSetGoal">Review options</button>
                 </div>
@@ -640,53 +687,52 @@ function historyLine(plan, nutrient) {
                     <p v-if="!selectedMethod" class="inset-note">Select a source to see its details and use it as your goal.</p>
                     <template v-else-if="selectedMethod === 'calculated'">
                             <GlassCard icon="pi-calculator" title="Calculated reference"
-                                subtitle="Estimated daily requirements based on your details.">
-                                <template v-if="referenceMessage">
-                                    <p class="info-bar">
-                                        <i class="pi pi-info-circle" aria-hidden="true"></i>
-                                        <span>{{ referenceMessage }}</span>
-                                    </p>
-                                    <button v-if="referenceHealthSection" class="secondary reference-link" type="button"
-                                        @click="openHealth(referenceHealthSection)">
-                                        Update health details
-                                    </button>
-                                </template>
-
-                                <template v-else-if="reference">
-                                    <div class="reference-values reference-values--three">
-                                        <div class="value-tile">
-                                            <span class="value-tile__label">Ideal body weight</span>
-                                            <strong class="value-tile__value tabular">{{ formatKg(reference.ibwKg) }} kg</strong>
-                                            <span class="value-tile__source">22 × height (m)²</span>
+                                subtitle="Estimated from your health details. Reference only.">
+                                <section v-if="referenceConflict" class="reference-conflict" aria-labelledby="reference-conflict-title">
+                                    <h3 id="reference-conflict-title" ref="conflictHeading" class="reference-conflict__title" tabindex="-1">
+                                        Your reference has been updated
+                                    </h3>
+                                    <template v-if="referenceConflict.reason === 'formula-version'">
+                                        <p>The calculation method has been updated since your preview. Please recalculate the reference before saving it.</p>
+                                        <p class="field-hint">Nothing was saved. Your current goal has not changed.</p>
+                                        <div class="form-actions">
+                                            <button class="primary" type="button" @click="recalculateReference">Recalculate reference</button>
+                                            <button class="secondary" type="button" @click="dismissConflict">Cancel</button>
                                         </div>
-                                        <div class="value-tile">
-                                            <span class="value-tile__label">Energy</span>
-                                            <strong v-if="reference.energy" class="value-tile__value tabular">{{ energyText(reference.energy) }} kcal/day</strong>
-                                            <strong v-else class="value-tile__value value-tile__value--muted">Not available</strong>
-                                            <span class="value-tile__source">
-                                                {{ reference.energy
-                                                    ? `${reference.energy.coefficients[0]}–${reference.energy.coefficients[1]} kcal per kg ideal body weight`
-                                                    : referenceEnergyNote }}
-                                            </span>
+                                    </template>
+                                    <template v-else>
+                                        <p>The information used for this calculation has changed since your preview. Please review the updated reference before saving it.</p>
+                                        <table v-if="referenceAvailable" class="goal-preview__table">
+                                            <caption class="sr-only">Previewed reference compared with the updated reference</caption>
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col"><span class="sr-only">Nutrient</span></th>
+                                                    <th scope="col">Previewed</th>
+                                                    <th scope="col">Updated</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="tabular">
+                                                <tr>
+                                                    <th scope="row">Protein</th>
+                                                    <td>{{ referenceConflict.before.protein ? `${referenceConflict.before.protein} g/day` : 'Not available' }}</td>
+                                                    <td><strong>{{ proteinText(reference.protein) }} g/day</strong></td>
+                                                </tr>
+                                                <tr>
+                                                    <th scope="row">Energy</th>
+                                                    <td>{{ referenceConflict.before.energy ? `${referenceConflict.before.energy} kcal/day` : 'Not available' }}</td>
+                                                    <td><strong>{{ energyText(reference.energy) }} kcal/day</strong></td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                        <p v-else>The updated details give a different result, shown below.</p>
+                                        <p class="field-hint">Nothing was saved. Your current goal has not changed.</p>
+                                        <div class="form-actions">
+                                            <button v-if="referenceAvailable" class="primary" type="button" @click="reviewUpdatedReference">Review updated reference</button>
+                                            <button class="secondary" type="button" @click="dismissConflict">Cancel</button>
                                         </div>
-                                        <div class="value-tile">
-                                            <span class="value-tile__label">Protein</span>
-                                            <template v-if="reference.protein?.kind === 'value'">
-                                                <strong class="value-tile__value tabular">{{ proteinText(reference.protein) }} g/day</strong>
-                                                <span class="value-tile__source">About {{ formatExchanges(reference.protein.value) }} exchanges (7 g each) · {{ reference.protein.factor }} g per kg ideal body weight</span>
-                                            </template>
-                                            <template v-else>
-                                                <strong class="value-tile__value value-tile__value--muted">Pending confirmation</strong>
-                                                <span class="value-tile__source">The protein rule for this stage is still being confirmed.</span>
-                                            </template>
-                                        </div>
-                                    </div>
-                                    <p class="info-bar">
-                                        <i class="pi pi-info-circle" aria-hidden="true"></i>
-                                        <span>Reference only, not a personal prescription. Sodium: less than {{ nutritionRules.sodium.maxSodiumGPerDay }} g a day (about {{ nutritionRules.sodium.maxSaltGPerDay }} g salt).
-                                            Source: team-provided CKD nutrition workbook ({{ RULES_VERSION }}). Discuss these values with your care team.</span>
-                                    </p>
-                                </template>
+                                    </template>
+                                </section>
+                                <ReferenceState v-if="referenceState" :state="referenceState" @go="goTo" />
                             </GlassCard>
                         <ReferencePreview v-if="showReferencePreview" @go="goTo" />
                     </template>
@@ -884,7 +930,7 @@ function historyLine(plan, nutrient) {
                                     </div>
                                 </form>
 
-                                <div v-else class="goal-preview">
+                                <div v-else-if="reviewedOption" class="goal-preview">
                                     <h3 ref="previewHeading" class="goal-preview__title" tabindex="-1">Review your new goal</h3>
                                     <table class="goal-preview__table">
                                         <caption class="sr-only">Current goal compared with the new goal</caption>
@@ -899,17 +945,17 @@ function historyLine(plan, nutrient) {
                                             <tr>
                                                 <th scope="row">Energy</th>
                                                 <td>{{ energyText(current?.energy) ? `${energyText(current.energy)} kcal/day` : 'Not set' }}</td>
-                                                <td><strong>{{ selectedOption.energy ? `${selectedOption.energy} kcal/day` : (selectedOption.energyNote || 'Not available') }}</strong></td>
+                                                <td><strong>{{ reviewedOption.energy ? `${reviewedOption.energy} kcal/day` : (reviewedOption.energyNote || 'Not available') }}</strong></td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">Protein</th>
                                                 <td>{{ proteinText(current?.protein) ? `${proteinText(current.protein)} g/day` : 'Not set' }}</td>
-                                                <td><strong>{{ selectedOption.protein ? `${selectedOption.protein} g/day` : (selectedOption.proteinNote || 'Not available') }}</strong></td>
+                                                <td><strong>{{ reviewedOption.protein ? `${reviewedOption.protein} g/day` : (reviewedOption.proteinNote || 'Not available') }}</strong></td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">Source</th>
                                                 <td>{{ current ? SOURCE_LABELS[current.sourceType] : 'None' }}</td>
-                                                <td><strong>{{ selectedOption.title }}</strong><br><small>{{ selectedOption.meta }}</small></td>
+                                                <td><strong>{{ reviewedOption.title }}</strong><br><small>{{ reviewedOption.meta }}</small></td>
                                             </tr>
                                         </tbody>
                                     </table>
@@ -977,8 +1023,12 @@ function historyLine(plan, nutrient) {
                                     <details v-if="plan.calculation || plan.sourceRef || plan.note">
                                         <summary>Saved details</summary>
                                         <p v-if="plan.sourceRef?.recommendedOn">Recommended on {{ formatDate(plan.sourceRef.recommendedOn) }}</p>
-                                        <p v-if="plan.calculation?.version && plan.sourceType === 'calculated'">
-                                            {{ plan.calculation.version }} · {{ plan.calculation.inputsSnapshot.ckdStage }} ·
+                                        <p v-if="isSpecV1Plan(plan)">
+                                            Calculation spec v1 ({{ plan.calculation.version }}) · weight used {{ formatKg(plan.calculation.weight.valueKg) }} kg,
+                                            current weight<template v-if="plan.calculation.weight.measurementDate">, measured on {{ formatDate(plan.calculation.weight.measurementDate) }}</template>
+                                        </p>
+                                        <p v-else-if="plan.calculation?.version && plan.sourceType === 'calculated'">
+                                            Earlier workbook method ({{ plan.calculation.version }}) · {{ plan.calculation.inputsSnapshot.ckdStage }} ·
                                             {{ plan.calculation.inputsSnapshot.heightCm }} cm · age {{ plan.calculation.inputsSnapshot.age }}
                                         </p>
                                         <p v-if="plan.sourceType === 'legacy'">Set with the previous method.</p>
@@ -1134,6 +1184,36 @@ h1 {
 .chosen-source__title {
     color: var(--rp-ink);
     font-weight: 700;
+}
+
+.reference-conflict {
+    display: grid;
+    gap: 0.625rem;
+    margin-bottom: 1rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid rgb(106 82 158 / 30%);
+    border-radius: 18px;
+    background: rgb(233 225 250 / 45%);
+}
+
+.reference-conflict p {
+    margin: 0;
+}
+
+.reference-conflict .goal-preview__table th,
+.reference-conflict .goal-preview__table td {
+    padding: 0.5rem 0.625rem;
+    overflow-wrap: anywhere;
+}
+
+.reference-conflict__title {
+    margin: 0;
+    font-size: 1.0625rem;
+}
+
+.reference-conflict__title:focus-visible {
+    outline: 2px solid var(--rp-lavender-strong);
+    outline-offset: 4px;
 }
 
 .reference-link {
