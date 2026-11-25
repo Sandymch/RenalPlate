@@ -58,7 +58,7 @@ function go(target) {
                 <div class="ref-state__value">
                     <dt>Protein reference target</dt>
                     <dd v-if="reference.protein" class="tabular">{{ formatGrams(reference.protein.value) }} <small>g/day</small></dd>
-                    <dd v-else class="ref-state__unset">Not set</dd>
+                    <dd v-else class="ref-state__unset">Not set by this tool</dd>
                 </div>
                 <div class="ref-state__value">
                     <dt>Energy reference range</dt>

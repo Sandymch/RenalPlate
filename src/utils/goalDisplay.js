@@ -54,6 +54,8 @@ export function goalNutrientText(plan, key) {
     const value = n.text(goal)
     if (value) return { value, unit: n.unit, isRange: goal.kind === 'range' }
     if (plan?.sourceType === 'care_team') return { missing: 'Not provided by care team' }
+    // G1, G2: the reference rules set no protein target (D-129, checklist §5); not an error, not 0
+    if (plan?.sourceType === 'calculated' && key === 'protein' && goal?.kind === 'none') return { missing: 'Not set by this tool' }
     if (goal?.kind === 'pending') return { missing: 'Pending confirmation' }
     return { missing: `No ${n.name} goal in your current plan` }
 }

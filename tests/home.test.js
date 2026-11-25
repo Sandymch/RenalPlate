@@ -82,3 +82,12 @@ test('referenceComparison: neutral words, partial wins, no records means no comp
     assert.equal(referenceComparison({ sourceType: 'custom', energy: { kind: 'value', value: 1600 } }, 'energy', total(1700)), null)
     assert.equal(referenceComparison(null, 'energy', total(1700)), null)
 })
+
+test('G1/G2 calculated goal: protein "Not set by this tool", never 0, no comparison (D-129)', async () => {
+    const { goalNutrientText, goalTarget, referenceComparison } = await import('../src/utils/goalDisplay.js')
+    const plan = { sourceType: 'calculated', energy: { kind: 'range', min: 1500, max: 2100 }, protein: { kind: 'none' }, calculation: { formulaVersion: 'renalplate-reference-v1.2' } }
+    assert.deepEqual(goalNutrientText(plan, 'protein'), { missing: 'Not set by this tool' })
+    assert.deepEqual(goalTarget(plan, 'protein'), { missing: 'Not set by this tool' })
+    assert.equal(referenceComparison(plan, 'protein', { sum: 60, knownItems: 2, missingItems: 0 }), null)
+    assert.equal(referenceComparison(plan, 'energy', { sum: 1800, knownItems: 2, missingItems: 0 }).position, 'within')
+})

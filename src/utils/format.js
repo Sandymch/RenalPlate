@@ -42,6 +42,8 @@ export function nutrientStatusText(plan, nutrient) {
     if (value.kind === 'pending') return 'Pending confirmation'
     if (value.kind === 'none') {
         if (plan.sourceType === 'care_team') return 'Not provided by care team'
+        // G1, G2: the calculated reference sets no protein target (D-129)
+        if (plan.sourceType === 'calculated' && nutrient === 'protein') return 'Calculated reference'
         return 'Not available'
     }
     const source = plan.nutrientSources?.[nutrient]

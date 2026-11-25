@@ -20,7 +20,7 @@ import { api, ApiError, storage, dataMode } from '../api/index.js'
 import { FORMULA_VERSION } from '../config/calcSpecV1.js'
 import { assessReference } from '../services/referenceAssessment.js'
 import { describeAssessment, STATE_COPY } from '../utils/referenceDisplay.js'
-import { isSpecV1Plan } from '../utils/goalDisplay.js'
+import { goalNutrientText, isSpecV1Plan } from '../utils/goalDisplay.js'
 import { createUuid } from '../utils/id.js'
 import ReferenceState from '../components/goals/ReferenceState.vue'
 import { localToday } from '../utils/dates.js'
@@ -408,7 +408,7 @@ const goalOptions = computed(() => {
             title: 'Calculated reference',
             energy: calculatedUsable ? energyText(referenceEnergy.value) : null,
             protein: calculatedUsable ? proteinText(referenceProtein.value) : null,
-            proteinNote: calculatedUsable && !referenceProtein.value ? 'Not set' : null, // G1, G2 (D-129)
+            proteinNote: calculatedUsable && !referenceProtein.value ? 'Not set by this tool' : null, // G1, G2 (D-129)
             meta: 'Reference only · KDOQI 2020, KDIGO 2024',
             disabledReason: calculatedUsable ? '' : (r ? STATE_COPY[r.status].heading : 'Add your health details first.'),
             // an older workbook goal is never "current" for the new method, even with equal numbers
@@ -428,11 +428,13 @@ const goalOptions = computed(() => {
                 ? 'Add a date to your care team recommendation first.'
                 : 'Add a dated care team recommendation first.'),
             careTeamRecommendationId: care?.id ?? null,
+            sourceVersion: care ? (care.version ?? 1) : null,
             isCurrent: Boolean(care && active?.sourceType === 'care_team' &&
                 active.sourceRef?.careTeamRecommendationId === care.id),
         },
         {
             value: 'custom',
+            sourceVersion: custom ? (custom.version ?? 1) : null,
             title: 'Your own goal',
             energy: custom ? String(custom.energyKcal) : null,
             protein: custom ? String(custom.proteinG) : null,
@@ -452,6 +454,17 @@ const previewHeading = ref(null)
 const reviewedOption = ref(null)
 
 const selectedOption = computed(() => goalOptions.value.find((o) => o.value === selectedMethod.value) ?? null)
+
+// the details behind an open calculated Review changed (another section saved, another tab):
+// close the Review and ask for a new one, instead of confirming values the user did not see
+const answersKey = computed(() => JSON.stringify(answers.value))
+watch(answersKey, (now, before) => {
+    if (now === before || !previewOpen.value || reviewedOption.value?.value !== 'calculated') return
+    const reviewed = reviewedOption.value
+    previewOpen.value = false
+    reviewedOption.value = null
+    referenceConflict.value = { reason: 'inputs-changed', before: { energy: reviewed.energy, protein: reviewed.protein } }
+})
 
 // close the preview whenever the choice changes, so it never shows stale values
 watch([selectedMethod, selectedCareId], () => {
@@ -488,18 +501,18 @@ async function reviewGoal() {
         goalError.value = 'This is already your current goal.'
         return
     }
+    // a new requestId per Review; a retry of the same confirmation reuses it (checklist §3)
     const reviewed = { ...option, requestId: createUuid(), expectedActivePlanId: current.value?.id ?? null }
     if (option.value === 'calculated') {
-        // the server's assessment and the profile version a confirmation must quote (D-129)
+        // read the saved details once more, then freeze what this Review shows and the version it quotes
         try {
-            const { data, meta } = await api.previewReferencePlan()
-            if (data.status !== 'reference-available') return showConflict(null, option)
-            Object.assign(reviewed, {
-                energy: energyText({ kind: 'range', ...data.energyReference }),
-                protein: data.proteinReference ? proteinText({ kind: 'value', value: data.proteinReference.value }) : null,
-                proteinNote: data.proteinReference ? null : 'Not set',
-                expectedProfileVersion: meta.profileVersion,
-            })
+            const { data, meta } = await api.getProfile()
+            profile.value = data
+            healthContext.value = loadHealthContext()
+            await nextTick()
+            const fresh = selectedOption.value
+            if (!fresh || fresh.disabledReason) return
+            Object.assign(reviewed, fresh, { expectedProfileVersion: meta.profileVersion })
         } catch (error) {
             goalError.value = error instanceof ApiError ? error.message : 'The reference can’t be reviewed right now. Try again.'
             return
@@ -522,15 +535,41 @@ async function confirmGoal() {
     if (!option || option.value !== selectedMethod.value) return
     if (option.value === 'calculated') return confirmCalculated(option)
     const body = {
-        care_team: { sourceType: 'care_team', sourceRef: { careTeamRecommendationId: option.careTeamRecommendationId } },
-        custom: { sourceType: 'custom' },
-    }[option.value]
+        requestId: option.requestId,
+        sourceType: option.value,
+        expectedActivePlanId: option.expectedActivePlanId,
+        expectedSourceVersion: option.sourceVersion,
+        ...(option.value === 'care_team' ? { sourceRef: { careTeamRecommendationId: option.careTeamRecommendationId } } : {}),
+    }
     carePrompt.value = null
+    let conflicted = false
     const ok = await submit('goal', async () => {
-        await api.createGoalPlan(body)
+        try {
+            await api.createGoalPlan(body)
+        } catch (error) {
+            conflicted = error instanceof ApiError && error.code === 'CONFLICT'
+            throw error
+        }
         plans.value = (await api.listGoalPlans()).data
     }, 'Current goal saved. History updated.')
-    if (ok) await goalSaved()
+    if (ok) return goalSaved()
+    // 409: the source or the current goal changed since the Review; reload and review again
+    if (conflicted) await reloadAfterConflict()
+}
+
+async function reloadAfterConflict() {
+    previewOpen.value = false
+    reviewedOption.value = null
+    try {
+        const [c, g, u] = await Promise.all([api.listCareTeamRecommendations({ limit: 3 }), api.listGoalPlans(), api.getCustomGoal()])
+        careTeam.value = c.data
+        plans.value = g.data
+        customGoal.value = u.data
+    } catch {
+        // keep what is on screen; the message already says to review again
+    }
+    await nextTick()
+    document.getElementById('goal-feedback')?.focus()
 }
 
 async function goalSaved() {
@@ -574,15 +613,15 @@ async function confirmCalculated(option) {
 // 409 CONFLICT or 422 REFERENCE_UNAVAILABLE (backend goal_service): nothing was saved. Read the
 // saved details and goals again, then say what changed; the user reviews again (Q5).
 async function showConflict(error, option) {
-    let serverVersion = null
     try {
-        const [p, g, preview] = await Promise.all([api.getProfile(), api.listGoalPlans(), api.previewReferencePlan()])
+        const [p, g] = await Promise.all([api.getProfile(), api.listGoalPlans()])
         profile.value = p.data
         plans.value = g.data
-        serverVersion = preview.data.formulaVersion
     } catch {
         // keep what is on screen; the notice still explains what to do
     }
+    // the backend's 409 for a newer formula (goal_service: "The calculation rules have changed")
+    const rulesChanged = /calculation rules have changed/i.test(error?.message ?? '')
     healthContext.value = loadHealthContext()
     previewOpen.value = false
     reviewedOption.value = null
@@ -595,7 +634,7 @@ async function showConflict(error, option) {
         return
     }
     referenceConflict.value = {
-        reason: serverVersion && serverVersion !== FORMULA_VERSION ? 'formula-version' : 'inputs-changed',
+        reason: rulesChanged ? 'formula-version' : 'inputs-changed',
         before: { energy: option.energy, protein: option.protein },
     }
     await nextTick()
@@ -759,7 +798,7 @@ function historyLine(plan, nutrient) {
                                                 <tr>
                                                     <th scope="row">Protein</th>
                                                     <td>{{ referenceConflict.before.protein ? `${referenceConflict.before.protein} g/day` : 'Not available' }}</td>
-                                                    <td><strong>{{ referenceProtein ? `${proteinText(referenceProtein)} g/day` : 'Not set' }}</strong></td>
+                                                    <td><strong>{{ referenceProtein ? `${proteinText(referenceProtein)} g/day` : 'Not set by this tool' }}</strong></td>
                                                 </tr>
                                                 <tr>
                                                     <th scope="row">Energy</th>
@@ -988,12 +1027,12 @@ function historyLine(plan, nutrient) {
                                         <tbody class="tabular">
                                             <tr>
                                                 <th scope="row">Energy</th>
-                                                <td>{{ energyText(current?.energy) ? `${energyText(current.energy)} kcal/day` : 'Not set' }}</td>
+                                                <td>{{ energyText(current?.energy) ? `${energyText(current.energy)} kcal/day` : (current ? goalNutrientText(current, 'energy').missing : 'Not set') }}</td>
                                                 <td><strong>{{ reviewedOption.energy ? `${reviewedOption.energy} kcal/day` : (reviewedOption.energyNote || 'Not available') }}</strong></td>
                                             </tr>
                                             <tr>
                                                 <th scope="row">Protein</th>
-                                                <td>{{ proteinText(current?.protein) ? `${proteinText(current.protein)} g/day` : 'Not set' }}</td>
+                                                <td>{{ proteinText(current?.protein) ? `${proteinText(current.protein)} g/day` : (current ? goalNutrientText(current, 'protein').missing : 'Not set') }}</td>
                                                 <td><strong>{{ reviewedOption.protein ? `${reviewedOption.protein} g/day` : (reviewedOption.proteinNote || 'Not available') }}</strong></td>
                                             </tr>
                                             <tr>
