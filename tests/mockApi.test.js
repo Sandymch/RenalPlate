@@ -62,52 +62,70 @@ function calcApi(context = CONTEXT) {
     const api = createMockApi({ storage: memoryStorage(), now: fixedNow(), createId: sequenceIds(), loadContext: () => box.context })
     return { api, box }
 }
-const previewOf = async (api) => (await api.previewReferencePlan()).data
-
-test('goal plan, calculated (spec v1): recalculated from the saved details, client numbers ignored', async () => {
-    const { api } = calcApi()
-    await api.putProfile(profile)
-    const preview = await previewOf(api)
-    assert.equal(preview.status, 'reference-available')
-    const { data: plan } = await api.createGoalPlan({
-        sourceType: 'calculated', formulaVersion: FORMULA_VERSION, previewSnapshot: preview.profileSnapshot, energy: 99999,
-    })
-    assert.deepEqual(plan.energy, { kind: 'range', min: 1500, max: 2100 })
-    assert.ok(Math.abs(plan.protein.value - 48) < 1e-9)
-    assert.equal(plan.calculation.version, FORMULA_VERSION)
-    assert.equal(plan.calculation.method, 'calc-spec-v1')
-    assert.deepEqual(plan.calculation.weight, { valueKg: 60, basis: 'current-weight', measurementDate: '2026-11-15' })
-    assert.deepEqual(plan.nutrientSources, { energy: 'calculated', protein: 'calculated' })
-    assert.equal((await api.listGoalPlans()).data.activePlanId, plan.id)
+const previewOf = async (api) => api.previewReferencePlan()
+const RID = '3f0c6a52-6d1e-4a49-9d6b-0f8c2f6f1a01'
+const confirm = (api, version, patch = {}) => api.createGoalPlan({
+    requestId: RID, sourceType: 'calculated', expectedActivePlanId: null,
+    rulesVersion: FORMULA_VERSION, expectedProfileVersion: version, ...patch,
 })
 
-test('goal plan, calculated: changed details or method give 409 with a reason; nothing is saved', async () => {
+test('goal plan, calculated (D-129): backend request shape, recalculated, plan like build_goal_plan', async () => {
+    const { api } = calcApi()
+    await api.putProfile(profile)
+    const { data: preview, meta } = await previewOf(api)
+    assert.equal(preview.status, 'reference-available')
+    assert.equal(typeof meta.profileVersion, 'number')
+    const { data: plan } = await confirm(api, meta.profileVersion, { energy: 99999 })
+    assert.equal(plan.id, RID)
+    assert.deepEqual(plan.energy, { kind: 'range', min: 1500, max: 2100 })
+    assert.ok(Math.abs(plan.protein.value - 48) < 1e-9)
+    assert.deepEqual(plan.nutrientSources, { energy: 'calculated', protein: 'calculated' })
+    assert.equal(plan.calculation.formulaVersion, FORMULA_VERSION)
+    assert.deepEqual(plan.calculation.calculationWeight, { valueKg: 60, basis: 'current-weight', measurementDate: '2026-11-15' })
+    assert.equal(plan.sourceVersion, meta.profileVersion)
+    assert.equal((await api.listGoalPlans()).data.activePlanId, RID)
+    // a retry with the same requestId returns the same plan, never a second one
+    const again = await confirm(api, meta.profileVersion, { expectedActivePlanId: RID })
+    assert.equal(again.data.id, RID)
+    assert.equal((await api.listGoalPlans()).data.items.length, 1)
+})
+
+test('goal plan, calculated: G2 saves energy only, protein none', async () => {
+    const { api } = calcApi()
+    await api.putProfile({ ...profile, ckdStage: 'G2' })
+    const { meta } = await previewOf(api)
+    const { data: plan } = await confirm(api, meta.profileVersion)
+    assert.deepEqual(plan.protein, { kind: 'none' })
+    assert.deepEqual(plan.nutrientSources, { energy: 'calculated', protein: null })
+})
+
+test('goal plan, calculated: changed details, rules or current goal give 409; nothing is saved', async () => {
     const { api, box } = calcApi()
     await api.putProfile(profile)
-    const preview = await previewOf(api)
+    const { meta } = await previewOf(api)
     await api.putProfile({ ...profile, weightKg: '62' })
-    await assert.rejects(api.createGoalPlan({ sourceType: 'calculated', formulaVersion: FORMULA_VERSION, previewSnapshot: preview.profileSnapshot }),
-        (e) => e.code === 'CONFLICT' && e.details.reason === 'inputs-changed' && e.details.current.energy.min === 1550)
+    await assert.rejects(confirm(api, meta.profileVersion), (e) => e.code === 'CONFLICT' && e.status === 409)
+    const second = (await previewOf(api)).meta.profileVersion
+    assert.notEqual(second, meta.profileVersion)
     box.context.weightMeasuredOn = '2026-11-16'
-    const second = await previewOf(api)
-    await assert.rejects(api.createGoalPlan({ sourceType: 'calculated', formulaVersion: FORMULA_VERSION, previewSnapshot: preview.profileSnapshot }),
-        (e) => e.code === 'CONFLICT')
-    await assert.rejects(api.createGoalPlan({ sourceType: 'calculated', formulaVersion: 'ckd-workbook-2026-11-18', previewSnapshot: second.profileSnapshot }),
-        (e) => e.code === 'CONFLICT' && e.details.reason === 'formula-version')
+    await assert.rejects(confirm(api, second), (e) => e.code === 'CONFLICT')
+    const third = (await previewOf(api)).meta.profileVersion
+    await assert.rejects(confirm(api, third, { rulesVersion: 'calc-spec-v1' }), (e) => e.code === 'CONFLICT' && /rules have changed/.test(e.message))
+    await assert.rejects(confirm(api, third, { expectedActivePlanId: 'gp-other' }), (e) => e.code === 'CONFLICT' && /current goal has changed/.test(e.message))
     assert.equal((await api.listGoalPlans()).data.items.length, 0)
 })
 
-test('goal plan, calculated: only reference-available can be saved', async () => {
+test('goal plan, calculated: only reference-available can be saved (422 REFERENCE_UNAVAILABLE)', async () => {
     const { api, box } = calcApi()
     await api.putProfile({ ...profile, dialysis: 'yes' })
-    let preview = await previewOf(api)
-    assert.equal(preview.status, 'outside-v1-scope')
-    await rejects(api.createGoalPlan({ sourceType: 'calculated', formulaVersion: FORMULA_VERSION, previewSnapshot: preview.profileSnapshot }), 'VALIDATION_FAILED')
+    let { data, meta } = await previewOf(api)
+    assert.equal(data.status, 'outside-v1-scope')
+    await rejects(confirm(api, meta.profileVersion), 'REFERENCE_UNAVAILABLE')
     await api.putProfile(profile)
-    box.context.swellingOrFluid = 'yes'
-    preview = await previewOf(api)
-    assert.equal(preview.status, 'review-needed')
-    await rejects(api.createGoalPlan({ sourceType: 'calculated', formulaVersion: FORMULA_VERSION, previewSnapshot: preview.profileSnapshot }), 'VALIDATION_FAILED')
+    box.context.swellingOrFluid = 'yes';
+    ({ data, meta } = await previewOf(api))
+    assert.equal(data.status, 'review-needed')
+    await rejects(confirm(api, meta.profileVersion), 'REFERENCE_UNAVAILABLE')
     assert.equal((await api.listGoalPlans()).data.items.length, 0)
 })
 
@@ -115,7 +133,7 @@ test('goal plan, calculated: the mock uses the same assessment as the live previ
     const { api } = calcApi()
     const { data: saved } = await api.putProfile(profile)
     const local = assessReference(answersFrom(saved, CONTEXT), { today: '2026-11-18' })
-    assert.deepEqual(await previewOf(api), JSON.parse(JSON.stringify(local)))
+    assert.deepEqual((await previewOf(api)).data, JSON.parse(JSON.stringify(local)))
 })
 
 test('goal plan, care team: single value allowed, missing stays missing (D-041)', async () => {

@@ -68,7 +68,8 @@ export const REFERENCE_SCENARIOS = freeze([
                 { nutrient: 'energy', label: 'KDOQI 2020 · Statement 3.1.1', name: 'KDOQI Clinical Practice Guideline for Nutrition in CKD' },
                 { nutrient: 'protein', label: 'KDIGO 2024 · Recommendation 3.3.1.1', name: 'KDIGO Clinical Practice Guideline for the Evaluation and Management of CKD' },
             ],
-            formulaVersion: 'calc-spec-v1 (illustrative)',
+            formulaVersion: 'renalplate-reference-v1.2 (illustrative)',
+            notes: [],
         },
     },
 ])

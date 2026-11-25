@@ -16,8 +16,8 @@ export const GOAL_SOURCE_TITLES = Object.freeze({
     legacy: 'Earlier goal',
 })
 
-/** True for a calculated plan saved with calculation spec v1 (DH-SPEC-001 §3). */
-export const isSpecV1Plan = (plan) => plan?.sourceType === 'calculated' && plan.calculation?.method === 'calc-spec-v1'
+/** True for a calculated plan saved with the v1 reference rules (its calculation names a formulaVersion, D-129). */
+export const isSpecV1Plan = (plan) => plan?.sourceType === 'calculated' && typeof plan.calculation?.formulaVersion === 'string'
 
 // a saved plan keeps the method it was calculated with; older plans are never recomputed (§7.4)
 const calculatedNote = (plan) => (isSpecV1Plan(plan)

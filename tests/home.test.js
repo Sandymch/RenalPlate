@@ -35,7 +35,7 @@ test('goalSourceInfo: same rules as the Food Log goal card', () => {
     const calc = goalSourceInfo({ sourceType: 'calculated', effectiveAt: '2026-11-13T01:00:00.000Z' })
     // a goal saved before spec v1 keeps its workbook label; it is never recalculated (DH-SPEC-001 §7.4)
     assert.equal(calc.note, 'Reference only, set with the earlier workbook method.')
-    const v1 = goalSourceInfo({ sourceType: 'calculated', calculation: { method: 'calc-spec-v1' }, effectiveAt: '2026-11-13T01:00:00.000Z' })
+    const v1 = goalSourceInfo({ sourceType: 'calculated', calculation: { formulaVersion: 'renalplate-reference-v1.2' }, effectiveAt: '2026-11-13T01:00:00.000Z' })
     assert.equal(v1.note, 'Reference only. Check it with your care team.')
     assert.deepEqual(calc.dates.map((d) => d.label), ['Active since'])
     assert.equal(goalSourceInfo({ sourceType: 'custom' }).title, 'Your own goal')

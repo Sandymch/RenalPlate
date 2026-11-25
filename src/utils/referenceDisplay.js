@@ -26,6 +26,10 @@ const FIELD_NAMES = Object.freeze({
     frailtyTold: 'Told about frailty, muscle loss or malnutrition',
     recentIllness: 'Recently unwell or in hospital',
     diabetes: 'Diabetes',
+    dialysisType: 'Dialysis type',
+    previousWeightKg: 'Previous weight',
+    previousWeightOn: 'Previous weight date',
+    previousWeightUnknown: 'I don’t know these details',
 })
 export const fieldName = (field) => FIELD_NAMES[field] ?? field
 
@@ -61,12 +65,31 @@ export const STATE_COPY = Object.freeze({
     },
 })
 
+// backend message codes (nutrition_calculator.py) and the state each belongs to
+const CODE_STATUS = Object.freeze({
+    'invalid-value': 'invalid-input',
+    'future-date': 'invalid-input',
+    'inconsistent-dialysis-type': 'invalid-input',
+    'previous-weight-marked-unknown': 'invalid-input',
+    'previous-weight-not-applicable': 'invalid-input',
+    'previous-weight-pair-required': 'invalid-input',
+    'previous-date-after-current': 'invalid-input',
+    'adult-reference-only': 'outside-v1-scope',
+    'outside-reference-scope': 'outside-v1-scope',
+    'health-change-needs-review': 'review-needed',
+    'required-for-reference': 'incomplete',
+    'answer-needs-confirmation': 'incomplete',
+    'protein-reference-not-set': 'information',
+})
+
+// backend section keys → Health Details section keys
+const SECTION_KEYS = Object.freeze({ measurements: 'measurements', kidneyCare: 'kidney', recentChanges: 'recent', otherInformation: 'other' })
+
 const OUTSIDE_TEXT = Object.freeze({
-    'outside:age-under-18': 'Age: the current method covers adults aged 18 and over.',
-    'outside:ckd-stage': 'CKD stage: the current method covers stages G3a to G5.',
-    'outside:dialysis': 'Dialysis: the current method covers people who are not receiving dialysis.',
-    'outside:transplant': 'Kidney transplant: the current method doesn’t cover people who have had a kidney transplant.',
-    'outside:pregnantOrBreastfeeding': 'Pregnant or breastfeeding: the current method has no automatic reference for this situation.',
+    age: 'Age: the current method covers adults aged 18 and over.',
+    dialysis: 'Dialysis: the current method covers people who are not receiving dialysis.',
+    transplant: 'Kidney transplant: the current method doesn’t cover people who have had a kidney transplant.',
+    pregnantOrBreastfeeding: 'Pregnant or breastfeeding: the current method has no automatic reference for this situation.',
 })
 
 const REVIEW_TEXT = Object.freeze({
@@ -77,53 +100,62 @@ const REVIEW_TEXT = Object.freeze({
     recentIllness: 'You mentioned being recently unwell, in hospital, or having a flare-up.',
 })
 
-/** One readable line for a reason code from the assessment. */
-export function reasonText({ code, field }) {
-    if (OUTSIDE_TEXT[code]) return OUTSIDE_TEXT[code]
-    if (code === 'unknown:ckdStage') {
-        return 'You selected “I’m not sure” for your CKD stage. A confirmed stage is needed for this calculation.'
+/** One readable line for a backend message (DH-SPEC-001 §6 wording; the backend text otherwise). */
+export function reasonText({ code, field, message }) {
+    if (code === 'adult-reference-only' || code === 'outside-reference-scope') return OUTSIDE_TEXT[field] ?? message
+    if (code === 'answer-needs-confirmation') {
+        return field === 'ckdStage'
+            ? 'You selected “I’m not sure” for your CKD stage. A confirmed stage is needed for this calculation.'
+            : `${fieldName(field)}: you answered “I’m not sure”.`
     }
-    if (code.startsWith('unknown:')) return `${fieldName(field)}: you answered “I’m not sure”.`
-    if (code.startsWith('unanswered:')) return `${fieldName(field)}: not answered yet.`
-    if (code.startsWith('review:')) return REVIEW_TEXT[field] ?? `${fieldName(field)}: you answered yes.`
-    return fieldName(field)
+    if (code === 'required-for-reference') return `${fieldName(field)}: not answered yet.`
+    if (code === 'health-change-needs-review') return REVIEW_TEXT[field] ?? message
+    return message
 }
 
-const ERROR_TEXT = Object.freeze({
-    'future-date': 'The date cannot be in the future.',
-    invalid: 'Check this value.',
+const GUIDELINES = Object.freeze({
+    KDOQI: { name: 'KDOQI Clinical Practice Guideline for Nutrition in CKD', kind: 'Statement' },
+    KDIGO: { name: 'KDIGO Clinical Practice Guideline for the Evaluation and Management of CKD', kind: 'Recommendation' },
 })
+const guidance = (nutrient, src) => src && {
+    nutrient,
+    label: `${src.guidelineId} ${src.guidelineYear} · ${GUIDELINES[src.guidelineId]?.kind ?? 'Section'} ${src.section}`,
+    name: GUIDELINES[src.guidelineId]?.name ?? src.guidelineId,
+}
 
 const WEIGHT_BASIS = Object.freeze({ 'current-weight': 'Current weight' })
 
 /**
  * The display shape shared by live assessments and preview fixtures:
  * { status, fieldErrors: [{ field, section, message }], reasons: [{ section, text, group }],
- *   reference: null | { protein, energy, weight: { kg, basis, measuredOn }, guidance, formulaVersion } }
+ *   firstSection, reference: null | { protein: null | { value }, energy, weight: { kg, basis,
+ *   measuredOn }, guidance, formulaVersion, notes } }
  * A reason's group is the state it belongs to, so the card can show the main state's reasons
- * first and the rest under "Also noted".
+ * first and the rest under "Also noted". Information messages (G1/G2 protein) go to `notes`.
  */
 export function describeAssessment(assessment) {
     if (!assessment) return null
-    const group = (code) => ({ outside: 'outside-v1-scope', unknown: 'incomplete', unanswered: 'incomplete', review: 'review-needed' })[code.split(':')[0]]
+    const items = assessment.messages.map((m) => ({ ...m, group: CODE_STATUS[m.code] ?? null, section: SECTION_KEYS[m.section] ?? 'other' }))
+    const errors = items.filter((m) => m.group === 'invalid-input')
+    const reasons = items.filter((m) => m.group && m.group !== 'invalid-input' && m.group !== 'information')
+    const available = assessment.status === 'reference-available'
     return {
         status: assessment.status,
-        fieldErrors: assessment.fieldErrors.map((e) => ({
-            field: fieldName(e.field), section: e.section, message: ERROR_TEXT[e.code] ?? ERROR_TEXT.invalid,
-        })),
-        reasons: assessment.reasons.map((r) => ({ section: r.section, text: reasonText(r), group: group(r.code) })),
-        firstSection: assessment.fieldErrors[0]?.section ?? assessment.reasons.find((r) => !r.code.startsWith('outside:'))?.section ?? null,
-        reference: assessment.status === 'reference-available'
+        fieldErrors: errors.map((e) => ({ field: fieldName(e.field), section: e.section, message: e.message })),
+        reasons: reasons.map((r) => ({ section: r.section, text: reasonText(r), group: r.group })),
+        firstSection: errors[0]?.section ?? reasons.find((r) => r.group !== 'outside-v1-scope')?.section ?? null,
+        reference: available
             ? {
-                protein: { value: assessment.protein.value, unit: 'g/day' },
-                energy: { min: assessment.energy.min, max: assessment.energy.max, unit: 'kcal/day' },
+                protein: assessment.proteinReference ? { value: assessment.proteinReference.value, unit: 'g/day' } : null,
+                energy: { min: assessment.energyReference.min, max: assessment.energyReference.max, unit: 'kcal/day' },
                 weight: {
-                    kg: assessment.weight.valueKg,
-                    basis: WEIGHT_BASIS[assessment.weight.basis] ?? null,
-                    measuredOn: assessment.weight.measurementDate ?? null,
+                    kg: assessment.calculationWeight?.valueKg ?? null,
+                    basis: WEIGHT_BASIS[assessment.calculationWeight?.basis] ?? null,
+                    measuredOn: assessment.calculationWeight?.measurementDate ?? null,
                 },
-                guidance: assessment.guidance.map((g) => ({ nutrient: g.nutrient, label: `${g.short} ${g.year} · ${g.section}`, name: g.name })),
+                guidance: [guidance('energy', assessment.sources.energy), guidance('protein', assessment.sources.protein)].filter(Boolean),
                 formulaVersion: assessment.formulaVersion,
+                notes: items.filter((m) => m.group === 'information').map((m) => m.message),
             }
             : null,
     }

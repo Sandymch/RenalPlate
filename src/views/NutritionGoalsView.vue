@@ -21,6 +21,7 @@ import { FORMULA_VERSION } from '../config/calcSpecV1.js'
 import { assessReference } from '../services/referenceAssessment.js'
 import { describeAssessment, STATE_COPY } from '../utils/referenceDisplay.js'
 import { isSpecV1Plan } from '../utils/goalDisplay.js'
+import { createUuid } from '../utils/id.js'
 import ReferenceState from '../components/goals/ReferenceState.vue'
 import { localToday } from '../utils/dates.js'
 import {
@@ -263,6 +264,10 @@ function goTo(target, section = null) {
 const reference = computed(() => (profile.value ? assessReference(answers.value, { today: today() }) : null))
 const referenceState = computed(() => describeAssessment(reference.value))
 const referenceAvailable = computed(() => reference.value?.status === 'reference-available')
+// the assessment's references as GoalPlan nutrient shapes (a range and a single value, or null)
+const referenceEnergy = computed(() => (referenceAvailable.value ? { kind: 'range', ...reference.value.energyReference } : null))
+const referenceProtein = computed(() => (referenceAvailable.value && reference.value.proteinReference
+    ? { kind: 'value', value: reference.value.proteinReference.value } : null))
 
 // Q5: a version or details conflict on save. Nothing is saved; the new result needs a new review.
 const referenceConflict = ref(null) // { reason, before: { energy, protein } }
@@ -401,14 +406,15 @@ const goalOptions = computed(() => {
         {
             value: 'calculated',
             title: 'Calculated reference',
-            energy: calculatedUsable ? energyText(r.energy) : null,
-            protein: calculatedUsable ? proteinText(r.protein) : null,
-            meta: 'Reference only · calculation spec v1 (KDOQI 2020, KDIGO 2024)',
+            energy: calculatedUsable ? energyText(referenceEnergy.value) : null,
+            protein: calculatedUsable ? proteinText(referenceProtein.value) : null,
+            proteinNote: calculatedUsable && !referenceProtein.value ? 'Not set' : null, // G1, G2 (D-129)
+            meta: 'Reference only · KDOQI 2020, KDIGO 2024',
             disabledReason: calculatedUsable ? '' : (r ? STATE_COPY[r.status].heading : 'Add your health details first.'),
-            snapshot: calculatedUsable ? r.profileSnapshot : null,
             // an older workbook goal is never "current" for the new method, even with equal numbers
             isCurrent: Boolean(calculatedUsable && isSpecV1Plan(active) &&
-                energyText(active.energy) === energyText(r.energy) && proteinText(active.protein) === proteinText(r.protein)),
+                energyText(active.energy) === energyText(referenceEnergy.value) &&
+                proteinText(active.protein) === proteinText(referenceProtein.value)),
         },
         {
             value: 'care_team',
@@ -482,7 +488,24 @@ async function reviewGoal() {
         goalError.value = 'This is already your current goal.'
         return
     }
-    reviewedOption.value = { ...option }
+    const reviewed = { ...option, requestId: createUuid(), expectedActivePlanId: current.value?.id ?? null }
+    if (option.value === 'calculated') {
+        // the server's assessment and the profile version a confirmation must quote (D-129)
+        try {
+            const { data, meta } = await api.previewReferencePlan()
+            if (data.status !== 'reference-available') return showConflict(null, option)
+            Object.assign(reviewed, {
+                energy: energyText({ kind: 'range', ...data.energyReference }),
+                protein: data.proteinReference ? proteinText({ kind: 'value', value: data.proteinReference.value }) : null,
+                proteinNote: data.proteinReference ? null : 'Not set',
+                expectedProfileVersion: meta.profileVersion,
+            })
+        } catch (error) {
+            goalError.value = error instanceof ApiError ? error.message : 'The reference can’t be reviewed right now. Try again.'
+            return
+        }
+    }
+    reviewedOption.value = reviewed
     referenceConflict.value = null
     previewOpen.value = true
     await nextTick()
@@ -527,33 +550,54 @@ async function confirmCalculated(option) {
     saving.value = 'goal'
     carePrompt.value = null
     try {
-        await api.createGoalPlan({ sourceType: 'calculated', formulaVersion: FORMULA_VERSION, previewSnapshot: option.snapshot })
+        await api.createGoalPlan({
+            requestId: option.requestId,
+            sourceType: 'calculated',
+            expectedActivePlanId: option.expectedActivePlanId,
+            rulesVersion: FORMULA_VERSION,
+            expectedProfileVersion: option.expectedProfileVersion,
+        })
         plans.value = (await api.listGoalPlans()).data
         feedback.value = 'Current goal saved. History updated.'
         referenceConflict.value = null
         await goalSaved()
     } catch (error) {
-        if (error instanceof ApiError && error.code === 'CONFLICT') return showConflict(error, option)
+        if (error instanceof ApiError && (error.code === 'CONFLICT' || error.code === 'REFERENCE_UNAVAILABLE')) {
+            return showConflict(error, option)
+        }
         feedback.value = error instanceof ApiError ? error.message : 'Something went wrong. Try again.'
     } finally {
         saving.value = ''
     }
 }
 
+// 409 CONFLICT or 422 REFERENCE_UNAVAILABLE (backend goal_service): nothing was saved. Read the
+// saved details and goals again, then say what changed; the user reviews again (Q5).
 async function showConflict(error, option) {
-    // read the saved details again, so the card shows what the server used
+    let serverVersion = null
     try {
-        profile.value = (await api.getProfile()).data
+        const [p, g, preview] = await Promise.all([api.getProfile(), api.listGoalPlans(), api.previewReferencePlan()])
+        profile.value = p.data
+        plans.value = g.data
+        serverVersion = preview.data.formulaVersion
     } catch {
-        // keep the profile on screen; the conflict notice still explains what to do
+        // keep what is on screen; the notice still explains what to do
     }
     healthContext.value = loadHealthContext()
-    referenceConflict.value = {
-        reason: error.details?.reason === 'formula-version' ? 'formula-version' : 'inputs-changed',
-        before: { energy: option.energy, protein: option.protein },
-    }
     previewOpen.value = false
     reviewedOption.value = null
+    if (error && 'expectedActivePlanId' in option && (plans.value?.activePlanId ?? null) !== option.expectedActivePlanId) {
+        // the current goal changed elsewhere (another tab or device): the server's message says so
+        feedbackSection.value = 'goal'
+        feedback.value = error.message
+        await nextTick()
+        document.getElementById('goal-feedback')?.focus()
+        return
+    }
+    referenceConflict.value = {
+        reason: serverVersion && serverVersion !== FORMULA_VERSION ? 'formula-version' : 'inputs-changed',
+        before: { energy: option.energy, protein: option.protein },
+    }
     await nextTick()
     conflictHeading.value?.scrollIntoView({ block: 'center' })
     conflictHeading.value?.focus({ preventScroll: true })
@@ -635,7 +679,7 @@ function historyLine(plan, nutrient) {
             </div>
 
             <template v-else>
-                <CurrentGoalsSummary :plan="current" :reference-protein="referenceAvailable ? reference.protein : null" />
+                <CurrentGoalsSummary :plan="current" :reference-protein="referenceProtein" />
 
                 <div v-if="isLegacyCurrent" class="info-bar legacy-notice">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>
@@ -715,12 +759,12 @@ function historyLine(plan, nutrient) {
                                                 <tr>
                                                     <th scope="row">Protein</th>
                                                     <td>{{ referenceConflict.before.protein ? `${referenceConflict.before.protein} g/day` : 'Not available' }}</td>
-                                                    <td><strong>{{ proteinText(reference.protein) }} g/day</strong></td>
+                                                    <td><strong>{{ referenceProtein ? `${proteinText(referenceProtein)} g/day` : 'Not set' }}</strong></td>
                                                 </tr>
                                                 <tr>
                                                     <th scope="row">Energy</th>
                                                     <td>{{ referenceConflict.before.energy ? `${referenceConflict.before.energy} kcal/day` : 'Not available' }}</td>
-                                                    <td><strong>{{ energyText(reference.energy) }} kcal/day</strong></td>
+                                                    <td><strong>{{ energyText(referenceEnergy) }} kcal/day</strong></td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -1024,8 +1068,9 @@ function historyLine(plan, nutrient) {
                                         <summary>Saved details</summary>
                                         <p v-if="plan.sourceRef?.recommendedOn">Recommended on {{ formatDate(plan.sourceRef.recommendedOn) }}</p>
                                         <p v-if="isSpecV1Plan(plan)">
-                                            Calculation spec v1 ({{ plan.calculation.version }}) · weight used {{ formatKg(plan.calculation.weight.valueKg) }} kg,
-                                            current weight<template v-if="plan.calculation.weight.measurementDate">, measured on {{ formatDate(plan.calculation.weight.measurementDate) }}</template>
+                                            Calculated reference ({{ plan.calculation.formulaVersion }})<template v-if="plan.calculation.calculationWeight">
+                                                · weight used {{ formatKg(plan.calculation.calculationWeight.valueKg) }} kg, current weight,
+                                                measured on {{ formatDate(plan.calculation.calculationWeight.measurementDate) }}</template>
                                         </p>
                                         <p v-else-if="plan.calculation?.version && plan.sourceType === 'calculated'">
                                             Earlier workbook method ({{ plan.calculation.version }}) · {{ plan.calculation.inputsSnapshot.ckdStage }} ·

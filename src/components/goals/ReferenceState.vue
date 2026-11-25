@@ -57,13 +57,15 @@ function go(target) {
             <dl class="ref-state__values">
                 <div class="ref-state__value">
                     <dt>Protein reference target</dt>
-                    <dd class="tabular">{{ formatGrams(reference.protein.value) }} <small>g/day</small></dd>
+                    <dd v-if="reference.protein" class="tabular">{{ formatGrams(reference.protein.value) }} <small>g/day</small></dd>
+                    <dd v-else class="ref-state__unset">Not set</dd>
                 </div>
                 <div class="ref-state__value">
                     <dt>Energy reference range</dt>
                     <dd class="tabular">{{ formatKcal(reference.energy.min) }}–{{ formatKcal(reference.energy.max) }} <small>kcal/day</small></dd>
                 </div>
             </dl>
+            <p v-for="note in reference.notes ?? []" :key="note" class="ref-state__note">{{ note }}</p>
             <p class="ref-state__text">
                 Based on your recorded weight of {{ formatKg(reference.weight.kg) }} kg.
                 This reference is intended for review and discussion with your care team.
@@ -75,7 +77,7 @@ function go(target) {
                     <div><dt>Weight basis</dt><dd>{{ reference.weight.basis ?? missing }}</dd></div>
                     <div><dt>Measured on</dt><dd>{{ reference.weight.measuredOn ? formatDate(reference.weight.measuredOn) : missing }}</dd></div>
                     <div><dt>Energy</dt><dd>{{ calcSpecV1.energyKcalPerKg.min }} to {{ calcSpecV1.energyKcalPerKg.max }} kcal per kg of weight used, per day</dd></div>
-                    <div><dt>Protein</dt><dd>{{ calcSpecV1.proteinGPerKg }} g per kg of weight used, per day</dd></div>
+                    <div v-if="reference.protein"><dt>Protein</dt><dd>{{ calcSpecV1.proteinGPerKg }} g per kg of weight used, per day</dd></div>
                     <div v-for="g in reference.guidance" :key="g.nutrient">
                         <dt>{{ g.nutrient === 'energy' ? 'Energy' : 'Protein' }} guidance</dt>
                         <dd><span :title="g.name">{{ g.label }}</span></dd>
@@ -165,6 +167,16 @@ function go(target) {
 
 .ref-state__value small {
     font-size: 0.8125rem;
+}
+
+.ref-state__value dd.ref-state__unset {
+    color: var(--rp-text);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.ref-state__note {
+    color: var(--rp-text);
 }
 
 .ref-state__details summary {

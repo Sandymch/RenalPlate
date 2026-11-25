@@ -1,11 +1,13 @@
 /**
- * Calculation spec v1 (team spec `RenalPlate-calculation-spec-v1.md`, 2026-11-18; DH-SPEC-001 §3).
+ * Calculated reference rules, v1 (D-128, D-129).
  *
- * Replaces the workbook rules in nutritionRules.js for new calculated references. Saved goals
- * that were calculated with the workbook keep their own snapshot and are never recomputed.
+ * The teammate's backend is the source of truth (`backend/functions/nutrition_calculator.py`,
+ * main a71559f); the team spec `RenalPlate-calculation-spec-v1.md` (2026-11-18) is the
+ * background. Where the two differ, the backend wins (D-129). The backend recalculates on save,
+ * so this copy only drives the live preview and the mock. Keep both in step: a change here
+ * without the same change there would show one number and save another.
  *
- * Values here are copied from the spec. Do not change them without a new version and an
- * approved decision. Pure data: no Vue, no browser APIs, so a backend can import it.
+ * Values are copied, never tuned. Pure data: no Vue, no browser APIs.
  */
 
 const deepFreeze = (value) => {
@@ -16,56 +18,45 @@ const deepFreeze = (value) => {
     return value
 }
 
-// Pending teammate confirmation (DH-SPEC-001 §17.1): the backend's formulaVersion identifier.
-export const FORMULA_VERSION = 'calc-spec-v1'
+// backend FORMULA_VERSION; sent back as `rulesVersion` when a calculated goal is confirmed
+export const FORMULA_VERSION = 'renalplate-reference-v1.2'
 
 export const calcSpecV1 = deepFreeze({
     version: FORMULA_VERSION,
 
-    // spec §2.2: W is the current measured weight; BMI 22 × height² is not used
+    // W is the current measured weight; BMI 22 × height² is not used
     weightBasis: 'current-weight',
 
-    // spec §2.3, KDOQI 2020: W × 25 to W × 35 kcal/day, shown as a range, never a midpoint
+    // KDOQI 2020, 3.1.1: W × 25 to W × 35 kcal/day, a range, never a midpoint (G1 to G5)
     energyKcalPerKg: { min: 25, max: 35 },
 
-    // spec §2.4, KDIGO 2024: W × 0.8 g/day, a reference target (not an upper limit)
+    // KDIGO 2024, 3.3.1.1: W × 0.8 g/day, a reference target, for G3a to G5 only.
+    // G1 and G2 get no protein reference (information message, still reference-available).
     proteinGPerKg: 0.8,
+    proteinStages: ['G3a', 'G3b', 'G4', 'G5'],
 
-    guidance: [
-        { nutrient: 'energy', name: 'KDOQI Clinical Practice Guideline for Nutrition in CKD', short: 'KDOQI', year: 2020, section: 'Statement 3.1.1' },
-        { nutrient: 'protein', name: 'KDIGO Clinical Practice Guideline for the Evaluation and Management of CKD', short: 'KDIGO', year: 2024, section: 'Recommendation 3.3.1.1' },
-    ],
-
-    // spec §1 and §4: the automatic reference covers adults, known G3a to G5, not on dialysis,
-    // no transplant, not pregnant or breastfeeding. 65 alone never changes anything.
-    scope: {
-        minAge: 18,
-        stages: ['G3a', 'G3b', 'G4', 'G5'],
-        outsideStages: ['G1', 'G2'],
-        // a "yes" to any of these is outside the v1 automatic rules
-        outsideWhenYes: ['dialysis', 'transplant', 'pregnantOrBreastfeeding'],
+    sources: {
+        energy: { guidelineId: 'KDOQI', guidelineYear: 2020, section: '3.1.1' },
+        protein: { guidelineId: 'KDIGO', guidelineYear: 2024, section: '3.3.1.1' },
     },
 
-    // spec §2.2 and §4: weight, nutrition or acute-illness concerns ask for a closer look
+    // automatic references are for adults; a "yes" here is outside the automatic rules
+    minAge: 18,
+    outsideWhenYes: ['dialysis', 'transplant', 'pregnantOrBreastfeeding'],
+
+    // a "yes" here asks for a review with the care team first
     reviewWhenYes: ['weightLoss', 'appetiteReduced', 'swellingOrFluid', 'frailtyTold', 'recentIllness'],
 
-    // spec §3: needed for the calculation. "unknown" never equals "no" (incomplete).
+    // unanswered is incomplete; "unknown" is incomplete too, except where listed
     required: [
         'age', 'heightCm', 'weightKg', 'weightMeasuredOn',
-        'ckdStage', 'dialysis', 'transplant', 'pregnantOrBreastfeeding',
+        'ckdStage', 'dialysis', 'transplant', 'pregnantOrBreastfeeding', 'diabetes',
         'weightLoss', 'appetiteReduced', 'swellingOrFluid', 'frailtyTold', 'recentIllness',
     ],
+    unknownAllowed: ['diabetes'],
 
-    // ---- Pending teammate confirmation (DH-SPEC-001 §17.1). Conservative choices, reported. ----
-    pending: {
-        // which status wins when several apply; every reason is still listed
-        statusOrder: ['invalid-input', 'outside-v1-scope', 'incomplete', 'review-needed', 'reference-available'],
-        // spec §4 says a missing required value is invalid-input; the approved UX (DH-NG-004 Q2,
-        // DH-SPEC-001 §6.2) treats unanswered as incomplete. The UX is followed here.
-        unansweredStatus: 'incomplete',
-        // diabetes does not change the v1 formula; whether an unknown answer blocks is not specified
-        diabetesBlocks: false,
-    },
+    // the main status when several apply; every message is kept
+    statusOrder: ['invalid-input', 'outside-v1-scope', 'review-needed', 'incomplete'],
 })
 
-export const ASSESSMENT_STATUSES = Object.freeze(calcSpecV1.pending.statusOrder)
+export const ASSESSMENT_STATUSES = Object.freeze([...calcSpecV1.statusOrder, 'reference-available'])
