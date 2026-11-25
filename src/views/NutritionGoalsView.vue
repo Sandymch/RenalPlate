@@ -718,7 +718,7 @@ function historyLine(plan, nutrient) {
             </div>
 
             <template v-else>
-                <CurrentGoalsSummary :plan="current" :reference-protein="referenceProtein" />
+                <CurrentGoalsSummary :plan="current" />
 
                 <div v-if="isLegacyCurrent" class="info-bar legacy-notice">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>

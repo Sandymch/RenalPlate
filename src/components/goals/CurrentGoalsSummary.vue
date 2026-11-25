@@ -4,17 +4,9 @@ import { energyText, proteinText, formatExchanges, nutrientStatusText, formatDat
 
 const props = defineProps({
     plan: { type: Object, default: null }, // GoalPlan v2 or null
-    referenceProtein: { type: Object, default: null }, // calculator protein result, for D-044
 })
 
-// D-044: care team gave no protein → show the workbook reference as information only
-const referenceProteinHint = computed(() => {
-    const plan = props.plan
-    if (plan?.sourceType !== 'care_team' || plan.protein?.kind !== 'none') return null
-    const text = proteinText(props.referenceProtein)
-    return text ? `Reference estimate: about ${text} g/day. Reference only, ask your care team.` : null
-})
-
+// D-132: a care team goal without protein shows "Not provided" only; no reference estimate is filled in.
 // G1, G2 (D-129, checklist §5): a calculated goal without protein; not an error, not 0
 const G12_PROTEIN_NOTE = 'This tool does not set an additional protein restriction for CKD G1 or G2. Follow your care team’s advice if provided.'
 const proteinNotSetByTool = computed(() => props.plan?.sourceType === 'calculated' && props.plan.protein?.kind === 'none')
@@ -74,7 +66,6 @@ const note = computed(() => {
                 </dd>
                 <dd v-if="proteinNotSetByTool" class="metric__hint">{{ G12_PROTEIN_NOTE }}</dd>
                 <dd v-if="proteinExchanges" class="metric__hint">About {{ proteinExchanges }} exchanges (7 g each)</dd>
-                <dd v-if="referenceProteinHint" class="metric__hint">{{ referenceProteinHint }}</dd>
                 <dd class="metric__source">
                     <span v-if="plan">{{ nutrientStatusText(plan, 'protein') }}</span>
                     <span v-else><span aria-hidden="true">–</span><span class="sr-only">No source</span></span>
