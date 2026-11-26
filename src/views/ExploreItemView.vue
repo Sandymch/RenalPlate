@@ -7,13 +7,14 @@
  * a prompt to compare the listed ingredients with the user's own records (REC-D5). Only items
  * through the publication gate can be opened; anything else shows "not available".
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import { findExploreItem } from '../services/explore/index.js'
 import { EXPLORE_CATEGORIES, isSample } from '../services/explore/catalog.js'
 import { typeLabel } from '../utils/exploreFilters.js'
 import { formatDate, formatGrams, formatKcal } from '../utils/format.js'
+import { isSaved, toggleSaved } from '../services/explore/saved.js'
 
 const route = useRoute()
 const item = computed(() => findExploreItem(String(route.params.id ?? '')))
@@ -40,6 +41,15 @@ const rows = computed(() => {
     ]
 })
 const showPackage = computed(() => Boolean(snack.value?.perPackage))
+
+const saved = computed(() => Boolean(item.value) && isSaved(item.value.id))
+const feedback = ref('')
+const feedbackError = ref(false)
+function onToggle() {
+    const { ok, message } = toggleSaved(item.value.id)
+    feedback.value = message
+    feedbackError.value = !ok
+}
 
 const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolean).join(' ')
 </script>
@@ -185,6 +195,18 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                     <div v-if="item.lastVerified"><dt>Information last checked</dt><dd>{{ formatDate(item.lastVerified) }}</dd></div>
                     <div v-if="item.review?.limitations"><dt>Limitations</dt><dd>{{ item.review.limitations }}</dd></div>
                 </dl>
+            </section>
+
+            <!-- 10. save (REC-C); Add to Food Log follows in REC-D -->
+            <section class="block glass actions" aria-labelledby="explore-actions">
+                <h2 id="explore-actions" class="sr-only">Actions</h2>
+                <button type="button" :class="['secondary', 'save-toggle', { 'is-saved': saved }]" aria-label="Save for later"
+                    :aria-pressed="saved ? 'true' : 'false'" @click="onToggle">
+                    <i :class="['pi', saved ? 'pi-bookmark-fill' : 'pi-bookmark']" aria-hidden="true"></i>
+                    {{ saved ? 'Saved for later' : 'Save for later' }}
+                </button>
+                <p :class="['actions__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}</p>
+                <p class="muted note">Saving keeps this food in Explore for you. It does not add anything to your Food Log.</p>
             </section>
         </article>
     </ScreenLayout>
@@ -368,6 +390,24 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
 
 .note__label {
     font-weight: 600;
+}
+
+.save-toggle.is-saved {
+    border-color: var(--rp-lavender);
+    background: var(--rp-lavender-soft);
+}
+
+.actions__feedback {
+    color: var(--rp-lavender-strong);
+    font-weight: 650;
+}
+
+.actions__feedback:empty {
+    display: none;
+}
+
+.actions__feedback.is-error {
+    color: var(--avoid-ink);
 }
 
 @media (max-width: 480px) {

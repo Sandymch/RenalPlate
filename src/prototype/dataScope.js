@@ -19,21 +19,24 @@ export const ONBOARDING_KEY = 'renalplate:onboarding:v1'
 export const ACCOUNT_SESSION_KEY = 'renalplate:account-session:v1' // email only, http mode (D-123)
 export const DEMO_STORE_KEY = 'renalplate:demo:mock-api:v2'
 export const DEMO_HEALTH_CONTEXT_KEY = 'renalplate:demo:health-context:v1'
+// Explore Food saved items, kept in this browser in every mode until the teammate's contract exists (D-135)
+export const SAVED_FOODS_KEY = 'renalplate:explore-saved:v1'
+export const DEMO_SAVED_FOODS_KEY = 'renalplate:demo:explore-saved:v1'
 
 export const MODES = Object.freeze(['personal', 'demo'])
 
 /** Everything that belongs to the local profile, current and legacy (ACC-D8). */
 export const PERSONAL_DATA_KEYS = Object.freeze([
-    PERSONAL_STORE_KEY, LEGACY_STORE_KEY, HEALTH_CONTEXT_KEY, LOCAL_PROFILE_KEY, ONBOARDING_KEY, ACCOUNT_SESSION_KEY,
+    PERSONAL_STORE_KEY, LEGACY_STORE_KEY, HEALTH_CONTEXT_KEY, LOCAL_PROFILE_KEY, ONBOARDING_KEY, ACCOUNT_SESSION_KEY, SAVED_FOODS_KEY,
 ])
 /** Everything the demo writes. */
-export const DEMO_DATA_KEYS = Object.freeze([DEMO_STORE_KEY, DEMO_HEALTH_CONTEXT_KEY])
+export const DEMO_DATA_KEYS = Object.freeze([DEMO_STORE_KEY, DEMO_HEALTH_CONTEXT_KEY, DEMO_SAVED_FOODS_KEY])
 
 /** Data keys each mode reads and writes. The demo has no legacy store to migrate from. */
 export function scopeKeys(mode) {
     return mode === 'demo'
-        ? { store: DEMO_STORE_KEY, legacy: null, healthContext: DEMO_HEALTH_CONTEXT_KEY }
-        : { store: PERSONAL_STORE_KEY, legacy: LEGACY_STORE_KEY, healthContext: HEALTH_CONTEXT_KEY }
+        ? { store: DEMO_STORE_KEY, legacy: null, healthContext: DEMO_HEALTH_CONTEXT_KEY, savedFoods: DEMO_SAVED_FOODS_KEY }
+        : { store: PERSONAL_STORE_KEY, legacy: LEGACY_STORE_KEY, healthContext: HEALTH_CONTEXT_KEY, savedFoods: SAVED_FOODS_KEY }
 }
 
 /** The active mode; anything unreadable or unknown means personal. */
@@ -107,6 +110,8 @@ export function findPersonalData(storage) {
         const { updatedAt: _c, ...answers } = context
         if (Object.values(answers).some(hasValue)) found.add('health details')
     }
+    const saved = readJson(storage, SAVED_FOODS_KEY)
+    if (Array.isArray(saved?.items) && saved.items.length) found.add('saved foods')
     const legacy = readJson(storage, LEGACY_STORE_KEY)
     if (legacy && typeof legacy === 'object' && (legacy.profile || legacy.careTeam || legacy.history?.length)) {
         found.add('older RenalPlate data')

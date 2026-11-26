@@ -14,7 +14,7 @@
  */
 
 // health answers still kept only in this browser (prototype/healthContext.js), until the profile contract
-const LOCAL_ONLY = 'Some health details (weight measurement date, kidney transplant, recent health changes, diabetes, and pregnancy or breastfeeding) are still kept only in this browser.'
+const LOCAL_ONLY = 'Some health details (weight measurement date, kidney transplant, recent health changes, diabetes, and pregnancy or breastfeeding) are still kept only in this browser. Foods you save in Explore are kept only in this browser too.'
 
 export const STORAGE_COPY = Object.freeze({
     browser: {

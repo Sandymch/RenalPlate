@@ -21,8 +21,8 @@ test('key constants match the modules that use them', () => {
     assert.equal(PERSONAL_STORE_KEY, MOCK_STORE_KEY)
     assert.equal(LEGACY_STORE_KEY, V1_KEY)
     assert.equal(HEALTH_CONTEXT_KEY, HC_EXPORT)
-    assert.deepEqual(scopeKeys('personal'), { store: MOCK_STORE_KEY, legacy: V1_KEY, healthContext: HEALTH_CONTEXT_KEY })
-    assert.deepEqual(scopeKeys('demo'), { store: DEMO_STORE_KEY, legacy: null, healthContext: DEMO_HEALTH_CONTEXT_KEY })
+    assert.deepEqual(scopeKeys('personal'), { store: MOCK_STORE_KEY, legacy: V1_KEY, healthContext: HEALTH_CONTEXT_KEY, savedFoods: 'renalplate:explore-saved:v1' })
+    assert.deepEqual(scopeKeys('demo'), { store: DEMO_STORE_KEY, legacy: null, healthContext: DEMO_HEALTH_CONTEXT_KEY, savedFoods: 'renalplate:demo:explore-saved:v1' })
     // personal and demo never share a key
     assert.equal(PERSONAL_DATA_KEYS.filter((k) => DEMO_DATA_KEYS.includes(k)).length, 0)
     assert.ok(PERSONAL_DATA_KEYS.every((k) => k.startsWith('renalplate:')) && DEMO_DATA_KEYS.every((k) => k.startsWith('renalplate:demo:')))
@@ -86,6 +86,7 @@ test('Delete my local data removes the listed keys only', async () => {
     s.setItem(LOCAL_PROFILE_KEY, '{"displayName":"Ana"}')
     s.setItem(ONBOARDING_KEY, '{}')
     s.setItem(ACCOUNT_SESSION_KEY, '{"email":"ana@example.com"}')
+    s.setItem('renalplate:explore-saved:v1', '{"version":1,"items":[{"itemId":"a","savedAt":"2026-11-26T00:00:00.000Z"}]}')
     await apiFor(s, 'demo').putProfile(profile)
     writeMode(s, 'personal')
     const { removed, failed } = deletePersonalData(s)

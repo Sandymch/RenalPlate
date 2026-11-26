@@ -98,7 +98,7 @@ function leaveDemo() {
 const confirmDelete = ref(null)
 // DH-SPEC-001 §12: local deletion never claims to delete an online account or cloud records
 const deleteMessage = [
-    'This will permanently remove the RenalPlate information stored for your local profile in this browser, including your food records, health details, dietary needs, nutrition goals and goal history.',
+    'This will permanently remove the RenalPlate information stored for your local profile in this browser, including your food records, health details, dietary needs, nutrition goals, goal history and saved foods.',
     'Older RenalPlate data in this browser is removed too. Demo data and other websites are not affected.',
     inDemo ? '' : storageCopy.deleteScope,
     'This cannot be undone.',

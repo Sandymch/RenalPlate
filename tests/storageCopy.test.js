@@ -30,3 +30,9 @@ test('approved wording (DH-SPEC-001 §12) and no overclaims in any mode', () => 
     assert.ok(!/is saved to|are saved to|saved with your account/i.test(all('cloud-pending')))
     assert.ok(!/demo/i.test(PHOTOS_NOT_AVAILABLE))
 })
+
+test('cloud modes say saved Explore foods stay in this browser (D-135)', () => {
+    for (const mode of ['cloud', 'cloud-pending']) {
+        assert.ok(STORAGE_COPY[mode].facts.some((f) => /Foods you save in Explore are kept only in this browser too\./.test(f.text)), mode)
+    }
+})

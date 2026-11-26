@@ -11,7 +11,9 @@ import { isSample } from '../../services/explore/catalog.js'
 const props = defineProps({
     item: { type: Object, required: true },
     query: { type: Object, default: () => ({}) },
+    saved: { type: Boolean, default: false },
 })
+defineEmits(['toggle-save'])
 const titleId = computed(() => `explore-card-${props.item.id}`)
 </script>
 
@@ -38,6 +40,12 @@ const titleId = computed(() => `explore-card-${props.item.id}`)
                 View details
                 <i class="pi pi-angle-right" aria-hidden="true"></i>
             </RouterLink>
+            <!-- one accessible name; the state is aria-pressed (REC-C) -->
+            <button type="button" :class="['secondary', 'save-toggle', { 'is-saved': saved }]" :aria-label="`Save ${item.title}`"
+                :aria-pressed="saved ? 'true' : 'false'" @click="$emit('toggle-save')">
+                <i :class="['pi', saved ? 'pi-bookmark-fill' : 'pi-bookmark']" aria-hidden="true"></i>
+                {{ saved ? 'Saved' : 'Save' }}
+            </button>
         </div>
     </article>
 </template>
@@ -112,9 +120,13 @@ const titleId = computed(() => `explore-card-${props.item.id}`)
 }
 
 .food-card__actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
     gap: 0.5rem;
     margin-top: 0.25rem;
+}
+
+.save-toggle.is-saved {
+    border-color: var(--rp-lavender);
+    background: var(--rp-lavender-soft);
 }
 </style>

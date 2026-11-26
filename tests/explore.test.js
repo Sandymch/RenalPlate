@@ -68,3 +68,37 @@ test('sample copy makes no suitability or safety claim', () => {
     const text = JSON.stringify(SAMPLE_ITEMS).toLowerCase()
     for (const w of ['safe', 'kidney-friendly', 'ckd-approved', 'recommended', 'low potassium', 'low protein', 'renal']) assert.ok(!text.includes(w), w)
 })
+
+import { loadSavedFoods, saveFood, removeSavedFood } from '../src/prototype/savedFoods.js'
+import { PERSONAL_DATA_KEYS, DEMO_DATA_KEYS, SAVED_FOODS_KEY, DEMO_SAVED_FOODS_KEY, scopeKeys, deletePersonalData, clearDemoData, findPersonalData } from '../src/prototype/dataScope.js'
+
+const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m } }
+
+test('saved foods: ids only, newest first, no duplicates, remove', () => {
+    const s = memory(); const key = SAVED_FOODS_KEY
+    let t = 0; const now = () => `2026-11-26T00:00:0${t++}.000Z`
+    saveFood(s, 'a', { key, now }); saveFood(s, 'b', { key, now }); saveFood(s, 'a', { key, now })
+    assert.deepEqual(loadSavedFoods(s, { key }).map((i) => i.itemId), ['a', 'b'])
+    assert.deepEqual(Object.keys(loadSavedFoods(s, { key })[0]).sort(), ['itemId', 'savedAt'])
+    removeSavedFood(s, 'a', { key })
+    assert.deepEqual(loadSavedFoods(s, { key }).map((i) => i.itemId), ['b'])
+    s.setItem(key, '{bad json'); assert.deepEqual(loadSavedFoods(s, { key }), [])
+})
+
+test('saved foods: separate keys per mode, covered by Delete my local data and demo reset', () => {
+    assert.equal(scopeKeys('personal').savedFoods, SAVED_FOODS_KEY)
+    assert.equal(scopeKeys('demo').savedFoods, DEMO_SAVED_FOODS_KEY)
+    assert.ok(PERSONAL_DATA_KEYS.includes(SAVED_FOODS_KEY) && DEMO_DATA_KEYS.includes(DEMO_SAVED_FOODS_KEY))
+    const s = memory()
+    saveFood(s, 'a', { key: SAVED_FOODS_KEY }); saveFood(s, 'b', { key: DEMO_SAVED_FOODS_KEY })
+    assert.deepEqual(findPersonalData(s), ['saved foods'])
+    clearDemoData(s)
+    assert.equal(s.getItem(DEMO_SAVED_FOODS_KEY), null); assert.notEqual(s.getItem(SAVED_FOODS_KEY), null)
+    deletePersonalData(s)
+    assert.equal(s.getItem(SAVED_FOODS_KEY), null)
+})
+
+test('saving fails loudly when the browser refuses', () => {
+    const s = { getItem: () => null, setItem: () => { throw new Error('quota') } }
+    assert.throws(() => saveFood(s, 'a', { key: SAVED_FOODS_KEY }))
+})

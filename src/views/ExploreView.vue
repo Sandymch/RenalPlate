@@ -8,12 +8,13 @@
  * listed (services/explore). Filters live in the address (?type, q, cat, pmin, pmax, emin, emax)
  * so Back from a food keeps them.
  */
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import ModuleTabs from '../components/ui/ModuleTabs.vue'
 import ExploreCard from '../components/explore/ExploreCard.vue'
-import { exploreItems } from '../services/explore/index.js'
+import { exploreItems, findExploreItem } from '../services/explore/index.js'
+import { savedEntries, isSaved, toggleSaved } from '../services/explore/saved.js'
 import { isSample } from '../services/explore/catalog.js'
 import { TYPE_FILTERS, filterItems, parseRange, availableCategories } from '../utils/exploreFilters.js'
 import { plural } from '../utils/format.js'
@@ -22,8 +23,9 @@ const route = useRoute()
 const router = useRouter()
 const text = (v) => (typeof v === 'string' ? v : '')
 
+const TABS = [...TYPE_FILTERS, { key: 'saved', label: 'Saved' }]
 const f = reactive({
-    type: TYPE_FILTERS.some((t) => t.key === route.query.type) ? route.query.type : 'all',
+    type: TABS.some((t) => t.key === route.query.type) ? route.query.type : 'all',
     q: text(route.query.q), cat: text(route.query.cat) || 'all',
     pmin: text(route.query.pmin), pmax: text(route.query.pmax), emin: text(route.query.emin), emax: text(route.query.emax),
 })
@@ -33,9 +35,14 @@ const energy = computed(() => parseRange(f.emin, f.emax))
 const categories = computed(() => availableCategories(exploreItems))
 const hasSamples = exploreItems.some(isSample)
 
+// Saved: the saved ids that are still visible, newest saved first; the rest are "not available" (§11.5)
+const savedItems = computed(() => savedEntries.value.map((e) => findExploreItem(e.itemId)).filter(Boolean))
+const unavailableSaved = computed(() => savedEntries.value.filter((e) => !findExploreItem(e.itemId)))
+const inSaved = computed(() => f.type === 'saved')
+
 // an invalid range is shown as an error and not applied, so the list never jumps on a typo
-const results = computed(() => filterItems(exploreItems, {
-    type: f.type, category: f.cat, query: f.q,
+const results = computed(() => filterItems(inSaved.value ? savedItems.value : exploreItems, {
+    type: inSaved.value ? 'all' : f.type, category: f.cat, query: f.q,
     protein: protein.value.valid ? protein.value : { min: null, max: null },
     energy: energy.value.valid ? energy.value : { min: null, max: null },
 }))
@@ -57,6 +64,15 @@ function showAll() {
     clearFilters()
     f.type = 'all'
 }
+
+const feedback = ref('')
+const feedbackError = ref(false)
+function onToggle(id) {
+    const { ok, message } = toggleSaved(id)
+    feedback.value = message
+    feedbackError.value = !ok
+}
+const removeUnavailable = (id) => onToggle(id)
 </script>
 
 <template>
@@ -79,7 +95,7 @@ function showAll() {
                 <span><strong>Sample content.</strong> These foods and numbers are examples for trying out Explore. They are not verified food information.</span>
             </p>
 
-            <ModuleTabs class="type-tabs" :tabs="TYPE_FILTERS" :model-value="f.type" label="Food type" id-prefix="explore"
+            <ModuleTabs class="type-tabs" :tabs="TABS" :model-value="f.type" label="Food type" id-prefix="explore"
                 @select="f.type = $event" />
 
             <div :id="`explore-panel-${f.type}`" role="tabpanel" :aria-labelledby="`explore-tab-${f.type}`" class="explore">
@@ -136,12 +152,23 @@ function showAll() {
                 </section>
 
                 <section class="results" aria-labelledby="explore-results-title">
-                    <h2 id="explore-results-title" class="sr-only">Results</h2>
+                    <h2 id="explore-results-title" :class="inSaved ? 'results__title' : 'sr-only'">{{ inSaved ? 'Saved foods' : 'Results' }}</h2>
                     <p class="results__count" role="status">{{ plural(results.length, 'food') }}</p>
+                    <p :class="['results__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}</p>
                     <ul v-if="results.length" class="results__list">
-                        <li v-for="item in results" :key="item.id"><ExploreCard :item="item" :query="query" /></li>
+                        <li v-for="item in results" :key="item.id">
+                            <ExploreCard :item="item" :query="query" :saved="isSaved(item.id)" @toggle-save="onToggle(item.id)" />
+                        </li>
                     </ul>
-                    <div v-else class="no-match glass">
+                    <!-- nothing saved yet (§11.3) -->
+                    <div v-else-if="inSaved && !savedEntries.length" class="no-match glass">
+                        <h3>No saved foods yet.</h3>
+                        <p>Save recipes or snacks you'd like to revisit.</p>
+                        <div class="no-match__actions">
+                            <button type="button" class="primary" @click="showAll">Explore foods</button>
+                        </div>
+                    </div>
+                    <div v-else-if="!(inSaved && !savedItems.length && !filtersActive)" class="no-match glass">
                         <h3>No matching foods</h3>
                         <p>Try adjusting your filters or search terms.</p>
                         <div class="no-match__actions">
@@ -149,6 +176,16 @@ function showAll() {
                             <button type="button" class="secondary" @click="showAll">Return to all foods</button>
                         </div>
                     </div>
+                    <!-- saved but withdrawn, waiting to be checked again, or not in this build: no old numbers (§11.5) -->
+                    <ul v-if="inSaved && unavailableSaved.length" class="results__list unavailable" aria-label="Saved foods not available">
+                        <li v-for="e in unavailableSaved" :key="e.itemId">
+                            <article class="gone glass">
+                                <h3>Saved food not available</h3>
+                                <p>It may have been removed or is waiting for its information to be checked again.</p>
+                                <button type="button" class="secondary" @click="removeUnavailable(e.itemId)">Remove from saved</button>
+                            </article>
+                        </li>
+                    </ul>
                 </section>
             </div>
         </template>
@@ -282,6 +319,45 @@ function showAll() {
     display: grid;
     gap: 0.75rem;
     min-width: 0;
+}
+
+.results__title {
+    margin: 0;
+    font-size: 1.125rem;
+}
+
+.results__feedback {
+    margin: 0;
+    color: var(--rp-lavender-strong);
+    font-weight: 650;
+}
+
+.results__feedback:empty {
+    display: none;
+}
+
+.results__feedback.is-error {
+    color: var(--avoid-ink);
+}
+
+.gone {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    padding: 1.125rem 1.25rem;
+}
+
+.gone h3,
+.gone p {
+    margin: 0;
+}
+
+.gone h3 {
+    font-size: 1rem;
+}
+
+.gone p {
+    color: var(--rp-muted);
 }
 
 .results__count {
