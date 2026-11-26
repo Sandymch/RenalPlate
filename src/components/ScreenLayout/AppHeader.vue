@@ -38,6 +38,10 @@ watch(() => route.fullPath, closeMenu)
                     <i class="pi pi-list" aria-hidden="true"></i>
                     Food Log
                 </RouterLink>
+                <RouterLink class="nav-link" to="/explore">
+                    <i class="pi pi-compass" aria-hidden="true"></i>
+                    Explore
+                </RouterLink>
                 <RouterLink class="nav-link" to="/learning">
                     <i class="pi pi-book" aria-hidden="true"></i>
                     Learning
@@ -71,7 +75,11 @@ watch(() => route.fullPath, closeMenu)
                         <i class="pi pi-list" aria-hidden="true"></i>
                         Food Log
                     </RouterLink>
-                    <RouterLink class="nav-link" to="/learning" @click="closeMenu">
+                    <RouterLink class="nav-link" to="/explore" @click="closeMenu">
+                    <i class="pi pi-compass" aria-hidden="true"></i>
+                    Explore
+                </RouterLink>
+                <RouterLink class="nav-link" to="/learning" @click="closeMenu">
                         <i class="pi pi-book" aria-hidden="true"></i>
                         Learning
                     </RouterLink>
