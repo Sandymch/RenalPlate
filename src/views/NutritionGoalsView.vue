@@ -17,14 +17,15 @@ import GlassCard from '../components/ui/GlassCard.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import CurrentGoalsSummary from '../components/goals/CurrentGoalsSummary.vue'
 import DietaryNeedsCard from '../components/goals/DietaryNeedsCard.vue'
-import { api, profileApi, ApiError, storage, dataMode } from '../api/index.js'
+import { api, goals, goalApi, auth, profileApi, ApiError, storage, dataMode, dataInBrowser } from '../api/index.js'
 import { FORMULA_VERSION } from '../config/calcSpecV1.js'
 import { assessReference } from '../services/referenceAssessment.js'
 import { describeAssessment, STATE_COPY } from '../utils/referenceDisplay.js'
 import { goalNutrientText, isSpecV1Plan } from '../utils/goalDisplay.js'
 import { createUuid } from '../utils/id.js'
 import ReferenceState from '../components/goals/ReferenceState.vue'
-import { localToday } from '../utils/dates.js'
+import { readGoalReview, submitGoalReview } from '../utils/goalReview.js'
+import { browserTimeZone, localToday, todayInTimeZone } from '../utils/dates.js'
 import {
     energyText, proteinText, formatKcal, formatGrams, formatKg, formatExchanges, formatDate, formatDateTime, formatTimestampDate,
     nutrientStatusText, SOURCE_LABELS,
@@ -35,13 +36,14 @@ const today = () => localToday() // local calendar day, not the UTC day (D-073)
 // ---- data loaded through the API (mock now, teammate's backend later; D-047) ----
 const loading = ref(true)
 const loadError = ref('')
+const goalLoadError = ref('')
 const profileState = ref(null)
 const profile = computed(() => profileState.value?.data ?? null)
 const careTeam = ref({ items: [], total: 0 })
 const plans = ref({ items: [], activePlanId: null })
 const customGoal = ref(null)
-const goalSavingAvailable = canSaveGoals(profileApi)
-const goalUnavailable = 'Saving nutrition goals is temporarily unavailable while cloud health details are being tested.'
+const goalSavingAvailable = Boolean(goalApi) || (dataInBrowser && canSaveGoals(profileApi))
+const goalUnavailable = 'Saving nutrition goals is unavailable in this mode.'
 let profileScope
 let stopWatchingProfile
 
@@ -50,6 +52,7 @@ const readProfile = () => (profileApi ?? api).getProfile()
 async function loadAll(scope = profileScope) {
     loading.value = true
     loadError.value = ''
+    goalLoadError.value = ''
     try {
         if (profileApi) {
             if (!scope?.uid) {
@@ -61,21 +64,24 @@ async function loadAll(scope = profileScope) {
                 if (profileState.value?.meta.refreshPending) feedback.value = ''
                 profileState.value = result
             }
-            return
+            if (!goalApi || !scope.isCurrent()) return
         }
         const [p, c, g, u] = await Promise.all([
-            readProfile(),
-            api.listCareTeamRecommendations({ limit: 3 }),
-            api.listGoalPlans(),
-            api.getCustomGoal(),
+            goalApi ? Promise.resolve(profileState.value) : readProfile(),
+            goals.listCareTeamRecommendations({ limit: 3 }),
+            goals.listGoalPlans(),
+            goals.getCustomGoal(),
         ])
+        if (scope && !scope.isCurrent()) return
         profileState.value = p
         careTeam.value = c.data
         plans.value = g.data
         customGoal.value = u.data
     } catch (error) {
         if (!scope || scope.isCurrent()) {
-            loadError.value = error instanceof ApiError ? error.message : 'Your goals could not be loaded.'
+            const message = error instanceof ApiError ? error.message : 'Your goals could not be loaded.'
+            if (goalApi && profileState.value) goalLoadError.value = message
+            else loadError.value = message
         }
     } finally {
         if (!scope || scope.isCurrent()) loading.value = false
@@ -87,6 +93,20 @@ onMounted(() => {
     stopWatchingProfile = watchProfileUser(profileApi, (scope) => {
         profileScope = scope
         profileState.value = null
+        plans.value = { items: [], activePlanId: null }
+        careTeam.value = { items: [], total: 0 }
+        customGoal.value = null
+        careAll.value = []
+        careShowAll.value = false
+        careLoadingAll.value = false
+        reviewedCare.value = null
+        selectedCareId.value = ''
+        selectedMethod.value = ''
+        goalError.value = ''
+        goalRefreshPending.value = false
+        goalOutcomeUnknown.value = false
+        reviewRevision++
+        reviewingGoal.value = false
         cancelEdit()
         draft.value = {}
         editSnapshot.value = ''
@@ -115,11 +135,13 @@ function feedbackFor(section) {
     return feedbackSection.value === section ? feedback.value : ''
 }
 
+let sourceEdit
 const profileEdit = ref(null)
 const profileConflict = ref(false)
 const concurrentAnswers = ref({})
 const editSnapshot = ref('') // the draft as opened, to tell real unsaved changes apart (DH-NG-006 §5)
 function startEdit(section, values) {
+    sourceEdit = null
     concurrentAnswers.value = {}
     carePrompt.value = null
     editing.value = section
@@ -131,6 +153,7 @@ function startEdit(section, values) {
 const hasUnsavedEdit = () => Boolean(editing.value) && JSON.stringify(draft.value) !== editSnapshot.value
 
 function cancelEdit() {
+    sourceEdit = null
     editing.value = ''
     errors.value = {}
     profileEdit.value = null
@@ -139,21 +162,24 @@ function cancelEdit() {
 }
 
 async function submit(section, request, successMessage) {
+    const scope = goalApi ? profileScope : null
     errors.value = {}
     feedback.value = ''
     feedbackSection.value = section
     saving.value = section
     try {
         await request()
+        if (scope && !scope.isCurrent()) return false
         editing.value = ''
         feedback.value = successMessage
         return true
     } catch (error) {
+        if (scope && !scope.isCurrent()) return false
         if (error instanceof ApiError && error.fieldErrors) errors.value = { ...error.fieldErrors }
         feedback.value = error instanceof ApiError ? error.message : 'Something went wrong. Try again.'
         return false
     } finally {
-        saving.value = ''
+        if (!scope || scope.isCurrent()) saving.value = ''
     }
 }
 
@@ -249,7 +275,15 @@ const differs = (patch, saved) => Object.entries(patch).some(([k, v]) => (saved?
 async function saveSection(key) {
     if (saving.value || profileConflict.value || editing.value !== `health:${key}`) return
     const section = `health:${key}`
-    const { values, errors: found } = validateSection(key, draft.value, { today: today() })
+    let validationDay
+    try {
+        validationDay = profileApi ? todayInTimeZone(browserTimeZone()) : today()
+    } catch {
+        feedbackSection.value = section
+        feedback.value = 'A supported time zone is required to save these details.'
+        return
+    }
+    const { values, errors: found } = validateSection(key, draft.value, { today: validationDay })
     feedbackSection.value = section
     if (Object.keys(found).length) {
         errors.value = found
@@ -395,9 +429,14 @@ const carePromptEl = ref(null)
 
 const careRecords = computed(() => (careShowAll.value ? careAll.value : careTeam.value.items))
 
-async function refreshCareTeam() {
-    careTeam.value = (await api.listCareTeamRecommendations({ limit: 3 })).data
-    if (careShowAll.value) careAll.value = (await api.listCareTeamRecommendations()).data.items
+async function refreshCareTeam(scope = profileScope) {
+    const recent = await goals.listCareTeamRecommendations({ limit: 3 })
+    if (scope && !scope.isCurrent()) return
+    careTeam.value = recent.data
+    if (careShowAll.value) {
+        const all = await goals.listCareTeamRecommendations()
+        if (!scope || scope.isCurrent()) careAll.value = all.data.items
+    }
 }
 
 async function toggleCareShowAll() {
@@ -405,20 +444,24 @@ async function toggleCareShowAll() {
         careShowAll.value = false
         return
     }
+    const scope = profileScope
     careLoadingAll.value = true
     feedbackSection.value = 'care'
     feedback.value = ''
     try {
-        careAll.value = (await api.listCareTeamRecommendations()).data.items
+        const result = await goals.listCareTeamRecommendations()
+        if (scope && !scope.isCurrent()) return
+        careAll.value = result.data.items
         careShowAll.value = true
     } catch (error) {
-        feedback.value = error instanceof ApiError ? error.message : 'Recommendations could not be loaded.'
+        if (!scope || scope.isCurrent()) feedback.value = error instanceof ApiError ? error.message : 'Recommendations could not be loaded.'
     } finally {
-        careLoadingAll.value = false
+        if (!scope || scope.isCurrent()) careLoadingAll.value = false
     }
 }
 
 function editCareTeam(record) {
+    if (goalApi && saving.value) return
     if (record) {
         startEdit(`care:${record.id}`, {
             recommendedOn: record.recommendedOn ?? '', energyKcal: asText(record.energyKcal),
@@ -427,14 +470,32 @@ function editCareTeam(record) {
     } else {
         startEdit('care-new', { recommendedOn: today(), energyKcal: '', proteinG: '', note: '' })
     }
+    if (goalApi) sourceEdit = { uid: profileScope?.uid, version: record ? record.version : 0 }
 }
 
 async function saveCareTeam() {
     const id = editing.value.startsWith('care:') ? editing.value.slice(5) : null
+    if (goalApi) {
+        const scope = profileScope
+        if (!scope?.isCurrent() || !sourceEdit || saving.value) return
+        const options = { ...sourceEdit, timeZone: browserTimeZone() }
+        let saved
+        const ok = await submit('care', async () => {
+            saved = id
+                ? await goals.updateCareTeamRecommendation(id, draft.value, options)
+                : await goals.createCareTeamRecommendation(draft.value, options)
+        }, id ? 'Recommendation updated.' : 'Recommendation added.')
+        if (!ok || !scope.isCurrent()) return
+        if (!id) carePrompt.value = saved.data
+        await refreshCareTeam(scope).catch(() => {
+            if (scope.isCurrent()) feedback.value = 'Recommendation saved. The list could not be refreshed.'
+        })
+        return
+    }
     let created = null
     const ok = await submit('care', async () => {
-        if (id) await api.updateCareTeamRecommendation(id, draft.value)
-        else created = (await api.createCareTeamRecommendation(draft.value)).data
+        if (id) await goals.updateCareTeamRecommendation(id, draft.value)
+        else created = (await goals.createCareTeamRecommendation(draft.value)).data
         await refreshCareTeam()
     }, id ? 'Recommendation updated.' : 'Recommendation added.')
     // D-038: a new recommendation never replaces the current goal by itself; ask first
@@ -454,6 +515,7 @@ function dismissCarePrompt() {
 async function reviewCarePrompt() {
     if (!goalSavingAvailable) return
     const record = carePrompt.value
+    if (!record || saving.value || goalOutcomeUnknown.value) return
     carePrompt.value = null
     feedback.value = ''
     reviewedCare.value = record
@@ -468,13 +530,19 @@ async function reviewCarePrompt() {
 
 // ---- Custom goal: user-defined, both values required (D-033) ----
 function editCustomGoal() {
+    if (goalApi && saving.value) return
     const g = customGoal.value
     startEdit('custom', { energyKcal: asText(g?.energyKcal), proteinG: asText(g?.proteinG), note: g?.note ?? '' })
+    if (goalApi) sourceEdit = { uid: profileScope?.uid, version: g ? g.version : 0 }
 }
 
 function saveCustomGoal() {
+    const scope = profileScope
+    if (goalApi && (!scope?.isCurrent() || !sourceEdit || saving.value)) return
     return submit('custom', async () => {
-        customGoal.value = (await api.putCustomGoal(draft.value)).data
+        const options = goalApi ? { ...sourceEdit, timeZone: browserTimeZone() } : undefined
+        const result = await goals.putCustomGoal(draft.value, options)
+        if (!scope || scope.isCurrent()) customGoal.value = result.data
     }, 'Your own goal saved. Review it below to make it your current goal.')
 }
 
@@ -527,6 +595,7 @@ const goalOptions = computed(() => {
             disabledReason: calculatedUsable ? '' : (r ? STATE_COPY[r.status].heading : 'Add your health details first.'),
             // an older workbook goal is never "current" for the new method, even with equal numbers
             isCurrent: Boolean(calculatedUsable && isSpecV1Plan(active) &&
+                (!goalApi || (active.calculation.formulaVersion === FORMULA_VERSION && active.sourceVersion === profileState.value?.meta.profileVersion)) &&
                 energyText(active.energy) === energyText(referenceEnergy.value) &&
                 proteinText(active.protein) === proteinText(referenceProtein.value)),
         },
@@ -542,20 +611,21 @@ const goalOptions = computed(() => {
                 ? 'Add a date to your care team recommendation first.'
                 : 'Add a dated care team recommendation first.'),
             careTeamRecommendationId: care?.id ?? null,
-            sourceVersion: care ? (care.version ?? 1) : null,
+            sourceVersion: care ? (goalApi ? care.version : care.version ?? 1) : null,
             isCurrent: Boolean(care && active?.sourceType === 'care_team' &&
-                active.sourceRef?.careTeamRecommendationId === care.id),
+                active.sourceRef?.careTeamRecommendationId === care.id && (!goalApi || active.sourceVersion === care.version)),
         },
         {
             value: 'custom',
-            sourceVersion: custom ? (custom.version ?? 1) : null,
+            sourceVersion: custom ? (goalApi ? custom.version : custom.version ?? 1) : null,
             title: 'Your own goal',
             energy: custom ? formatKcal(custom.energyKcal) : null,
             protein: custom ? formatGrams(custom.proteinG) : null,
             meta: custom ? `User-defined · saved ${formatTimestampDate(custom.updatedAt)}` : '',
             disabledReason: custom ? '' : 'Add your own goal first.',
             isCurrent: Boolean(custom && active?.sourceType === 'custom' &&
-                active.energy?.value === custom.energyKcal && active.protein?.value === custom.proteinG),
+                (goalApi ? active.sourceVersion === custom.version :
+                    active.energy?.value === custom.energyKcal && active.protein?.value === custom.proteinG)),
         },
     ]
 })
@@ -566,6 +636,11 @@ const previewOpen = ref(false)
 const previewHeading = ref(null)
 // what the review step shows and confirms, frozen when it opens (a later change is a conflict, Q5)
 const reviewedOption = ref(null)
+const goalRefreshPending = ref(false)
+const goalOutcomeUnknown = ref(false)
+const reviewingGoal = ref(false)
+let reviewRevision = 0
+const previewCurrent = computed(() => goalApi ? reviewedOption.value?.activePlan : current.value)
 
 const selectedOption = computed(() => goalOptions.value.find((o) => o.value === selectedMethod.value) ?? null)
 
@@ -573,7 +648,7 @@ const selectedOption = computed(() => goalOptions.value.find((o) => o.value === 
 // close the Review and ask for a new one, instead of confirming values the user did not see
 const answersKey = computed(() => JSON.stringify(answers.value))
 watch(answersKey, (now, before) => {
-    if (now === before || !previewOpen.value || reviewedOption.value?.value !== 'calculated') return
+    if (goalApi || now === before || !previewOpen.value || reviewedOption.value?.value !== 'calculated') return
     const reviewed = reviewedOption.value
     previewOpen.value = false
     reviewedOption.value = null
@@ -582,6 +657,9 @@ watch(answersKey, (now, before) => {
 
 // close the preview whenever the choice changes, so it never shows stale values
 watch([selectedMethod, selectedCareId], () => {
+    reviewRevision++
+    reviewingGoal.value = false
+    if (goalApi && (goalOutcomeUnknown.value || saving.value === 'goal')) return
     previewOpen.value = false
     referenceConflict.value = null
 })
@@ -599,10 +677,134 @@ const previewNotes = computed(() => {
     return notes
 })
 
+async function reviewCloudGoal() {
+    const scope = profileScope
+    const sourceType = selectedMethod.value
+    const careId = selectedCareId.value
+    if (!scope?.isCurrent() || !sourceType || (sourceType === 'care_team' && !careId) ||
+        reviewingGoal.value || saving.value || goalOutcomeUnknown.value || goalRefreshPending.value) return
+    const revision = ++reviewRevision
+    const currentReview = () => scope.isCurrent() && revision === reviewRevision &&
+        sourceType === selectedMethod.value && careId === selectedCareId.value
+    reviewingGoal.value = true
+    try {
+        const session = auth.captureSession(scope.uid)
+        const result = await readGoalReview({
+            goals, readProfile, uid: scope.uid, sourceType, careId,
+            rulesVersion: FORMULA_VERSION, requestId: createUuid(),
+        })
+        if (!currentReview() || !session.isCurrent()) return
+        if (sourceType === 'calculated') profileState.value = result.source
+        if (sourceType === 'custom') customGoal.value = result.source.data
+        if (sourceType === 'care_team') {
+            const fresh = result.source.data
+            reviewedCare.value = fresh
+            careTeam.value = { ...careTeam.value, items: careTeam.value.items.map((record) => record.id === fresh.id ? fresh : record) }
+        }
+        const option = { ...selectedOption.value }
+        if (sourceType === 'calculated') {
+            const assessment = assessReference(answers.value, { today: result.today })
+            if (assessment.status !== 'reference-available') {
+                goalError.value = STATE_COPY[assessment.status].heading
+                return
+            }
+            option.energy = energyText({ kind: 'range', ...assessment.energyReference })
+            option.protein = assessment.proteinReference ? proteinText({ kind: 'value', ...assessment.proteinReference }) : null
+            option.proteinNote = option.protein ? null : 'Not set by this tool'
+            option.disabledReason = ''
+        }
+        const version = result.body.expectedSourceVersion ?? result.body.expectedProfileVersion
+        const active = result.activePlan
+        if (!currentReview() || !session.isCurrent()) return
+        if (option.disabledReason || (active?.sourceType === sourceType && active.sourceVersion === version &&
+            (sourceType !== 'care_team' || active.sourceRef?.careTeamRecommendationId === careId) &&
+            (sourceType !== 'calculated' || active.calculation?.formulaVersion === result.body.rulesVersion))) {
+            goalError.value = option.disabledReason || 'This is already your current goal.'
+            return
+        }
+        reviewedOption.value = { ...option, activePlan: active, body: result.body, session }
+        previewOpen.value = true
+        await nextTick()
+        if (scope.isCurrent()) previewHeading.value?.focus()
+    } catch (error) {
+        if (currentReview()) goalError.value = error instanceof ApiError ? error.message : 'The goal could not be reviewed. Check your time zone and try again.'
+    } finally {
+        if (currentReview()) reviewingGoal.value = false
+    }
+}
+
+async function refreshCloudPlans(scope = profileScope) {
+    if (!scope?.isCurrent()) return
+    try {
+        const result = await goals.listGoalPlans(scope.uid)
+        if (!scope.isCurrent()) return
+        plans.value = result.data
+        goalRefreshPending.value = false
+        feedback.value = 'Goal saved. Current goal and history are up to date.'
+    } catch {
+        if (!scope.isCurrent()) return
+        goalRefreshPending.value = true
+        feedback.value = 'Goal saved. The list has not updated yet.'
+    }
+}
+
+async function retryCloudRefresh() {
+    const scope = profileScope
+    if (!scope?.isCurrent() || saving.value) return
+    saving.value = 'goal'
+    feedbackSection.value = 'goal'
+    try {
+        await refreshCloudPlans(scope)
+    } finally {
+        if (scope.isCurrent()) saving.value = ''
+    }
+}
+
+async function confirmCloudGoal(review) {
+    const scope = profileScope
+    if (!scope?.isCurrent() || !review?.session?.isCurrent() || saving.value) return
+    saving.value = 'goal'
+    feedbackSection.value = 'goal'
+    feedback.value = ''
+    try {
+        await submitGoalReview({
+            review, confirm: goals.createGoalPlan,
+            onCommitted() {
+                goalOutcomeUnknown.value = false
+                goalRefreshPending.value = true
+                feedback.value = 'Goal saved. Updating the list.'
+                void goalSaved()
+            },
+            refresh: () => refreshCloudPlans(scope),
+        })
+    } catch (error) {
+        if (!scope.isCurrent() || !review.session.isCurrent()) return
+        if (error.status >= 500 || !(error instanceof ApiError)) {
+            goalOutcomeUnknown.value = true
+            feedback.value = 'The save could not be confirmed. Retry to check the same request.'
+        } else {
+            goalOutcomeUnknown.value = false
+            previewOpen.value = false
+            reviewedOption.value = null
+            if ([404, 409, 422].includes(error.status)) {
+                await loadAll(scope)
+                if (!scope.isCurrent()) return
+                const fieldMessages = Object.values(error.fieldErrors ?? {}).flat().join(' ')
+                goalError.value = [error.message, fieldMessages, 'Review the latest details before confirming again.'].filter(Boolean).join(' ')
+            } else {
+                goalError.value = error.message
+            }
+        }
+    } finally {
+        if (scope.isCurrent()) saving.value = ''
+    }
+}
+
 async function reviewGoal() {
     if (!goalSavingAvailable) return
     goalError.value = ''
     feedback.value = ''
+    if (goalApi) return reviewCloudGoal()
     const option = selectedOption.value
     if (!option) {
         goalError.value = 'Choose where your goal comes from.'
@@ -642,6 +844,7 @@ async function reviewGoal() {
 }
 
 function backFromPreview() {
+    if (goalOutcomeUnknown.value) return
     previewOpen.value = false
     nextTick(() => document.getElementById(`goal-method-${selectedMethod.value}`)?.focus())
 }
@@ -649,6 +852,7 @@ function backFromPreview() {
 async function confirmGoal() {
     if (!goalSavingAvailable) return
     const option = reviewedOption.value
+    if (goalApi) return confirmCloudGoal(option)
     if (!option || option.value !== selectedMethod.value) return
     if (option.value === 'calculated') return confirmCalculated(option)
     const body = {
@@ -662,12 +866,12 @@ async function confirmGoal() {
     let conflicted = false
     const ok = await submit('goal', async () => {
         try {
-            await api.createGoalPlan(body)
+            await goals.createGoalPlan(body)
         } catch (error) {
             conflicted = error instanceof ApiError && error.code === 'CONFLICT'
             throw error
         }
-        plans.value = (await api.listGoalPlans()).data
+        plans.value = (await goals.listGoalPlans()).data
     }, 'Current goal saved. History updated.')
     if (ok) return goalSaved()
     // 409: the source or the current goal changed since the Review; reload and review again
@@ -678,7 +882,7 @@ async function reloadAfterConflict() {
     previewOpen.value = false
     reviewedOption.value = null
     try {
-        const [c, g, u] = await Promise.all([api.listCareTeamRecommendations({ limit: 3 }), api.listGoalPlans(), api.getCustomGoal()])
+        const [c, g, u] = await Promise.all([goals.listCareTeamRecommendations({ limit: 3 }), goals.listGoalPlans(), goals.getCustomGoal()])
         careTeam.value = c.data
         plans.value = g.data
         customGoal.value = u.data
@@ -707,14 +911,14 @@ async function confirmCalculated(option) {
     saving.value = 'goal'
     carePrompt.value = null
     try {
-        await api.createGoalPlan({
+        await goals.createGoalPlan({
             requestId: option.requestId,
             sourceType: 'calculated',
             expectedActivePlanId: option.expectedActivePlanId,
             rulesVersion: FORMULA_VERSION,
             expectedProfileVersion: option.expectedProfileVersion,
         })
-        plans.value = (await api.listGoalPlans()).data
+        plans.value = (await goals.listGoalPlans()).data
         feedback.value = 'Current goal saved. History updated.'
         referenceConflict.value = null
         await goalSaved()
@@ -732,7 +936,7 @@ async function confirmCalculated(option) {
 // saved details and goals again, then say what changed; the user reviews again (Q5).
 async function showConflict(error, option) {
     try {
-        const [p, g] = await Promise.all([readProfile(), api.listGoalPlans()])
+        const [p, g] = await Promise.all([readProfile(), goals.listGoalPlans()])
         profileState.value = p
         plans.value = g.data
     } catch {
@@ -867,9 +1071,13 @@ function historyLine(plan, nutrient) {
                 </section>
                 <section v-else-if="activeModule === 'plans'" :id="panelId('plans')" class="module-panel" role="tabpanel"
                     :aria-labelledby="tabId('plans')" tabindex="-1">
+                    <div v-if="goalLoadError" class="info-bar info-bar--error" role="alert">
+                        {{ goalLoadError }}
+                        <button class="secondary" type="button" @click="loadAll()">Try loading goals again</button>
+                    </div>
                     <GlassCard icon="pi-bullseye" title="Goal sources"
                         subtitle="Choose where your daily goals come from. Select a source to see its details.">
-                        <fieldset id="goal-source-picker" class="option-group option-group--picker">
+                        <fieldset :disabled="goalOutcomeUnknown || saving === 'goal'" id="goal-source-picker" class="option-group option-group--picker">
                             <legend class="sr-only">Goal source</legend>
                             <label v-for="option in goalOptions" :key="option.value" class="option-card"
                                 :class="{ 'is-unavailable': option.disabledReason, 'is-selected': selectedMethod === option.value }">
@@ -1028,7 +1236,7 @@ function historyLine(plan, nutrient) {
                                     <button class="primary" :disabled="saving === 'care'">
                                         {{ saving === 'care' ? 'Saving…' : 'Save recommendation' }}
                                     </button>
-                                    <button class="secondary" type="button" @click="cancelEdit">Cancel</button>
+                                    <button class="secondary" type="button" :disabled="Boolean(goalApi && saving)" @click="cancelEdit">Cancel</button>
                                 </div>
                             </form>
 
@@ -1134,7 +1342,7 @@ function historyLine(plan, nutrient) {
                                     <button class="primary" :disabled="saving === 'custom'">{{ saving === 'custom' ?
                                         'Saving…' : 'Save own goal'
                                         }}</button>
-                                    <button class="secondary" type="button" @click="cancelEdit">Cancel</button>
+                                    <button class="secondary" type="button" :disabled="Boolean(goalApi && saving)" @click="cancelEdit">Cancel</button>
                                 </div>
                             </form>
 
@@ -1162,7 +1370,7 @@ function historyLine(plan, nutrient) {
                     </template>
 
                     <!-- the review step appears once the source can be used; its card already explains what is missing -->
-                    <template v-if="selectedOption && !selectedOption.disabledReason">
+                    <template v-if="selectedOption && (goalApi || !selectedOption.disabledReason)">
                         <GlassCard id="set-goal-card" icon="pi-check-circle" title="Use as your current goal"
                             subtitle="Review the change, then confirm. Nothing changes until you confirm.">
                             <form v-if="!previewOpen" novalidate @submit.prevent="reviewGoal">
@@ -1183,7 +1391,7 @@ function historyLine(plan, nutrient) {
                                 <div v-if="selectedMethod === 'care_team' && careChoices.length > 1"
                                     class="field care-choice">
                                     <label class="field-label" for="field-care-choice">Which recommendation?</label>
-                                    <select id="field-care-choice" v-model="selectedCareId">
+                                    <select id="field-care-choice" v-model="selectedCareId" :disabled="goalOutcomeUnknown || saving === 'goal'">
                                         <option v-for="(record, index) in careChoices" :key="record.id"
                                             :value="record.id">
                                             {{ careChoiceLabel(record, index) }}
@@ -1192,7 +1400,7 @@ function historyLine(plan, nutrient) {
                                 </div>
 
                                 <div class="form-actions">
-                                    <button class="primary">Review change</button>
+                                    <button class="primary" :disabled="reviewingGoal || goalRefreshPending || Boolean(saving)">Review change</button>
                                 </div>
                             </form>
 
@@ -1211,22 +1419,22 @@ function historyLine(plan, nutrient) {
                                     <tbody class="tabular">
                                         <tr>
                                             <th scope="row">Energy</th>
-                                            <td>{{ energyText(current?.energy) ? `${energyText(current.energy)}
-                                                kcal/day` : (current ? goalNutrientText(current, 'energy').missing :
+                                            <td>{{ energyText(previewCurrent?.energy) ? `${energyText(previewCurrent.energy)}
+                                                kcal/day` : (previewCurrent ? goalNutrientText(previewCurrent, 'energy').missing :
                                                 'Not set') }}</td>
                                             <td><strong>{{ reviewedOption.energy ? `${reviewedOption.energy} kcal/day` :
                                                     (reviewedOption.energyNote || 'Not available') }}</strong></td>
                                         </tr>
                                         <tr>
                                             <th scope="row">Protein</th>
-                                            <td>{{ proteinText(current?.protein) ? `${proteinText(current.protein)}
-                                                g/day` : (current ? goalNutrientText(current, 'protein').missing : 'Not set') }}</td>
+                                            <td>{{ proteinText(previewCurrent?.protein) ? `${proteinText(previewCurrent.protein)}
+                                                g/day` : (previewCurrent ? goalNutrientText(previewCurrent, 'protein').missing : 'Not set') }}</td>
                                             <td><strong>{{ reviewedOption.protein ? `${reviewedOption.protein} g/day` :
                                                     (reviewedOption.proteinNote || 'Not available') }}</strong></td>
                                         </tr>
                                         <tr>
                                             <th scope="row">Source</th>
-                                            <td>{{ current ? SOURCE_LABELS[current.sourceType] : 'None' }}</td>
+                                            <td>{{ previewCurrent ? SOURCE_LABELS[previewCurrent.sourceType] : 'None' }}</td>
                                             <td><strong>{{ reviewedOption.title }}</strong><br><small>{{
                                                     reviewedOption.meta }}</small></td>
                                         </tr>
@@ -1239,17 +1447,23 @@ function historyLine(plan, nutrient) {
                                 <div class="form-actions">
                                     <button class="primary" type="button" :disabled="saving === 'goal'"
                                         @click="confirmGoal">
-                                        {{ saving === 'goal' ? 'Saving…' : 'Confirm and save' }}
+                                        {{ saving === 'goal' ? 'Saving' : goalOutcomeUnknown ? 'Retry confirmation' : 'Confirm and save' }}
                                     </button>
-                                    <button class="secondary" type="button" :disabled="saving === 'goal'"
+                                    <button class="secondary" type="button" :disabled="saving === 'goal' || goalOutcomeUnknown"
                                         @click="backFromPreview">Back</button>
                                 </div>
                             </div>
 
-                            <p id="goal-feedback" class="section-feedback" role="status" tabindex="-1">{{
-                                feedbackFor('goal') }}</p>
+                            <p v-if="!goalApi" id="goal-feedback" class="section-feedback" role="status" tabindex="-1">
+                                {{ feedbackFor('goal') }}
+                            </p>
                         </GlassCard>
                     </template>
+                    <p v-if="goalApi" id="goal-feedback" class="section-feedback" role="status" tabindex="-1">
+                        {{ feedbackFor('goal') }}
+                    </p>
+                    <button v-if="goalRefreshPending" type="button" class="secondary" :disabled="Boolean(saving)"
+                        @click="retryCloudRefresh">Refresh current goal and history</button>
                 </section>
 
                 <section v-else-if="activeModule === 'health'" :id="panelId('health')" class="module-panel"

@@ -1,7 +1,9 @@
 from typing import Annotated
+from os import getenv
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from google.api_core.exceptions import GoogleAPICallError, RetryError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -17,6 +19,16 @@ from services.goal_service import (
 )
 
 app = FastAPI()
+origins = [origin.strip() for origin in getenv("GOAL_CORS_ORIGINS", "").split(",") if origin.strip()]
+if any("*" in origin for origin in origins):
+    raise ValueError("GOAL_CORS_ORIGINS must contain explicit origins.")
+if origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_methods=["POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
 def error_response(status_code, code, message, field_errors=None, headers=None):
     return JSONResponse(
@@ -43,6 +55,8 @@ async def handle_goal_error(request: Request, error: GoalServiceError):
 
 @app.exception_handler(RequestValidationError)
 async def handle_validation_error(request: Request, error: RequestValidationError):
+    if any(issue["type"] == "timezone_unavailable" for issue in error.errors()):
+        return error_response(503, "UNAVAILABLE", "Time zone data is unavailable.")
     return error_response(
         422, "VALIDATION_FAILED", "Check the request fields.",
         validation_field_errors(error.errors()),

@@ -137,6 +137,57 @@ service cloud.firestore {
         && validOtherInformation(d);
     }
 
+    function validGoalSource(d, careTeam) {
+      return d.keys().hasOnly(careTeam
+          ? ['energyKcal', 'proteinG', 'note', 'recommendedOn', 'version', 'createdAt', 'updatedAt']
+          : ['energyKcal', 'proteinG', 'note', 'version', 'createdAt', 'updatedAt'])
+        && d.version is int && d.version >= 1 && d.version <= 9007199254740991
+        && d.createdAt is timestamp && d.updatedAt == request.time
+        && (d.get('energyKcal', null) == null || (d.energyKcal is int && d.energyKcal > 0))
+        && (d.get('proteinG', null) == null || (d.proteinG is number && d.proteinG > 0))
+        && optionalText(d.get('note', null), 1000)
+        && (careTeam
+          ? (d.recommendedOn is string && optionalDate(d.recommendedOn)
+              && (d.get('energyKcal', null) != null || d.get('proteinG', null) != null))
+          : (d.energyKcal != null && d.proteinG != null));
+    }
+
+    function goalSourceCreate(careTeam) {
+      let d = request.resource.data;
+      return validGoalSource(d, careTeam) && d.version == 1 && d.createdAt == request.time;
+    }
+
+    function goalSourceUpdate(careTeam) {
+      let d = request.resource.data;
+      return validGoalSource(d, careTeam)
+        && resource.data.version is int && resource.data.version >= 1
+        && d.version == resource.data.version + 1
+        && d.createdAt == resource.data.createdAt;
+    }
+
+    match /users/{uid} {
+      // Unknown account data stays private even from browser clients.
+      allow get: if isOwner(uid) && (resource == null || resource.data.keys().hasOnly([
+        'displayName', 'activePlanId', 'version', 'createdAt', 'updatedAt'
+      ]));
+    }
+
+    match /users/{uid}/goalPlans/{id} {
+      allow get, list: if isOwner(uid);
+    }
+
+    match /users/{uid}/careTeamRecommendations/{id} {
+      allow get, list: if isOwner(uid);
+      allow create: if isOwner(uid) && goalSourceCreate(true);
+      allow update: if isOwner(uid) && goalSourceUpdate(true);
+    }
+
+    match /users/{uid}/settings/customGoal {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && goalSourceCreate(false);
+      allow update: if isOwner(uid) && goalSourceUpdate(false);
+    }
+
     match /users/{uid}/settings/profile {
       allow get: if isOwner(uid);
 

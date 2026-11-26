@@ -1,10 +1,13 @@
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from pydantic_core import PydanticCustomError
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
+    ValidationInfo,
     BaseModel,
     ConfigDict,
     Field,
@@ -59,7 +62,7 @@ class CareTeamGoalInput(GoalInputBase):
 
     @field_validator("recommendedOn")
     @classmethod
-    def validate_recommendation_date(cls, value: str) -> str:
+    def validate_recommendation_date(cls, value: str, info: ValidationInfo) -> str:
         try:
             parsed = date.fromisoformat(value)
         except ValueError:
@@ -70,7 +73,7 @@ class CareTeamGoalInput(GoalInputBase):
         if parsed.isoformat() != value:
             raise ValueError("Use YYYY-MM-DD format.")
 
-        today = datetime.now(timezone.utc).date()
+        today = (info.context or {}).get("today") or datetime.now(timezone.utc).date()
 
         if parsed > today:
             raise ValueError(
@@ -143,6 +146,23 @@ class CareTeamSourceRef(GoalInputBase):
 class ConfirmGoalRequest(GoalInputBase):
     requestId: str = Field(min_length=36, max_length=36)
     sourceType: Literal["calculated", "care_team", "custom"]
+    # Omission is accepted by the parser solely to recognize old committed requests.
+    timeZone: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("timeZone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            ZoneInfo("UTC")
+        except ZoneInfoNotFoundError:
+            raise PydanticCustomError("timezone_unavailable", "Time zone data is unavailable.") from None
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Provide a supported IANA time zone.") from None
+        return value
 
     # Required; null means there is no active plan.
     expectedActivePlanId: DocumentId | None

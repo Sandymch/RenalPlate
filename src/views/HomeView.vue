@@ -7,7 +7,7 @@ import TodaySnapshot from '../components/home/TodaySnapshot.vue'
 import RecentFoods from '../components/home/RecentFoods.vue'
 import CurrentGoals from '../components/home/CurrentGoals.vue'
 import SetupCard from '../components/home/SetupCard.vue'
-import { api, profileApi, ApiError, storage, dataMode } from '../api/index.js'
+import { api, goals, goalApi, profileApi, ApiError, storage, dataMode, dataInBrowser } from '../api/index.js'
 import { loadHealthContext } from '../prototype/healthContext.js'
 import { loadOnboarding, updateOnboarding } from '../prototype/localProfile.js'
 import { setupItems } from '../utils/setupProgress.js'
@@ -47,7 +47,7 @@ async function load(scope = profileScope) {
             loadError.value = 'Log in to view your health details.'
             return
         }
-        const readSummary = Promise.all([api.listFoodRecords(), api.listGoalPlans(), api.getDietaryNeeds()])
+        const readSummary = Promise.all([api.listFoodRecords(), goals.listGoalPlans(), api.getDietaryNeeds()])
         const [p, summary] = await Promise.all([
             (profileApi ?? api).getProfile(),
             profileApi ? readSummary.catch(() => null) : readSummary,
@@ -60,7 +60,7 @@ async function load(scope = profileScope) {
         plan.value = g?.data.items.find((x) => x.id === activePlanId) ?? null
         const healthContext = profileHealthContext(profileApi, p.data, loadHealthContext)
         setup.value = setupItems({ profile: p.data, healthContext, dietaryNeeds: d?.data, activePlanId })
-            .filter((item) => (summary || item.key === 'health') && (item.key !== 'goal' || canSaveGoals(profileApi)))
+            .filter((item) => (summary || item.key === 'health') && (item.key !== 'goal' || (goalApi || (dataInBrowser && canSaveGoals(profileApi)))))
         healthUpdatedAt.value = p.data?.updatedAt ?? null
     } catch (error) {
         if (isCurrent()) loadError.value = error instanceof ApiError ? error.message : 'Your Home summary could not be loaded.'

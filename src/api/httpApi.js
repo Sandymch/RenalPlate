@@ -15,7 +15,13 @@ export function createHttpApi({
     onUnauthorized = null,
     getIdToken = null,
 } = {}) {
-    async function request(method, path, body) {
+    async function request(method, path, body, session) {
+        const assertCurrent = () => {
+            if (session && !session.isCurrent()) {
+                throw new ApiError({ code: 'ACCOUNT_CHANGED', status: 409, message: 'The signed-in account changed.' })
+            }
+        }
+        assertCurrent()
         const headers = {}
 
         if (body !== undefined) {
@@ -23,21 +29,24 @@ export function createHttpApi({
         }
 
         //Token errors remain separate from network errors.
-        if (getIdToken) {
-            const token = await getIdToken()
+        if (session || getIdToken) {
+            const token = await (session ? session.getIdToken() : getIdToken())
             headers.Authorization = `Bearer ${token}`
         }
 
+        assertCurrent()
         let response
 
         try {
             response = await fetchImpl(`${baseUrl}${path}`, {
                 method,
                 credentials: 'omit',
+                ...(session ? { signal: AbortSignal.timeout(20000) } : {}),
                 headers,
                 body: body === undefined ? undefined : JSON.stringify(body),
             })
         } catch {
+            assertCurrent()
             throw new ApiError({
                 code: 'UNAVAILABLE',
                 status: 503,
@@ -47,6 +56,7 @@ export function createHttpApi({
 
         const payload = response.status === 204 ? null : await response.json().catch(() => null)
 
+        assertCurrent()
         if (response.status === 401 && onUnauthorized) {
             onUnauthorized()
         }
@@ -59,9 +69,18 @@ export function createHttpApi({
                 status: response.status,
                 message: error.message ?? 'Something went wrong. Try again.',
                 fieldErrors: error.fieldErrors ?? null,
+                calculation: error.calculation ?? null,
             })
         }
 
+        if (session && (
+            ![200, 201].includes(response.status) ||
+            payload?.data?.id !== body.requestId ||
+            payload.data.sourceType !== body.sourceType ||
+            payload.meta?.replayed !== (response.status === 200)
+        )) {
+            throw new ApiError({ code: 'OUTCOME_UNKNOWN', status: 503, message: 'The save could not be confirmed. Retry the same request.' })
+        }
         return payload
     }
 
@@ -81,7 +100,7 @@ export function createHttpApi({
         putCustomGoal: (body) => request('PUT', '/custom-goal', body),
         previewReferencePlan: (inputs) => request('POST', '/reference-plan/preview', inputs),
         listGoalPlans: () => request('GET', '/goal-plans'),
-        createGoalPlan: (body) => request('POST', '/goal-plans', body),
+        createGoalPlan: (body, session) => request('POST', '/goal-plans', body, session),
         listFoodRecords: ({ date } = {}) =>
             request('GET', `/food-records${date ? `?date=${encodeURIComponent(date)}` : ''}`),
         getFoodRecord: (id) => request('GET', `/food-records/${encodeURIComponent(id)}`),

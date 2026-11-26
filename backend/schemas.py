@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from pydantic import ValidationInfo
 from decimal import Decimal
 from typing import Literal
 
@@ -82,7 +83,7 @@ class ProfileInput(BaseModel):
 
     @field_validator("weightMeasuredOn", "previousWeightOn")
     @classmethod
-    def validate_measurement_date(cls, value):
+    def validate_measurement_date(cls, value, info: ValidationInfo):
         if value is None:
             return None
 
@@ -96,7 +97,7 @@ class ProfileInput(BaseModel):
         if parsed.isoformat() != value:
             raise ValueError("Use YYYY-MM-DD format.")
 
-        today = datetime.now(timezone.utc).date()
+        today = (info.context or {}).get("today") or datetime.now(timezone.utc).date()
 
         if parsed > today:
             raise ValueError("The date cannot be in the future.")

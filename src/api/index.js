@@ -89,4 +89,20 @@ async function initializeProfileApi() {
 
 export const profileApi = await initializeProfileApi()
 
+async function initializeGoalApi() {
+    const mode = import.meta.env.VITE_GOAL_PLAN_MODE ?? 'mock'
+    if (dataMode === 'demo' || mode === 'mock') return null
+    if (mode !== 'firestore' || !profileApi || !auth.available) {
+        throw new Error('Firestore Goal Plans require Firebase Auth and VITE_PROFILE_MODE=firestore.')
+    }
+    const baseUrl = import.meta.env.VITE_API_BASE_URL
+    if (!baseUrl) throw new Error('Firestore Goal Plans require VITE_API_BASE_URL for confirmation.')
+    const { createFirestoreGoalApi } = await import('./firestoreGoalApi.js')
+    const confirm = createHttpApi({ baseUrl })
+    return { ...createFirestoreGoalApi({ auth }), createGoalPlan: confirm.createGoalPlan }
+}
+
+export const goalApi = await initializeGoalApi()
+export const goals = goalApi ?? api
+
 export { ApiError } from './errors.js'

@@ -180,6 +180,22 @@ export function createFirebaseAuthApi({
 
     logout: () => run(() => signOut(auth)),
 
+    captureSession(expectedUid) {
+      const user = auth.currentUser
+      const revision = session
+      if (!user || user.uid !== expectedUid || user !== currentUser) throw accountChanged()
+      const isCurrent = () => auth.currentUser === user && session === revision
+      return {
+        isCurrent,
+        async getIdToken() {
+          if (!isCurrent()) throw accountChanged()
+          const token = await run(() => user.getIdToken())
+          if (!isCurrent()) throw accountChanged()
+          return token
+        },
+      }
+    },
+
     async getIdToken() {
         await auth.authStateReady()
 

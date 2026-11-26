@@ -9,7 +9,7 @@ import AddFoodMenu from '../components/food/AddFoodMenu.vue'
 import DateNavigator from '../components/food/DateNavigator.vue'
 import FoodEntryFlow from '../components/food/FoodEntryFlow.vue'
 import FoodHistory from '../components/food/FoodHistory.vue'
-import { api, ApiError } from '../api/index.js'
+import { api, goals, goalApi, auth, ApiError } from '../api/index.js'
 import { dayTotals } from '../services/foodTotals.js'
 import { localToday, isCalendarDate, isFutureDate } from '../utils/dates.js'
 import { formatLongDate } from '../utils/format.js'
@@ -46,20 +46,26 @@ const records = ref([])
 const plan = ref(null)
 const menu = ref(null)
 
+let loadRevision = 0
 async function load() {
+    const revision = ++loadRevision
+    const uid = auth.account?.value?.uid
+    const isCurrent = () => revision === loadRevision && (!goalApi || auth.isCurrentAccount(uid))
+    if (goalApi && !uid) return
     loading.value = true
     loadError.value = ''
     try {
         const [r, g] = await Promise.all([
             api.listFoodRecords({ date: selectedDate.value }),
-            api.listGoalPlans(),
+            goals.listGoalPlans(),
         ])
+        if (!isCurrent()) return
         records.value = r.data.items
         plan.value = g.data.items.find((p) => p.id === g.data.activePlanId) ?? null
     } catch (error) {
-        loadError.value = error instanceof ApiError ? error.message : 'Your food log could not be loaded.'
+        if (isCurrent()) loadError.value = error instanceof ApiError ? error.message : 'Your food log could not be loaded.'
     } finally {
-        loading.value = false
+        if (isCurrent()) loading.value = false
     }
 }
 
@@ -92,6 +98,12 @@ watch(() => [route.query.date, view.value], ([raw, v], old) => {
     }
     if (v === 'daily' && (!old || old[0] !== raw || old[1] !== v)) load()
 }, { immediate: true })
+
+if (goalApi) watch(() => auth.account.value?.uid, () => {
+    loadRevision++
+    plan.value = null
+    if (view.value === 'daily') void load()
+}, { flush: 'sync' })
 
 const totals = computed(() => dayTotals(records.value, selectedDate.value))
 

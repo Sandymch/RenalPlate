@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import GlassCard from '../ui/GlassCard.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
@@ -12,7 +12,7 @@ import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
 import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
-import { api, ApiError } from '../../api/index.js'
+import { api, goals, goalApi, auth, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
 import { findExploreItem } from '../../services/explore/index.js'
 import { validateFoodItem } from '../../utils/foodValidation.js'
@@ -126,15 +126,21 @@ function keepOriginalDate() {
 // ---- context for the Nutrition Review: saved records of the dates involved, goal, dietary needs ----
 const context = ref({ loading: true, error: '', records: [], plan: null, dietaryNeeds: null })
 
+let contextRevision = 0
 async function loadContext() {
+    const revision = ++contextRevision
+    const uid = auth.account?.value?.uid
+    const isCurrent = () => revision === contextRevision && (!goalApi || auth.isCurrentAccount(uid))
+    if (goalApi && !uid) return
     context.value = { ...context.value, loading: true, error: '' }
     try {
         const dates = [...new Set([entryDate.value, original.value?.date].filter(Boolean))]
         const [lists, g, d] = await Promise.all([
             Promise.all(dates.map((date) => api.listFoodRecords({ date }))),
-            api.listGoalPlans(),
+            goals.listGoalPlans(),
             api.getDietaryNeeds(),
         ])
+        if (!isCurrent()) return
         context.value = {
             loading: false, error: '',
             records: lists.flatMap((r) => r.data.items),
@@ -142,10 +148,17 @@ async function loadContext() {
             dietaryNeeds: d.data,
         }
     } catch (error) {
+        if (!isCurrent()) return
         context.value = { ...context.value, loading: false,
             error: error instanceof ApiError ? error.message : 'The review could not be loaded.' }
     }
 }
+
+if (goalApi) watch(() => auth.account.value?.uid, () => {
+    contextRevision++
+    context.value = { ...context.value, plan: null }
+    if (!context.value.loading || step.value === 'review') void loadContext()
+}, { flush: 'sync' })
 
 // ---- photo path (DH-SPEC-001 §9, §10; DH-SPEC-002 §3, §4; D-133) ----
 // One request per photo, in order. Suggestions are added as each photo finishes; the user can

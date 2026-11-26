@@ -1,10 +1,17 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
-import { getAuth } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
+import { connectAuthEmulator, getAuth } from 'firebase/auth'
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
 
 // Checked when Firebase is first used (VITE_AUTH_MODE=firebase), not when the app loads, so the
 // local prototype and the demo still start without any Firebase settings.
+const useEmulators = () => import.meta.env.VITE_FIREBASE_EMULATORS === 'local'
+
 function firebaseApp() {
+  if (useEmulators()) {
+    return getApps().length > 0 ? getApp() : initializeApp({
+      apiKey: 'demo-key', authDomain: 'localhost', projectId: 'demo-renalplate',
+    })
+  }
   const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -25,11 +32,17 @@ let authInstance = null
 let dbInstance = null
 
 export function getFirebaseAuth() {
-  authInstance ??= getAuth(firebaseApp())
+  if (!authInstance) {
+    authInstance = getAuth(firebaseApp())
+    if (useEmulators()) connectAuthEmulator(authInstance, 'http://127.0.0.1:9099')
+  }
   return authInstance
 }
 
 export function getFirebaseDb() {
-  dbInstance ??= getFirestore(firebaseApp())
+  if (!dbInstance) {
+    dbInstance = getFirestore(firebaseApp())
+    if (useEmulators()) connectFirestoreEmulator(dbInstance, '127.0.0.1', 8085)
+  }
   return dbInstance
 }

@@ -42,3 +42,15 @@ export const isAfter = (a, b) => a > b
 
 /** True when `date` is later than the local today. */
 export const isFutureDate = (date, today = localToday()) => isAfter(date, today)
+
+export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+export function todayInTimeZone(timeZone, now = new Date()) {
+    if (!timeZone) throw new RangeError('A time zone is required.')
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone, calendar: 'iso8601', numberingSystem: 'latn',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(now)
+    const fields = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+    return `${fields.year}-${fields.month}-${fields.day}`
+}
