@@ -13,7 +13,8 @@ export const sampleScenario = ref('sample')
 export const recognizer = dataInBrowser
     ? createSampleRecognizer({ scenario: () => sampleScenario.value })
     : createHttpRecognizer({
-        baseUrl: import.meta.env.VITE_RECOGNITION_URL ?? import.meta.env.VITE_API_BASE_URL ?? '',
+        // through the FastAPI backend only; the model service is never called directly (D-136)
+        baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
         getIdToken: auth.available ? () => auth.getIdToken() : null,
     })
 

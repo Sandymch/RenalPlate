@@ -42,3 +42,12 @@ test('source links only when verified and http(s)', () => {
     assert.equal(sourceLink({ verified: true, url: 'javascript:alert(1)' }), null)
     assert.equal(sourceLink({ verified: true, url: 'https://example.org/a' }), 'https://example.org/a')
 })
+
+test('Chinese terms match inside Chinese names; Latin terms stay whole-word (D-136)', () => {
+    const r = rule({ terms: ['火腿', 'ham', '醬油'] })
+    assert.deepEqual(matchReminders([{ name: '火腿蛋餅' }], [r])[0].terms, ['火腿'])
+    assert.deepEqual(matchReminders([{ name: 'Ham sandwich 火腿三明治' }], [r])[0].terms.sort(), ['ham', '火腿'].sort())
+    assert.deepEqual(matchReminders([{ name: 'hamburger' }], [r]), [])
+    assert.equal(matchReminders([{ name: '醬油 膏' }], [r])[0].terms[0], '醬油')
+    assert.deepEqual(matchReminders([{ name: '不明醬汁' }], [r]), [])
+})
