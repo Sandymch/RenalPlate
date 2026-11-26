@@ -9,7 +9,7 @@
  * and offer "Continue on this device", the local profile (a display name in this browser).
  * Passwords are never stored and are cleared after every submit.
  * Existing RenalPlate data is kept by default; Start over is a confirmed deletion (ACC-D7, ACC-D8).
- * The browser-local copy is used only when the data really stays in this browser (dataInBrowser).
+ * Storage wording comes from config/storageCopy.js for the mode this build is really in (DH-SPEC-001 §12).
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -17,7 +17,8 @@ import AppFooter from '../components/ScreenLayout/AppFooter.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import WelcomePreview from '../components/welcome/WelcomePreview.vue'
 import logoUrl from '../assets/brand/renalplate-logo.png'
-import { storage, dataInBrowser, auth, ApiError } from '../api/index.js'
+import { storage, auth, ApiError } from '../api/index.js'
+import { storageCopy } from '../config/currentStorage.js'
 import { validateCredentials, PASSWORD_MIN } from '../auth/validation.js'
 import { loadAccountSession, saveAccountSession } from '../auth/session.js'
 import { takeSessionEndedNote } from '../auth/sessionCheck.js'
@@ -375,21 +376,15 @@ function acknowledge() {
                 <form v-else class="panel__form" novalidate @submit.prevent="acknowledge">
                     <h2 ref="stepHeading" class="panel__title" tabindex="-1">Before you begin</h2>
                     <div class="panel__copy">
-                        <p>RenalPlate is currently a prototype.</p>
-                        <template v-if="dataInBrowser">
-                            <p>In this browser-local version, the information you enter is saved in this browser rather than in an online account.</p>
-                            <p>Other people with access to this browser profile may also be able to view your information. Clearing browser data may remove it.</p>
-                        </template>
-                        <p v-else>In this version, some of the information you enter is sent to the RenalPlate team’s test server and some is kept in this browser. How the server keeps it has not been confirmed yet.</p>
+                        <!-- DH-SPEC-001 §12: the words for the mode this build is really in -->
+                        <p v-for="line in storageCopy.beforeYouBegin" :key="line">{{ line }}</p>
                         <p>Nutrition reference values are estimates intended to support awareness and conversations with your care team. They are not personalised medical prescriptions.</p>
                     </div>
                     <div class="check" :class="{ 'check--error': understoodError }">
                         <input id="understood" v-model="understood" type="checkbox" :aria-invalid="understoodError ? 'true' : undefined"
                             aria-describedby="understood-error" @change="understoodError = ''">
                         <label for="understood">
-                            {{ dataInBrowser
-                                ? 'I understand that this is a prototype, my information is stored in this browser, and nutrition references are not medical prescriptions.'
-                                : 'I understand that this is a prototype, how my information is stored has not been confirmed, and nutrition references are not medical prescriptions.' }}
+                            {{ storageCopy.acknowledgement }}
                         </label>
                     </div>
                     <p id="understood-error" class="field-error" aria-live="polite">{{ understoodError }}</p>

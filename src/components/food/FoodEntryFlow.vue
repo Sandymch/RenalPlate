@@ -11,6 +11,7 @@ import RepeatHint from './RepeatHint.vue'
 import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../../services/recognition/index.js'
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
 import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
+import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
 import { api, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem } from '../../utils/foodDraft.js'
 import { validateFoodItem } from '../../utils/foodValidation.js'
@@ -478,7 +479,7 @@ onBeforeRouteLeave(guard)
                         </ul>
                         <p v-else class="photo-strip__stored">
                             <i class="pi pi-image" aria-hidden="true"></i>
-                            {{ original.photos.length }} {{ original.photos.length === 1 ? 'photo' : 'photos' }}. Photos are not stored in this demo.
+                            {{ original.photos.length }} {{ original.photos.length === 1 ? 'photo' : 'photos' }}. {{ PHOTOS_NOT_AVAILABLE }}
                         </p>
                     </template>
 

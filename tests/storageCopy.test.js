@@ -1,0 +1,32 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { STORAGE_COPY, storageMode, PHOTOS_NOT_AVAILABLE } from '../src/config/storageCopy.js'
+
+const all = (mode) => JSON.stringify(STORAGE_COPY[mode]).toLowerCase()
+const BANNED = ['secure', 'encrypted', 'fully synced', 'all your data is synced', 'hipaa', 'compliant', 'delete your account',
+    'deletes your account', 'calculated from your photo', 'calculates nutrition', 'medically reviewed', 'test server']
+
+test('mode: demo, browser, cloud only when verified', () => {
+    assert.equal(storageMode({ inDemo: true, dataInBrowser: false, cloudVerified: true }), 'demo')
+    assert.equal(storageMode({ inDemo: false, dataInBrowser: true, cloudVerified: true }), 'browser')
+    assert.equal(storageMode({ inDemo: false, dataInBrowser: false, cloudVerified: false }), 'cloud-pending')
+    assert.equal(storageMode({ inDemo: false, dataInBrowser: false, cloudVerified: true }), 'cloud')
+})
+
+test('approved wording (DH-SPEC-001 §12) and no overclaims in any mode', () => {
+    assert.equal(STORAGE_COPY.browser.summary, 'Your information is stored in this browser. It is not synchronised to an online account.')
+    assert.equal(STORAGE_COPY.browser.deleteLabel, 'Delete my local data')
+    assert.equal(STORAGE_COPY.cloud.deleteLabel, 'Clear local data')
+    assert.match(STORAGE_COPY.cloud.deleteText, /does not delete your online account or cloud-stored records/)
+    assert.equal(STORAGE_COPY.demo.label, 'Demo mode · Fictional sample data')
+    assert.equal(STORAGE_COPY.demo.resetText, 'This restores the fictional sample data to its starting state.')
+    for (const mode of Object.keys(STORAGE_COPY)) {
+        for (const word of BANNED) assert.ok(!all(mode).includes(word), `${mode}: ${word}`)
+    }
+    // cloud modes still say which health details stay in this browser (§12.2)
+    assert.ok(STORAGE_COPY.cloud.facts.some((f) => /only in this browser/.test(f.text)))
+    assert.ok(STORAGE_COPY['cloud-pending'].facts.some((f) => /only in this browser/.test(f.text)))
+    // nothing in pending mode claims cloud saving works
+    assert.ok(!/is saved to|are saved to|saved with your account/i.test(all('cloud-pending')))
+    assert.ok(!/demo/i.test(PHOTOS_NOT_AVAILABLE))
+})

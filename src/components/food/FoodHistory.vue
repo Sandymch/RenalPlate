@@ -1,4 +1,5 @@
 <script setup>
+import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import GlassCard from '../ui/GlassCard.vue'
@@ -297,7 +298,7 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
                                 <div v-if="photosOf(record).length" class="history-entry__photos">
                                     <img v-for="(p, k) in storedPhotos(record).slice(0, 2)" :key="p.id" :src="p.url"
                                         :alt="`Food photo ${k + 1}`" width="36" height="36" loading="lazy">
-                                    <span v-if="!storedPhotos(record).length" class="history-entry__note">Photos are not stored in this demo.</span>
+                                    <span v-if="!storedPhotos(record).length" class="history-entry__note">{{ PHOTOS_NOT_AVAILABLE }}</span>
                                     <span v-else-if="photosOf(record).length > 2" class="history-entry__note">+{{ photosOf(record).length - 2 }}</span>
                                 </div>
                                 <button class="secondary history-entry__edit" type="button" :aria-label="editLabel(record)"

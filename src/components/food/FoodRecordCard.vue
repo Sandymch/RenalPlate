@@ -1,4 +1,5 @@
 <script setup>
+import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
 import { computed } from 'vue'
 import { recordTotals } from '../../services/foodTotals.js'
 import { formatKcal, formatGrams, plural } from '../../utils/format.js'
@@ -52,7 +53,7 @@ function totalText(t, format, unit, word) {
                 <i v-else class="pi pi-image" aria-hidden="true"></i>
             </li>
             <li v-if="missingPhotos" class="photo-strip__note">
-                {{ missingPhotos === photos.length ? 'Photos are not stored in this demo.' : 'Some photo previews are not available.' }}
+                {{ missingPhotos === photos.length ? PHOTOS_NOT_AVAILABLE : 'Some photo previews are not available.' }}
             </li>
         </ul>
 
