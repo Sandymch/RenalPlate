@@ -5,7 +5,7 @@ import {
   signOut,
 } from 'firebase/auth'
 
-import { auth } from '../firebase/init.js'
+import { getFirebaseAuth } from '../firebase/init.js'
 import { ApiError } from './errors.js'
 
 function accountResponse(user) {
@@ -79,6 +79,8 @@ async function run(operation) {
 }
 
 export function createFirebaseAuthApi() {
+  const auth = getFirebaseAuth()
+
   return {
     available: true,
 
