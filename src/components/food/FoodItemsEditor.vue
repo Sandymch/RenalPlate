@@ -2,9 +2,10 @@
 import { formatKcal } from '../../utils/format.js'
 import { nextTick } from 'vue'
 import { FOOD_UNITS } from '../../config/foodUnits.js'
-import { blankItem, onFieldEdited, confirmItemCheck, setEnergyText, setEnergyUnit } from '../../utils/foodDraft.js'
+import { blankItem, onFieldEdited, confirmItemCheck, setEnergyText, setEnergyUnit, setExploreChanges } from '../../utils/foodDraft.js'
 import { ENERGY_UNITS, kjToKcal, parseEnergyNumber, formatEnergyInput } from '../../utils/energyUnits.js'
 import SuggestionPanel from './SuggestionPanel.vue'
+import ExploreSourcePanel from './ExploreSourcePanel.vue'
 
 /**
  * Review foods & portions: the editable food list shared by Manual Log, Food Photo and
@@ -105,15 +106,20 @@ const describedBy = (item, i, field, errors, checks) => [
                 <SuggestionPanel v-if="item.ai" :item="item" :name-input-id="fieldId(item, 'name')"
                     :amount-input-id="fieldId(item, 'quantity')" @choose="(name) => chooseName(item, name)" />
 
+                <ExploreSourcePanel v-if="item.explore" :item="item" :error="err(errors, i, 'exploreChanges')"
+                    @answer="(a) => setExploreChanges(item, a)" />
+
                 <div v-if="item.needsCheck" class="check-banner" role="status">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>
                     <span>
                         {{ item.needsCheck === 'values'
                             ? 'The amount changed. Check that the energy and protein values match the new amount.'
-                            : 'Check this portion. The amount is a suggestion.' }}
+                            : item.needsCheck === 'modified'
+                                ? 'You changed this food. Check that the energy and protein values match what you ate.'
+                                : 'Check this portion. The amount is a suggestion.' }}
                     </span>
                     <button class="secondary" type="button" @click="confirmItemCheck(item)">
-                        {{ item.needsCheck === 'values' ? 'Values are right' : 'Portion is right' }}
+                        {{ item.needsCheck === 'portion' ? 'Portion is right' : 'Values are right' }}
                     </button>
                 </div>
 

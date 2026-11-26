@@ -136,6 +136,12 @@ function backToLog() {
     else router.push({ query: returnQuery(selectedDate.value) })
 }
 
+// Add to Food Log from Explore (DH-REC-001 §12): Cancel returns to that food, nothing is recorded
+function backToExplore() {
+    const item = String(route.query.item ?? '')
+    router.push(item ? `/explore/${encodeURIComponent(item)}` : '/explore')
+}
+
 const viewLinks = computed(() => {
     const date = isCalendarDate(String(route.query.date ?? '')) ? { date: route.query.date } : {}
     return { daily: { query: date }, history: { query: { view: 'history', ...date } } }
@@ -207,6 +213,8 @@ watch(() => route.query, (q, old) => {
 
             <FoodEntryFlow v-if="mode === 'manual' || mode === 'photo'" :key="mode" :date="selectedDate" :method="mode"
                 @cancel="backToLog" @saved="onSaved" />
+            <FoodEntryFlow v-else-if="mode === 'explore'" :key="`explore-${route.query.item}`" :date="selectedDate" method="explore"
+                :explore-item-id="String(route.query.item ?? '')" @cancel="backToExplore" @saved="onSaved" />
             <FoodEntryFlow v-else-if="mode === 'edit'" :key="route.query.edit" :date="selectedDate"
                 :record-id="String(route.query.edit)" @cancel="backToLog" @saved="onSaved" @deleted="onDeleted" />
 

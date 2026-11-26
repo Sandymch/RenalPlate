@@ -97,8 +97,12 @@ export function validateFoodItem(raw = {}, index = 0) {
     if (raw.needsCheck) {
         errors[key('needsCheck')] = raw.needsCheck === 'values'
             ? 'The amount changed. Check the energy and protein values.'
-            : 'Check this portion.'
+            : raw.needsCheck === 'modified'
+                ? 'You changed the ingredients. Check the energy and protein values.'
+                : 'Check this portion.'
     }
+    // a food from Explore needs the ingredient-changes answer (DH-REC-001 §12.4); never saved
+    if (raw.explore && !raw.explore.changes) errors[key('exploreChanges')] = 'Choose an answer.'
 
     const value = {
         id: raw.id ?? null,

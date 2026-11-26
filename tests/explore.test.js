@@ -102,3 +102,53 @@ test('saving fails loudly when the browser refuses', () => {
     const s = { getItem: () => null, setItem: () => { throw new Error('quota') } }
     assert.throws(() => saveFood(s, 'a', { key: SAVED_FOODS_KEY }))
 })
+
+import { exploreDraftItem, applyServings, setExploreChanges, onFieldEdited, toRecordItem } from '../src/utils/foodDraft.js'
+import { validateFoodItem } from '../src/utils/foodValidation.js'
+const egg = SAMPLE_ITEMS.find((i) => i.id === 'sample-recipe-tomato-egg') // 14 g, 420 kcal
+
+test('Explore draft: one serving prefilled, explore data never saved (§12.2, §12.6)', () => {
+    const d = exploreDraftItem(egg)
+    assert.equal(d.name, 'Tomato and egg stir-fry with rice')
+    assert.deepEqual([d.quantity, d.unit, d.energyKcal, d.proteinG], ['1', 'serving', '420', '14'])
+    assert.equal(d.explore.changes, null)
+    assert.ok(!('explore' in toRecordItem(d)))
+    assert.equal(validateFoodItem(d, 0).errors['items-0-exploreChanges'], 'Choose an answer.')
+})
+
+test('servings: verified per-serving values times servings, one decimal; only for "serving"', () => {
+    const d = exploreDraftItem(egg)
+    d.quantity = '0.5'; onFieldEdited(d, 'quantity')
+    assert.deepEqual([d.energyKcal, d.proteinG, d.needsCheck], ['210', '7', null])
+    d.quantity = '1.333'; onFieldEdited(d, 'quantity')
+    assert.deepEqual([d.energyKcal, d.proteinG], ['559.9', '18.7'])
+    d.quantity = 'abc'; onFieldEdited(d, 'quantity')
+    assert.equal(d.energyKcal, '559.9') // nothing calculated from an unclear amount
+    d.quantity = '200'; d.unit = 'g'; onFieldEdited(d, 'unit')
+    assert.equal(d.needsCheck, 'values') // serving basis unclear: the user checks the values
+})
+
+test('ingredient changes: Yes stops the maths and asks for a check; No restores the verified values', () => {
+    const d = exploreDraftItem(egg)
+    setExploreChanges(d, 'yes')
+    assert.equal(d.needsCheck, 'modified')
+    assert.match(validateFoodItem(d, 0).errors['items-0-needsCheck'], /changed the ingredients/)
+    d.quantity = '2'; onFieldEdited(d, 'quantity')
+    assert.deepEqual([d.energyKcal, d.proteinG, d.needsCheck], ['420', '14', 'modified'])
+    d.proteinG = ''; onFieldEdited(d, 'proteinG')
+    assert.equal(d.needsCheck, null)
+    assert.equal(validateFoodItem(d, 0).value.proteinG, null) // unknown stays missing, never 0
+    setExploreChanges(d, 'no')
+    assert.deepEqual([d.energyKcal, d.proteinG, d.explore.valuesEdited], ['840', '28', false])
+})
+
+test('typing own values stops recalculation', () => {
+    const d = exploreDraftItem(egg)
+    setExploreChanges(d, 'no')
+    d.energyKcal = '400'; onFieldEdited(d, 'energyKcal')
+    d.quantity = '2'; onFieldEdited(d, 'quantity')
+    assert.equal(d.energyKcal, '400')
+    assert.equal(d.needsCheck, 'values')
+    applyServings(d)
+    assert.equal(d.energyKcal, '400')
+})

@@ -16,6 +16,8 @@
 import { validateFoodItem } from './foodValidation.js'
 import { isEnergyUnit, kjToKcal, parseEnergyNumber, formatEnergyInput } from './energyUnits.js'
 
+const round1 = (n) => Math.round(n * 10) / 10
+
 let counter = 0
 const nextKey = () => `draft-${Date.now().toString(36)}-${(counter += 1)}`
 
@@ -49,6 +51,65 @@ export function draftFromItem(item) {
     return markBasis(draft)
 }
 
+/**
+ * A food from Explore (DH-REC-001 §12; D-134). One documented serving is prefilled with its
+ * verified per-serving values. `explore` keeps those values for the serving maths and is UI only:
+ * it is never sent to the API (toRecordItem), so the saved record holds the values as a snapshot.
+ *   explore.changes: null (not answered) | 'no' | 'yes'
+ *   explore.valuesEdited: the user typed their own energy or protein, so nothing is recalculated
+ */
+export function exploreDraftItem(source) {
+    const draft = {
+        ...blankItem(),
+        name: source.title,
+        quantity: '1',
+        unit: 'serving',
+        energyKcal: String(source.energyKcal),
+        energyText: String(source.energyKcal),
+        proteinG: String(source.proteinG),
+        explore: {
+            id: source.id, version: source.version ?? null, type: source.type, title: source.title,
+            servingDescription: source.servingDescription, energyKcal: source.energyKcal, proteinG: source.proteinG,
+            sample: source.status === 'sample', changes: null, valuesEdited: false,
+        },
+    }
+    return markBasis(draft)
+}
+
+/**
+ * Verified per-serving values times the servings the user typed (§12.2, §12.3): plain
+ * multiplication, one decimal as stored. Only while the unit is "serving", the amount is a
+ * number above 0, the food was not changed and the user has not typed their own values.
+ * Otherwise nothing is calculated and the usual "Check values" flag applies.
+ */
+export function applyServings(item) {
+    const ex = item.explore
+    if (!ex || ex.changes === 'yes' || ex.valuesEdited || item.unit !== 'serving') return item
+    const raw = text(item.quantity).trim()
+    const servings = Number(raw)
+    if (raw === '' || !Number.isFinite(servings) || servings <= 0) return item
+    const kcal = round1(ex.energyKcal * servings)
+    item.energyKcal = String(kcal)
+    item.energyText = item.energyUnit === 'kJ' ? formatEnergyInput(kcal, 'kJ') : String(kcal)
+    item.proteinG = String(round1(ex.proteinG * servings))
+    item.needsCheck = null
+    return markBasis(item)
+}
+
+/** The answer to "Did you make any changes…?" (§12.4). */
+export function setExploreChanges(item, answer) {
+    if (!item.explore || !['no', 'yes'].includes(answer)) return item
+    item.explore.changes = answer
+    if (answer === 'yes') {
+        // the published values no longer count as verified for this meal: the user checks them
+        item.needsCheck = hasValues(item) ? 'modified' : null
+        return item
+    }
+    item.explore.valuesEdited = false
+    if (item.needsCheck === 'modified') item.needsCheck = null
+    return applyServings(item)
+}
+
 export const hasValues = (item) => text(item.energyKcal).trim() !== '' || text(item.proteinG).trim() !== ''
 
 export const portionChanged = (item) => Boolean(item.basis) &&
@@ -65,7 +126,7 @@ export function markBasis(item) {
  * the user confirms the portion.
  */
 export function refreshValuesCheck(item) {
-    if (item.needsCheck === 'portion') return item
+    if (item.needsCheck === 'portion' || item.needsCheck === 'modified') return item
     item.needsCheck = hasValues(item) && portionChanged(item) ? 'values' : null
     return item
 }
@@ -110,10 +171,12 @@ export function onFieldEdited(item, field) {
     item.confirmedChecks = item.confirmedChecks.filter((f) => f !== field)
     if (field === 'energyKcal' || field === 'proteinG') {
         // new values are entered for the current portion (only tracked once the item was checked)
-        if (item.needsCheck === 'values') item.needsCheck = null
+        if (item.needsCheck === 'values' || item.needsCheck === 'modified') item.needsCheck = null
+        if (item.explore) item.explore.valuesEdited = true // the user's own numbers: never recalculated
         if (item.basis) markBasis(item)
     } else if (field === 'quantity' || field === 'unit') {
         refreshValuesCheck(item)
+        applyServings(item)
     }
     return item
 }

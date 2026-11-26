@@ -9,6 +9,7 @@
  */
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { localToday } from '../utils/dates.js'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import { findExploreItem } from '../services/explore/index.js'
 import { EXPLORE_CATEGORIES, isSample } from '../services/explore/catalog.js'
@@ -197,16 +198,22 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                 </dl>
             </section>
 
-            <!-- 10. save (REC-C); Add to Food Log follows in REC-D -->
+            <!-- 10. save (REC-C) and Add to Food Log (REC-D): different things, never combined -->
             <section class="block glass actions" aria-labelledby="explore-actions">
                 <h2 id="explore-actions" class="sr-only">Actions</h2>
-                <button type="button" :class="['secondary', 'save-toggle', { 'is-saved': saved }]" aria-label="Save for later"
-                    :aria-pressed="saved ? 'true' : 'false'" @click="onToggle">
-                    <i :class="['pi', saved ? 'pi-bookmark-fill' : 'pi-bookmark']" aria-hidden="true"></i>
-                    {{ saved ? 'Saved for later' : 'Save for later' }}
-                </button>
+                <div class="actions__buttons">
+                    <RouterLink class="primary" :to="{ path: '/meal-records', query: { date: localToday(), mode: 'new', method: 'explore', item: item.id } }">
+                        <i class="pi pi-plus" aria-hidden="true"></i>
+                        Add to Food Log
+                    </RouterLink>
+                    <button type="button" :class="['secondary', 'save-toggle', { 'is-saved': saved }]" aria-label="Save for later"
+                        :aria-pressed="saved ? 'true' : 'false'" @click="onToggle">
+                        <i :class="['pi', saved ? 'pi-bookmark-fill' : 'pi-bookmark']" aria-hidden="true"></i>
+                        {{ saved ? 'Saved for later' : 'Save for later' }}
+                    </button>
+                </div>
                 <p :class="['actions__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}</p>
-                <p class="muted note">Saving keeps this food in Explore for you. It does not add anything to your Food Log.</p>
+                <p class="muted note">Saving keeps this food in Explore for you. It does not add anything to your Food Log. Add to Food Log lets you check the date, amount and nutrition before anything is saved.</p>
             </section>
         </article>
     </ScreenLayout>
@@ -395,6 +402,12 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
 .save-toggle.is-saved {
     border-color: var(--rp-lavender);
     background: var(--rp-lavender-soft);
+}
+
+.actions__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
 }
 
 .actions__feedback {

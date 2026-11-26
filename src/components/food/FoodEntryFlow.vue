@@ -13,7 +13,8 @@ import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/
 import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
 import { api, ApiError } from '../../api/index.js'
-import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem } from '../../utils/foodDraft.js'
+import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
+import { findExploreItem } from '../../services/explore/index.js'
 import { validateFoodItem } from '../../utils/foodValidation.js'
 import { localToday, isCalendarDate, isFutureDate } from '../../utils/dates.js'
 import { formatLongDate, formatShortDate } from '../../utils/format.js'
@@ -31,6 +32,7 @@ const props = defineProps({
     date: { type: String, required: true }, // local calendar date of the log (D-073)
     method: { type: String, default: 'manual' }, // 'manual' | 'photo' (add only)
     recordId: { type: String, default: null }, // set when editing a saved record
+    exploreItemId: { type: String, default: null }, // method 'explore': the Explore food to add (DH-REC-001 §12)
 })
 const emit = defineEmits(['cancel', 'saved', 'deleted'])
 
@@ -41,8 +43,12 @@ const isEdit = computed(() => Boolean(props.recordId))
 // ---- the draft ----
 const entryDate = ref(props.date)
 const isPhoto = !props.recordId && props.method === 'photo'
+// Add to Food Log from Explore (REC-D6): the existing review flow with one documented serving
+// prefilled; nothing is saved before Confirm and save. Only items through the publication gate.
+const isExplore = !props.recordId && props.method === 'explore'
+const exploreSource = isExplore ? findExploreItem(String(props.exploreItemId ?? '')) : null
 // the photo path starts with no food items: they come from the demo suggestions or the user
-const items = ref(props.recordId || isPhoto ? [] : [blankItem()])
+const items = ref(props.recordId || isPhoto ? [] : isExplore ? (exploreSource ? [exploreDraftItem(exploreSource)] : []) : [blankItem()])
 const photos = ref([]) // in memory for this draft only (D-075)
 const signature = () => `${entryDate.value}|${photos.value.map((p) => p.id).join(',')}|${draftSignature(items.value)}`
 const initialSignature = ref(signature())
@@ -51,7 +57,7 @@ const isDirty = computed(() => signature() !== initialSignature.value)
 // ---- the saved record (edit) ----
 const original = ref(null)
 const recordLoading = ref(Boolean(props.recordId))
-const recordError = ref('')
+const recordError = ref(isExplore && !exploreSource ? 'This food is not available in Explore.' : '')
 
 async function loadRecord() {
     recordLoading.value = true
@@ -72,7 +78,8 @@ async function loadRecord() {
     }
 }
 
-const recordMethod = computed(() => (isEdit.value ? original.value?.method ?? 'manual' : props.method))
+// Explore foods are saved as manual entries: the record contract has no Explore source yet (§12.6)
+const recordMethod = computed(() => (isEdit.value ? original.value?.method ?? 'manual' : isExplore ? 'manual' : props.method))
 
 // ---- validation ----
 const attempted = ref(false)
@@ -88,7 +95,7 @@ const steps = computed(() => (!isEdit.value && props.method === 'photo'
 const step = computed(() => (steps.value.some((s) => s.key === route.query.step) ? route.query.step : steps.value[0].key))
 const stepIndex = computed(() => steps.value.findIndex((s) => s.key === step.value))
 
-const title = computed(() => (isEdit.value ? 'Edit record' : props.method === 'photo' ? 'Food photo' : 'Manual log'))
+const title = computed(() => (isEdit.value ? 'Edit record' : props.method === 'photo' ? 'Food photo' : isExplore ? 'Add from Explore' : 'Manual log'))
 const dateLabel = computed(() => formatLongDate(entryDate.value))
 const subtitle = computed(() => (isEdit.value ? `Logged for ${dateLabel.value}` : `For ${dateLabel.value}`))
 
@@ -418,7 +425,7 @@ onBeforeRouteLeave(guard)
 
 <template>
     <div class="entry-flow">
-        <GlassCard :icon="isEdit ? 'pi-file-edit' : (isPhoto ? 'pi-camera' : 'pi-pencil')" :title="title" :subtitle="subtitle">
+        <GlassCard :icon="isEdit ? 'pi-file-edit' : (isPhoto ? 'pi-camera' : isExplore ? 'pi-compass' : 'pi-pencil')" :title="title" :subtitle="subtitle">
             <p v-if="recordLoading" class="info-bar" role="status">
                 <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
                 <span>Loading this record…</span>
@@ -426,7 +433,7 @@ onBeforeRouteLeave(guard)
             <div v-else-if="recordError" class="info-bar info-bar--error" role="alert">
                 <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
                 <span>{{ recordError }}</span>
-                <button class="secondary" type="button" @click="emit('cancel')">Back to Food Log</button>
+                <button class="secondary" type="button" @click="emit('cancel')">{{ isExplore ? 'Back to Explore' : 'Back to Food Log' }}</button>
             </div>
 
             <template v-else>
@@ -512,6 +519,13 @@ onBeforeRouteLeave(guard)
                         </template>
                     </div>
 
+                    <!-- Explore: the user confirms the date the food was eaten (§12.1) -->
+                    <div v-if="isExplore" class="date-row">
+                        <label class="date-row__label" for="explore-log-date">Date eaten</label>
+                        <input id="explore-log-date" type="date" :value="entryDate" :max="today" aria-describedby="explore-log-date-hint" @change="onDateInput">
+                        <p id="explore-log-date-hint" class="date-row__hint">Pick a past date or today.</p>
+                    </div>
+
                     <h2 id="foods-heading" class="step-title" tabindex="-1">Review foods &amp; portions</h2>
 
                     <RepeatHint v-for="g in repeatGroups" :key="g.signature" :group="g" @keep="keepRepeats" @remove="removeRepeat" />
@@ -544,7 +558,11 @@ onBeforeRouteLeave(guard)
                     <ul v-if="photos.length" class="photo-strip" aria-label="Your photos">
                         <li v-for="(photo, i) in photos" :key="photo.id"><img :src="photo.url" :alt="`Food photo ${i + 1}`" width="56" height="56"></li>
                     </ul>
-                    <h2 class="step-title">Nutrition review</h2>
+                    <template v-if="isExplore">
+                        <h2 class="step-title">Review your food</h2>
+                        <p class="step-intro">Check the date, amount and nutrition information before saving.</p>
+                    </template>
+                    <h2 v-else class="step-title">Nutrition review</h2>
                     <p v-if="context.loading" class="info-bar" role="status">
                         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
                         <span>Preparing your review…</span>
@@ -861,6 +879,11 @@ onBeforeRouteLeave(guard)
 .step-title {
     margin: 0 0 0.75rem;
     font-size: 1.125rem;
+}
+
+.step-intro {
+    margin: -0.375rem 0 0.875rem;
+    color: var(--rp-text);
 }
 
 .error-summary {
