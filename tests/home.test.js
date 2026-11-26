@@ -43,7 +43,7 @@ test('goalSourceInfo: same rules as the Food Log goal card', () => {
 
 test('goalNutrientText: values, ranges, and a reason instead of an invented number', () => {
     assert.deepEqual(goalNutrientText({ protein: { kind: 'value', value: 40 } }, 'protein'), { value: '40', unit: 'g', isRange: false })
-    assert.deepEqual(goalNutrientText({ energy: { kind: 'range', min: 1557, max: 1669 } }, 'energy'), { value: '1557–1669', unit: 'kcal', isRange: true })
+    assert.deepEqual(goalNutrientText({ energy: { kind: 'range', min: 1557, max: 1669 } }, 'energy'), { value: '1,557–1,669', unit: 'kcal', isRange: true })
     assert.deepEqual(goalNutrientText({ sourceType: 'care_team', protein: { kind: 'none' } }, 'protein'), { missing: 'Not provided by care team' })
     assert.deepEqual(goalNutrientText({ sourceType: 'calculated', protein: { kind: 'pending' } }, 'protein'), { missing: 'Pending confirmation' })
     assert.deepEqual(goalNutrientText({ sourceType: 'custom', energy: null }, 'energy'), { missing: 'No energy goal in your current plan' })
@@ -53,11 +53,11 @@ test('goalTarget: names the target by source, keeps ranges and single values as 
     const { goalTarget } = await import('../src/utils/goalDisplay.js')
     const calc = { sourceType: 'calculated', energy: { kind: 'range', min: 1500, max: 2100 }, protein: { kind: 'value', value: 48 } }
     assert.equal(goalTarget(calc, 'energy').label, 'Reference range')
-    assert.equal(goalTarget(calc, 'energy').text, '1500–2100 kcal/day')
+    assert.equal(goalTarget(calc, 'energy').text, '1,500–2,100 kcal/day')
     assert.equal(goalTarget(calc, 'protein').text, '48 g/day')
     assert.equal(goalTarget(calc, 'protein').label, 'Reference target')
     const care = { sourceType: 'care_team', energy: { kind: 'value', value: 1800 }, protein: { kind: 'none' } }
-    assert.deepEqual(goalTarget(care, 'energy'), { label: 'Selected goal', value: '1800', unit: 'kcal', text: '1800 kcal/day', isRange: false, calculated: false })
+    assert.deepEqual(goalTarget(care, 'energy'), { label: 'Selected goal', value: '1,800', unit: 'kcal', text: '1,800 kcal/day', isRange: false, calculated: false })
     assert.deepEqual(goalTarget(care, 'protein'), { missing: 'Not provided by care team' })
     assert.deepEqual(goalTarget(null, 'energy'), { missing: 'No nutrition goal selected.' })
 })
@@ -90,4 +90,23 @@ test('G1/G2 calculated goal: protein "Not set by this tool", never 0, no compari
     assert.deepEqual(goalTarget(plan, 'protein'), { missing: 'Not set by this tool' })
     assert.equal(referenceComparison(plan, 'protein', { sum: 60, knownItems: 2, missingItems: 0 }), null)
     assert.equal(referenceComparison(plan, 'energy', { sum: 1800, knownItems: 2, missingItems: 0 }).position, 'within')
+})
+
+test('number formatting (D-133): thousands separators for display, rounding first, stored values unchanged', async () => {
+    const { formatKcal, formatGrams, formatKg, energyText, proteinText } = await import('../src/utils/format.js')
+    assert.equal(formatKcal(1500), '1,500')
+    assert.equal(formatKcal(2100), '2,100')
+    assert.equal(formatKcal(1499.6), '1,500')
+    assert.equal(formatKcal(950), '950')
+    assert.equal(formatKcal(0), '0')
+    assert.equal(formatGrams(48), '48')
+    assert.equal(formatGrams(44.49), '44.5')
+    assert.equal(formatGrams(1234.56), '1,234.6')
+    assert.equal(formatGrams(0), '0')
+    assert.equal(formatKg(60), '60')
+    const range = { kind: 'range', min: 1500, max: 2100 }
+    assert.equal(energyText(range), '1,500–2,100')
+    assert.deepEqual(range, { kind: 'range', min: 1500, max: 2100 }) // not modified
+    assert.equal(energyText({ kind: 'none' }), null) // missing stays missing, never "0"
+    assert.equal(proteinText({ kind: 'value', value: 49.6 }), '49.6')
 })

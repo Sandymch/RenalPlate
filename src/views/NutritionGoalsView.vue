@@ -25,7 +25,7 @@ import { createUuid } from '../utils/id.js'
 import ReferenceState from '../components/goals/ReferenceState.vue'
 import { localToday } from '../utils/dates.js'
 import {
-    energyText, proteinText, formatKg, formatExchanges, formatDate, formatDateTime, formatTimestampDate,
+    energyText, proteinText, formatKcal, formatGrams, formatKg, formatExchanges, formatDate, formatDateTime, formatTimestampDate,
     nutrientStatusText, SOURCE_LABELS,
 } from '../utils/format.js'
 
@@ -390,7 +390,7 @@ const selectedCare = computed(() => careChoices.value.find((r) => r.id === selec
 
 function careChoiceLabel(record, index) {
     const values = [
-        record.energyKcal != null ? `${record.energyKcal} kcal` : null,
+        record.energyKcal != null ? `${formatKcal(record.energyKcal)} kcal` : null,
         record.proteinG != null ? `${record.proteinG} g protein` : null,
     ].filter(Boolean).join(', ')
     return `${formatDate(record.recommendedOn)} · ${values}${index === 0 ? ' (newest)' : ''}`
@@ -419,8 +419,8 @@ const goalOptions = computed(() => {
         {
             value: 'care_team',
             title: 'Care team recommendation',
-            energy: care?.energyKcal != null ? String(care.energyKcal) : null,
-            protein: care?.proteinG != null ? String(care.proteinG) : null,
+            energy: care?.energyKcal != null ? formatKcal(care.energyKcal) : null,
+            protein: care?.proteinG != null ? formatGrams(care.proteinG) : null,
             proteinNote: care && care.proteinG == null ? 'Not provided by care team' : null,
             energyNote: care && care.energyKcal == null ? 'Not provided by care team' : null,
             meta: care ? `Recommended on ${formatDate(care.recommendedOn)}` : '',
@@ -436,8 +436,8 @@ const goalOptions = computed(() => {
             value: 'custom',
             sourceVersion: custom ? (custom.version ?? 1) : null,
             title: 'Your own goal',
-            energy: custom ? String(custom.energyKcal) : null,
-            protein: custom ? String(custom.proteinG) : null,
+            energy: custom ? formatKcal(custom.energyKcal) : null,
+            protein: custom ? formatGrams(custom.proteinG) : null,
             meta: custom ? `User-defined · saved ${formatTimestampDate(custom.updatedAt)}` : '',
             disabledReason: custom ? '' : 'Add your own goal first.',
             isCurrent: Boolean(custom && active?.sourceType === 'custom' &&
@@ -891,8 +891,8 @@ function historyLine(plan, nutrient) {
                                             </button>
                                         </div>
                                         <p class="tabular">
-                                            Energy: {{ record.energyKcal != null ? `${record.energyKcal} kcal/day` : 'Not provided' }}
-                                            · Protein: {{ record.proteinG != null ? `${record.proteinG} g/day` : 'Not provided' }}
+                                            Energy: {{ record.energyKcal != null ? `${formatKcal(record.energyKcal)} kcal/day` : 'Not provided' }}
+                                            · Protein: {{ record.proteinG != null ? `${formatGrams(record.proteinG)} g/day` : 'Not provided' }}
                                         </p>
                                         <p v-if="record.note" class="record__note">{{ record.note }}</p>
                                     </li>
@@ -966,11 +966,11 @@ function historyLine(plan, nutrient) {
                                     <dl class="reference-values">
                                         <div class="value-tile">
                                             <dt class="value-tile__label">Energy</dt>
-                                            <dd class="value-tile__value tabular">{{ customGoal.energyKcal }} <small>kcal/day</small></dd>
+                                            <dd class="value-tile__value tabular">{{ formatKcal(customGoal.energyKcal) }} <small>kcal/day</small></dd>
                                         </div>
                                         <div class="value-tile">
                                             <dt class="value-tile__label">Protein</dt>
-                                            <dd class="value-tile__value tabular">{{ customGoal.proteinG }} <small>g/day</small></dd>
+                                            <dd class="value-tile__value tabular">{{ formatGrams(customGoal.proteinG) }} <small>g/day</small></dd>
                                             <dd class="value-tile__source">About {{ formatExchanges(customGoal.proteinG) }} exchanges (7 g each)</dd>
                                         </div>
                                     </dl>

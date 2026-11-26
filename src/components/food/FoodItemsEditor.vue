@@ -1,8 +1,10 @@
 <script setup>
+import { formatKcal } from '../../utils/format.js'
 import { nextTick } from 'vue'
 import { FOOD_UNITS } from '../../config/foodUnits.js'
 import { blankItem, onFieldEdited, confirmItemCheck, setEnergyText, setEnergyUnit } from '../../utils/foodDraft.js'
 import { ENERGY_UNITS, kjToKcal, parseEnergyNumber, formatEnergyInput } from '../../utils/energyUnits.js'
+import SuggestionPanel from './SuggestionPanel.vue'
 
 /**
  * Review foods & portions: the editable food list shared by Manual Log, Food Photo and
@@ -30,6 +32,13 @@ function energyTyped(item, value) {
 }
 const energyUnitChanged = (item, unit) => setEnergyUnit(item, unit)
 
+// an AI suggestion: keeping the suggested name or picking an alternative confirms it (DH-SPEC-002 §4.3)
+function chooseName(item, name) {
+    item.name = name
+    item.nameConfirmed = true
+    onFieldEdited(item, 'name')
+}
+
 /** In kJ mode, the kcal amount that will be saved (one decimal, as validation stores it). */
 function savedKcal(item) {
     if (item.energyUnit !== 'kJ') return null
@@ -43,7 +52,7 @@ function checkText(checks, item, i, field) {
     if (!text || field !== 'energyKcal' || item.energyUnit !== 'kJ') return text
     const kj = parseEnergyNumber(item.energyText)
     if (kj === null) return text
-    return `${item.energyText.trim()} kJ (about ${Math.round(kjToKcal(kj))} kcal) for one item is high. Is this right?`
+    return `${item.energyText.trim()} kJ (about ${formatKcal(kjToKcal(kj))} kcal) for one item is high. Is this right?`
 }
 
 function keepValue(item, field) {
@@ -85,12 +94,16 @@ const describedBy = (item, i, field, errors, checks) => [
                 <div class="item-card__head">
                     <h3 :id="`${item.key}-title`" class="item-card__title">{{ item.name.trim() || `Food item ${i + 1}` }}</h3>
                     <span v-if="item.valueSource === 'demo_estimate'" class="tag tag--demo">Demo estimate</span>
+                    <span v-if="item.ai" class="item-card__photo">From photo {{ item.ai.photoNumber }}</span>
                     <button class="remove-button" type="button" :aria-label="`Remove ${item.name.trim() || `food item ${i + 1}`}`"
                         @click="removeItem(i)">
                         <i class="pi pi-trash" aria-hidden="true"></i>
                         <span>Remove</span>
                     </button>
                 </div>
+
+                <SuggestionPanel v-if="item.ai" :item="item" :name-input-id="fieldId(item, 'name')"
+                    :amount-input-id="fieldId(item, 'quantity')" @choose="(name) => chooseName(item, name)" />
 
                 <div v-if="item.needsCheck" class="check-banner" role="status">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>
@@ -225,8 +238,13 @@ const describedBy = (item, i, field, errors, checks) => [
     gap: 0.5rem;
 }
 
+.item-card__photo {
+    color: var(--rp-muted);
+    font-size: 0.8125rem;
+}
+
 .item-card__title {
-    flex: 1;
+    flex: 1 1 12rem;
     min-width: 0;
     margin: 0;
     font-size: 1rem;
