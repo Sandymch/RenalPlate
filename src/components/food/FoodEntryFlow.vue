@@ -10,6 +10,7 @@ import AnalysisStatus from './AnalysisStatus.vue'
 import RepeatHint from './RepeatHint.vue'
 import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../../services/recognition/index.js'
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
+import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { api, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem } from '../../utils/foodDraft.js'
 import { validateFoodItem } from '../../utils/foodValidation.js'
@@ -285,7 +286,6 @@ const photoRefs = () => photos.value.map((p) => ({
 
 // the draft as numbers, the way it will be saved (empty stays null, 0 stays 0)
 const reviewItems = computed(() => items.value.map((d, i) => ({ ...validateFoodItem(d, i).value, key: d.key })))
-const demoAlerts = import.meta.env?.VITE_API_MODE !== 'http'
 
 // ---- save ----
 const saving = ref(false)
@@ -553,7 +553,7 @@ onBeforeRouteLeave(guard)
                         <button class="secondary" type="button" @click="loadContext">Try again</button>
                     </div>
                     <NutritionReview v-else :date="entryDate" :items="reviewItems" :records="context.records"
-                        :plan="context.plan" :dietary-needs="context.dietaryNeeds" :demo-alerts="demoAlerts"
+                        :plan="context.plan" :dietary-needs="context.dietaryNeeds" :reminder-rules="reminderRules" :allow-sample-rules="allowSampleRules"
                         :editing-id="isEdit ? recordId : null" @review-foods="backToItems" />
 
                     <div v-if="saveError" ref="saveErrorEl" class="error-summary save-error" role="alert" tabindex="-1">
