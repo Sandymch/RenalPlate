@@ -15,9 +15,11 @@ import {
 } from '@firebase/rules-unit-testing'
 
 import {
+    collection,
     deleteDoc,
     doc,
     getDoc,
+    getDocs,
     getDocFromServer,
     serverTimestamp,
     setDoc,
@@ -25,6 +27,7 @@ import {
     updateDoc,
 } from 'firebase/firestore'
 
+import { createFirestoreGoalApi } from '../src/api/firestoreGoalApi.js'
 import { createFirestoreProfileApi } from '../src/api/firestoreProfileApi.js'
 
 let environment
@@ -326,4 +329,88 @@ test('adapter reports committed data when refreshing the timestamp fails', async
     assert.equal(saved.meta.profileVersion, 1)
     assert.equal(saved.data.previousWeightUnknown, false)
     assert.ok(saved.data.updatedAt)
+})
+
+test('official goal pointers and history are owner-readable and backend-write-only', async () => {
+    const a = databaseFor('user-a')
+    const b = databaseFor('user-b')
+    const absent = await assertSucceeds(getDoc(doc(a, 'users/user-a')))
+    assert.equal(absent.exists(), false)
+    await environment.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore()
+        await setDoc(doc(db, 'users/user-a'), { activePlanId: 'older', version: 2 })
+        await setDoc(doc(db, 'users/user-b'), { unapproved: 'private' })
+        await setDoc(doc(db, 'users/user-a/goalPlans/older'), { effectiveAt: '2026-01-01T00:00:00Z', requestFingerprint: 'private' })
+        await setDoc(doc(db, 'users/user-a/goalPlans/newer'), { effectiveAt: '2026-01-02T00:00:00Z' })
+    })
+    await assertFails(getDoc(doc(b, 'users/user-a')))
+    await assertFails(getDoc(doc(b, 'users/user-b')))
+    await assertFails(getDocs(collection(b, 'users/user-a/goalPlans')))
+    await assertFails(updateDoc(doc(a, 'users/user-a'), { activePlanId: 'newer' }))
+    await assertFails(deleteDoc(doc(a, 'users/user-a/goalPlans/older')))
+    const adapter = createFirestoreGoalApi({
+        auth: { account: { value: { uid: 'user-a' } }, captureSession: () => ({ isCurrent: () => true }) },
+        getDb: () => a,
+    })
+    const { data } = await adapter.listGoalPlans()
+    assert.equal(data.activePlanId, 'older')
+    assert.deepEqual(data.items.map(({ id }) => id), ['newer', 'older'])
+    assert.ok(!('requestFingerprint' in data.items[1]))
+})
+
+test('goal source rules restrict UID, versions, fields, timestamps and deletion', async () => {
+    const a = databaseFor('user-a')
+    const b = databaseFor('user-b')
+    const path = 'users/user-a/careTeamRecommendations/one'
+    const data = { recommendedOn: '2026-01-01', proteinG: 40.5, version: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }
+    await assertFails(setDoc(doc(b, path), data))
+    await assertFails(setDoc(doc(a, path), { ...data, legacy: false }))
+    await assertFails(setDoc(doc(a, path), { ...data, version: 2 }))
+    await assertFails(setDoc(doc(a, path), { ...data, proteinG: null }))
+    await assertSucceeds(setDoc(doc(a, path), data))
+    await assertFails(getDoc(doc(b, path)))
+    await assertSucceeds(getDocs(collection(a, 'users/user-a/careTeamRecommendations')))
+    await assertFails(updateDoc(doc(a, path), { updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(a, path), { version: 2, createdAt: Timestamp.fromMillis(1), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(a, path), { version: 2, updatedAt: Timestamp.fromMillis(1) }))
+    await assertSucceeds(updateDoc(doc(a, path), { version: 2, note: 'Updated', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(a, path)))
+    const custom = 'users/user-a/settings/customGoal'
+    const { recommendedOn, ...targets } = data
+    await assertFails(setDoc(doc(a, custom), targets))
+    await assertSucceeds(setDoc(doc(a, custom), { ...targets, energyKcal: 1500 }))
+    await assertFails(getDoc(doc(b, custom)))
+    await assertFails(deleteDoc(doc(a, custom)))
+})
+
+test('goal adapter saves only validated fields and rejects stale edits', async () => {
+    const db = databaseFor('user-a')
+    const adapter = createFirestoreGoalApi({
+        auth: {
+            account: { value: { uid: 'user-a' } },
+            captureSession(uid) {
+                assert.equal(uid, 'user-a')
+                return { isCurrent: () => true }
+            },
+        },
+        getDb: () => db,
+    })
+    const edit = { uid: 'user-a', version: 0, timeZone: 'Asia/Taipei' }
+    await assert.rejects(adapter.putCustomGoal({ proteinG: '40' }, edit), { code: 'VALIDATION_FAILED' })
+    const body = { energyKcal: '1500', proteinG: '42.5' }
+    await assert.rejects(adapter.putCustomGoal({ ...body, legacy: true }, edit), { code: 'VALIDATION_FAILED' })
+    const { data: saved } = await adapter.putCustomGoal(body, edit)
+    assert.equal(saved.version, 1)
+    assert.ok(saved.updatedAt.endsWith('Z'))
+    assert.ok(!('legacy' in saved))
+    await assert.rejects(adapter.putCustomGoal(body, edit), { code: 'CONFLICT' })
+    const { data: changed } = await adapter.putCustomGoal({ ...body, note: 'new' }, { ...edit, version: 1 })
+    assert.equal(changed.version, 2)
+    assert.equal(changed.createdAt, saved.createdAt)
+    const { data: recommendation } = await adapter.createCareTeamRecommendation({
+        recommendedOn: '2026-01-01', proteinG: '40',
+    }, edit)
+    assert.equal(recommendation.recommendedOn, '2026-01-01')
+    const list = await adapter.listCareTeamRecommendations({ limit: 3 })
+    assert.equal(list.data.items[0].id, recommendation.id)
 })

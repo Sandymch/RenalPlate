@@ -103,3 +103,18 @@ test('failed edit preserves the published Auth name', async () => {
     await assert.rejects(api.setDisplayName('Unsaved', 'a'), { code: 'DISPLAY_NAME_SAVE_FAILED' })
     assert.equal(api.account.value.displayName, 'Original')
 })
+
+test('captured goal session checks Auth identity across asynchronous token acquisition', async () => {
+    const { api, select } = fixture()
+    let release
+    const getIdToken = () => new Promise((resolve) => { release = resolve })
+    const userA = select({ uid: 'a', getIdToken })
+    const session = api.captureSession('a')
+    const pending = assert.rejects(session.getIdToken(), { code: 'ACCOUNT_CHANGED' })
+    select({ uid: 'b' })
+    select(userA)
+    release('fixture')
+    await pending
+    assert.equal(session.isCurrent(), false)
+    api.dispose()
+})

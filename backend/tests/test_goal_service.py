@@ -1,4 +1,6 @@
 import copy
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import unittest
 from unittest.mock import patch
 
@@ -96,12 +98,12 @@ class GoalServiceTests(unittest.TestCase):
         self.db.documents["users/u1/settings/profile"] = self.profile
         self.request = {
             "requestId": "fe091644-fd1b-4cb8-875d-d927c6d49703",
-            "sourceType": "calculated", "expectedActivePlanId": None,
+            "sourceType": "calculated", "expectedActivePlanId": None, "timeZone": "UTC",
             "rulesVersion": "renalplate-reference-v1.2",
             "expectedProfileVersion": 1,
         }
         self.patcher = patch(
-            "goal_service.firestore.transactional", fake_transactional
+            "services.goal_service.firestore.transactional", fake_transactional
         )
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -135,7 +137,7 @@ class GoalServiceTests(unittest.TestCase):
             "recommendedOn": "2026-11-20", "note": "advice",
         }
         payload = {k: self.request[k] for k in (
-            "requestId", "expectedActivePlanId"
+            "requestId", "expectedActivePlanId", "timeZone"
         )}
         payload.update(sourceType="care_team", expectedSourceVersion=1,
                        sourceRef={"careTeamRecommendationId": "r1"})
@@ -150,7 +152,7 @@ class GoalServiceTests(unittest.TestCase):
             "note": "x" * 1000,
         }
         payload = {k: self.request[k] for k in (
-            "requestId", "expectedActivePlanId"
+            "requestId", "expectedActivePlanId", "timeZone"
         )}
         payload.update(sourceType="custom", expectedSourceVersion=1)
         plan, _ = self.confirm(payload)
@@ -167,6 +169,54 @@ class GoalServiceTests(unittest.TestCase):
         self.assertEqual(replayed_plan, original)
         self.assertEqual(self.db.documents["users/u1"]["activePlanId"], "newer-plan")
         self.assertEqual(len(self.db.read_paths), 1)
+
+    def test_missing_zone_requires_review_unless_replaying_a_legacy_request(self):
+        from services.goal_service import _request_fingerprint
+
+        legacy = {key: value for key, value in self.request.items() if key != "timeZone"}
+        with self.assertRaises(GoalServiceError) as error:
+            self.confirm(legacy)
+        self.assertEqual(error.exception.status_code, 422)
+        self.assertIn("timeZone", error.exception.field_errors)
+
+        plan, _ = self.confirm()
+        stored = self.db.documents["users/u1/goalPlans/" + plan["id"]]
+        stored["requestFingerprint"] = _request_fingerprint(ConfirmGoalRequest.model_validate(legacy))
+        self.assertEqual(self.confirm(legacy), (plan, True))
+
+    def test_zone_is_part_of_fingerprint(self):
+        self.confirm()
+        with self.assertRaises(GoalServiceError) as error:
+            self.confirm(self.request | {"timeZone": "Asia/Taipei"})
+        self.assertEqual(error.exception.status_code, 409)
+
+    def test_profile_date_near_midnight_is_checked_in_review_zone(self):
+        self.profile["weightMeasuredOn"] = "2026-11-26"
+        instant = datetime(2026, 11, 25, 19, tzinfo=timezone.utc)
+        with patch("services.goal_service.datetime") as clock:
+            clock.now.side_effect = lambda zone: instant.astimezone(zone)
+            with self.assertRaises(GoalServiceError) as error:
+                self.confirm(self.request | {"timeZone": "America/Los_Angeles"})
+            self.assertIn("weightMeasuredOn", error.exception.field_errors)
+            self.confirm(self.request | {"timeZone": "Asia/Taipei"})
+        self.assertEqual(self.profile["weightMeasuredOn"], "2026-11-26")
+
+    def test_melbourne_dst_and_invalid_source_dates(self):
+        from pydantic import ValidationError
+        from goal_schemas import CareTeamGoalInput
+
+        source = {"source": "care_team", "energyKcal": 1800, "recommendedOn": "2026-01-02"}
+        melbourne = ZoneInfo("Australia/Melbourne")
+        summer = datetime(2026, 1, 1, 13, 30, tzinfo=timezone.utc).astimezone(melbourne)
+        winter = datetime(2026, 7, 1, 13, 30, tzinfo=timezone.utc).astimezone(melbourne)
+        self.assertEqual(summer.day, 2)
+        self.assertEqual(winter.day, 1)
+        saved = CareTeamGoalInput.model_validate(source, context={"today": summer.date()})
+        self.assertEqual(saved.recommendedOn, "2026-01-02")
+        with self.assertRaises(ValidationError):
+            CareTeamGoalInput.model_validate(source | {"recommendedOn": "2026-02-30"}, context={"today": summer.date()})
+        with self.assertRaises(ValidationError):
+            CareTeamGoalInput.model_validate(source | {"recommendedOn": "2026-07-02"}, context={"today": winter.date()})
 
     def test_same_request_id_different_payload_rejected(self):
         self.confirm()
@@ -244,7 +294,7 @@ class GoalServiceTests(unittest.TestCase):
     def test_retry_exhaustion_returns_conflict(self):
         def exhausted(*args):
             raise ValueError("Attempts exhausted") from Aborted("Concurrent write")
-        with patch("goal_service.firestore.transactional", return_value=exhausted):
+        with patch("services.goal_service.firestore.transactional", return_value=exhausted):
             with self.assertRaises(GoalServiceError) as error:
                 self.confirm()
         self.assertEqual(error.exception.status_code, 409)

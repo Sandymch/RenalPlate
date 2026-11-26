@@ -1,9 +1,11 @@
 import importlib.util
+import os
 import sys
 import unittest
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
+from zoneinfo import ZoneInfoNotFoundError
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -44,7 +46,8 @@ previous_modules = {name: sys.modules.get(name) for name in test_modules}
 
 try:
     sys.modules.update(test_modules)
-    loader.exec_module(api_module)
+    with patch.dict(os.environ, {"GOAL_CORS_ORIGINS": "http://localhost:5173,http://127.0.0.1:5173"}):
+        loader.exec_module(api_module)
 finally:
     for name, previous in previous_modules.items():
         if previous is None:
@@ -64,9 +67,43 @@ class GoalApiTests(unittest.TestCase):
             "expectedActivePlanId": None,
             "rulesVersion": "renalplate-reference-v1.2",
             "expectedProfileVersion": 1,
+            "timeZone": "Australia/Melbourne",
         }
         self.addCleanup(app.dependency_overrides.clear)
         self.addCleanup(self.client.close)
+
+    def test_cors_preflight_and_error_envelopes(self):
+        headers = {
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization, content-type",
+        }
+        allowed = self.client.options("/goal-plans", headers=headers)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.headers["access-control-allow-origin"], headers["Origin"])
+        denied = self.client.options("/goal-plans", headers=headers | {"Origin": "http://unlisted.example"})
+        self.assertEqual(denied.status_code, 400)
+        self.assertNotIn("access-control-allow-origin", denied.headers)
+        origin = {"Origin": headers["Origin"]}
+        unauthorized = self.client.post("/goal-plans", json=self.body, headers=origin)
+        self.assertEqual(unauthorized.status_code, 401)
+        self.assertEqual(unauthorized.headers["access-control-allow-origin"], headers["Origin"])
+        self.authenticate()
+        invalid = self.client.post("/goal-plans", json=self.body | {"timeZone": "Invalid/City"}, headers=origin)
+        self.assertEqual(invalid.status_code, 422)
+        self.assertIn("timeZone", invalid.json()["error"]["fieldErrors"])
+        self.assertEqual(invalid.headers["access-control-allow-origin"], headers["Origin"])
+        with patch.object(api_module, "confirm_goal_plan", side_effect=GoalServiceError(409, "CONFLICT", "Changed")):
+            conflict = self.client.post("/goal-plans", json=self.body, headers=origin)
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.headers["access-control-allow-origin"], headers["Origin"])
+
+    def test_missing_timezone_database_has_explicit_error(self):
+        self.authenticate()
+        with patch("goal_schemas.ZoneInfo", side_effect=ZoneInfoNotFoundError("unavailable")):
+            response = self.client.post("/goal-plans", json=self.body)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["error"]["message"], "Time zone data is unavailable.")
 
     def authenticate(self):
         app.dependency_overrides[unauthenticated_user] = lambda: {"uid": "u1"}

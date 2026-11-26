@@ -1,6 +1,6 @@
 import unittest
 
-from RenalPlate.backend.functions.nutrition_calculator import calculate_reference
+from functions.nutrition_calculator import calculate_reference
 from schemas import ProfileInput
 
 

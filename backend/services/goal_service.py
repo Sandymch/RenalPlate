@@ -1,6 +1,8 @@
 from collections.abc import Iterable
 from pydantic_core import ErrorDetails
 
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import hashlib
 import json
 
@@ -60,7 +62,7 @@ def validation_field_errors(
 
 def _request_fingerprint(request: ConfirmGoalRequest) -> str:
     serialized = json.dumps(
-        request.model_dump(mode="json"),
+        request.model_dump(mode="json", exclude={"timeZone"} if request.timeZone is None else None),
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -116,6 +118,14 @@ def _confirm_goal_transaction(transaction, db, uid, request):
         existing.pop("requestFingerprint", None)
         return existing, True
 
+    if request.timeZone is None:
+        raise GoalServiceError(422, "VALIDATION_FAILED", "Provide your time zone and review again.",
+                               {"timeZone": ["Provide a supported IANA time zone."]})
+    try:
+        context = {"today": datetime.now(ZoneInfo(request.timeZone)).date()}
+    except (ZoneInfoNotFoundError, ValueError):
+        raise GoalServiceError(503, "UNAVAILABLE", "Time zone data is unavailable.") from None
+
     user_snapshot = user_ref.get(transaction=transaction)
     user_data = user_snapshot.to_dict() or {}
 
@@ -159,11 +169,11 @@ def _confirm_goal_transaction(transaction, db, uid, request):
 
     try:
         if request.sourceType == "calculated":
-            source = ProfileInput.model_validate(payload)
+            source = ProfileInput.model_validate(payload, context=context)
         elif request.sourceType == "care_team":
             source = CareTeamGoalInput.model_validate({
                 **payload, "source": "care_team",
-            })
+            }, context=context)
         else:
             source = CustomGoalInput.model_validate({
                 **payload, "source": "custom",

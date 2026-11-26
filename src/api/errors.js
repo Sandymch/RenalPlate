@@ -1,11 +1,12 @@
 /** Error shape shared by the mock and the future HTTP backend (API contract v0, §4.1). */
 export class ApiError extends Error {
-    constructor({ code, status, message, fieldErrors = null }) {
+    constructor({ code, status, message, fieldErrors = null, calculation = null }) {
         super(message)
         this.name = 'ApiError'
         this.code = code
         this.status = status
         this.fieldErrors = fieldErrors
+        this.calculation = calculation
     }
 }
 

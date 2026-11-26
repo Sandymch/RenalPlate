@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "careTeamRecommendations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "recommendedOn", "order": "DESCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

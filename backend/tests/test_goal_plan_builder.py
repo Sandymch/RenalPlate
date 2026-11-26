@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from RenalPlate.backend.functions.goal_plan_builder import (
+from functions.goal_plan_builder import (
     GoalReferenceUnavailable,
     build_goal_plan,
 )
