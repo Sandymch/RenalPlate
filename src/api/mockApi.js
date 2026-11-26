@@ -7,9 +7,10 @@
  * No Vue imports.
  */
 
-import { nutritionRules, RULES_VERSION } from '../config/nutritionRules.js'
+import { FORMULA_VERSION } from '../config/calcSpecV1.js'
 import { ALLERGEN_CATEGORIES, ALLERGEN_CODES } from '../config/allergenCategories.js'
-import { calculateReferencePlan } from '../services/nutritionCalculator.js'
+import { assessReference } from '../services/referenceAssessment.js'
+import { answersFrom } from '../utils/healthDetails.js'
 import {
     validateProfile,
     validateCareTeamRecommendation,
@@ -19,7 +20,7 @@ import {
 import { createId as defaultCreateId } from '../utils/id.js'
 import { localToday } from '../utils/dates.js'
 import { V1_KEY, SCHEMA_VERSION, emptyStore, migrateV1ToV2 } from './migrateV1.js'
-import { validationFailed, notFound, conflict, unavailable } from './errors.js'
+import { ApiError, validationFailed, notFound, conflict, unavailable } from './errors.js'
 import { validateFoodRecord } from '../utils/foodValidation.js'
 import { demoSuggestions } from '../config/demoFoods.js'
 
@@ -36,16 +37,17 @@ const hasErrors = (errors) => Object.keys(errors).length > 0
  * @param {number} [options.latencyMs]  simulated network delay
  * @param {string} [options.storeKey]  where the store lives (the demo uses its own key, DH-ACC-002)
  * @param {string|null} [options.legacyKey]  v1 data to migrate from when the store is missing; null for none
+ * @param {() => object} [options.loadContext]  browser-only health answers (prototype store, D-105)
  */
 export function createMockApi({
     storage, now = () => new Date(), createId = defaultCreateId, latencyMs = 0,
-    storeKey = MOCK_STORE_KEY, legacyKey = V1_KEY,
+    storeKey = MOCK_STORE_KEY, legacyKey = V1_KEY, loadContext = () => ({}),
 } = {}) {
     let failNextWith = null
 
     const nowIso = () => now().toISOString()
     const today = () => localToday(now()) // local calendar day, not the UTC day (D-073)
-    const meta = () => ({ schemaVersion: SCHEMA_VERSION, rulesVersion: RULES_VERSION, computedBy: 'client' })
+    const meta = () => ({ schemaVersion: SCHEMA_VERSION, rulesVersion: FORMULA_VERSION, computedBy: 'client' })
     const respond = (data) => ({ data: clone(data), meta: meta() })
 
     async function call(handler) {
@@ -140,44 +142,53 @@ export function createMockApi({
         })),
     })
 
-    function profileInputs(profile) {
-        const { heightCm, age, sex, ckdStage, dialysis } = profile
-        return { heightCm, age, sex, ckdStage, dialysis }
+    // the reference answers: profile (API contract) plus the browser-only health context (D-105)
+    const referenceAnswers = (store) => answersFrom(store.profile ?? {}, loadContext() ?? {})
+
+    // The backend versions the saved profile with a counter (expectedProfileVersion). The mock's
+    // answers live in two browser stores, so it uses a stable number derived from the answers:
+    // any change to them gives a different version, which is all the confirm check needs.
+    function profileVersion(answers) {
+        const text = JSON.stringify(Object.keys(answers).sort().map((k) => [k, answers[k]]))
+        let hash = 7
+        for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) % 2147483647
+        return hash + 1
     }
 
-    function buildPlan(store, { sourceType, sourceRef, rulesVersion }) {
+    // a saved source (care team record, custom goal) changed since the Review
+    const checkSourceVersion = (expected, actual) => {
+        if (expected !== undefined && expected !== actual) throw conflict('The source has changed. Review your goal again before saving.')
+    }
+
+    // backend goal_service: 409 for stale versions, 422 REFERENCE_UNAVAILABLE when not available
+    function buildPlan(store, { sourceType, sourceRef, requestId, rulesVersion, expectedProfileVersion, expectedSourceVersion }) {
         const stamp = nowIso()
         const base = {
-            id: createId(), sourceType, sourceRef: null, calculation: null, computedBy: 'client',
+            id: requestId ?? createId(), sourceType, sourceRef: null, calculation: null, computedBy: 'client',
             legacySources: null, note: null, effectiveAt: stamp, createdAt: stamp, updatedAt: stamp,
         }
 
         if (sourceType === 'calculated') {
-            if (rulesVersion !== RULES_VERSION) {
-                throw conflict('The calculation rules have changed. Review the reference again before saving.')
-            }
-            const result = calculateReferencePlan(profileInputs(store.profile), nutritionRules)
-            if (result.status === 'missing' || result.status === 'unsupported') {
-                throw validationFailed({ sourceType: result.reasons.join(', ') }, 'The calculated reference is not available.')
-            }
-            if (!result.energy && result.protein?.kind !== 'value') {
-                throw validationFailed({ sourceType: result.reasons.join(', ') }, 'The calculated reference has no usable values yet.')
+            if (rulesVersion !== FORMULA_VERSION) throw conflict('The calculation rules have changed. Review your goal again.')
+            const answers = referenceAnswers(store)
+            const version = profileVersion(answers)
+            if (expectedProfileVersion !== version) throw conflict('The source has changed. Review your goal again before saving.')
+            // recalculated here from the saved details; previewed numbers are never trusted
+            const result = assessReference(answers, { today: today() })
+            if (result.status !== 'reference-available') {
+                throw new ApiError({
+                    code: 'REFERENCE_UNAVAILABLE', status: 422,
+                    message: 'The calculated reference is not available. Review your health details.',
+                    fieldErrors: Object.keys(result.fieldErrors).length ? result.fieldErrors : null,
+                })
             }
             return {
                 ...base,
-                energy: result.energy ? { kind: 'range', min: result.energy.min, max: result.energy.max } : { kind: 'none' },
-                protein: result.protein ?? { kind: 'none' },
-                nutrientSources: {
-                    energy: result.energy ? 'calculated' : null,
-                    protein: result.protein?.kind === 'value' || result.protein?.kind === 'range' ? 'calculated' : null,
-                },
-                calculation: {
-                    version: result.version,
-                    inputsSnapshot: result.inputsSnapshot,
-                    ibwKg: result.ibwKg,
-                    energyCoefficients: result.energy?.coefficients ?? null,
-                    proteinFactor: result.protein?.factor ?? null,
-                },
+                energy: { kind: 'range', min: result.energyReference.min, max: result.energyReference.max },
+                protein: result.proteinReference ? { kind: 'value', value: result.proteinReference.value } : { kind: 'none' },
+                nutrientSources: { energy: 'calculated', protein: result.proteinReference ? 'calculated' : null },
+                calculation: result,
+                sourceVersion: version,
             }
         }
 
@@ -190,6 +201,7 @@ export function createMockApi({
             if (record.energyKcal === null && record.proteinG === null) {
                 throw validationFailed({ values: 'This recommendation has no energy or protein value.' })
             }
+            checkSourceVersion(expectedSourceVersion, record.version ?? 1)
             return {
                 ...base,
                 // D-041: a missing value stays missing; never filled from another source
@@ -201,18 +213,21 @@ export function createMockApi({
                 },
                 sourceRef: { careTeamRecommendationId: record.id, recommendedOn: record.recommendedOn },
                 note: record.note,
+                sourceVersion: record.version ?? 1,
             }
         }
 
         if (sourceType === 'custom') {
             const goal = store.customGoal
             if (!goal) throw validationFailed({ customGoal: 'Add your custom goal first.' })
+            checkSourceVersion(expectedSourceVersion, goal.version ?? 1)
             return {
                 ...base,
                 energy: { kind: 'value', value: goal.energyKcal },
                 protein: { kind: 'value', value: goal.proteinG },
                 nutrientSources: { energy: 'custom', protein: 'custom' },
                 note: goal.note,
+                sourceVersion: goal.version ?? 1,
             }
         }
 
@@ -225,7 +240,11 @@ export function createMockApi({
             failNextWith = error
         },
 
-        getProfile: () => call(() => respond(load().profile)),
+        // meta.profileVersion: what a calculated confirmation quotes (backend: the profile document's version)
+        getProfile: () => call(() => {
+            const store = load()
+            return { data: clone(store.profile), meta: { ...meta(), profileVersion: profileVersion(referenceAnswers(store)) } }
+        }),
 
         putProfile: (body) => call(() => {
             const { value, errors } = validateProfile(body)
@@ -273,7 +292,8 @@ export function createMockApi({
             if (hasErrors(errors)) throw validationFailed(errors)
             const store = load()
             const stamp = nowIso()
-            const record = { id: createId(), ...value, legacy: false, createdAt: stamp, updatedAt: stamp }
+            // version: 1 on create, +1 on each change (backend source documents, D-129)
+            const record = { id: createId(), ...value, legacy: false, version: 1, createdAt: stamp, updatedAt: stamp }
             store.careTeamRecommendations.push(record)
             save(store)
             return respond(record)
@@ -285,7 +305,8 @@ export function createMockApi({
             if (index === -1) throw notFound('That care team recommendation was not found.')
             const { value, errors } = validateCareTeamRecommendation(body, { today: today() })
             if (hasErrors(errors)) throw validationFailed(errors)
-            const record = { ...store.careTeamRecommendations[index], ...value, updatedAt: nowIso() }
+            const before = store.careTeamRecommendations[index]
+            const record = { ...before, ...value, version: (before.version ?? 1) + 1, updatedAt: nowIso() }
             store.careTeamRecommendations[index] = record
             save(store)
             return respond(record)
@@ -297,7 +318,7 @@ export function createMockApi({
             const { value, errors } = validateCustomGoal(body)
             if (hasErrors(errors)) throw validationFailed(errors)
             const store = load()
-            store.customGoal = { ...value, updatedAt: nowIso() }
+            store.customGoal = { ...value, version: store.customGoal ? (store.customGoal.version ?? 1) + 1 : 1, updatedAt: nowIso() }
             save(store)
             return respond(store.customGoal)
         }),
@@ -386,7 +407,11 @@ export function createMockApi({
             return respond({ items, demo: true })
         }),
 
-        previewReferencePlan: (inputs) => call(() => respond(calculateReferencePlan(inputs, nutritionRules))),
+        /** The current assessment from the saved details, with the version a confirm must quote. */
+        previewReferencePlan: () => call(() => {
+            const answers = referenceAnswers(load())
+            return { data: clone(assessReference(answers, { today: today() })), meta: { ...meta(), profileVersion: profileVersion(answers) } }
+        }),
 
         listGoalPlans: () => call(() => {
             const store = load()
@@ -394,9 +419,27 @@ export function createMockApi({
         }),
 
         /** Sends the choice only; values are recomputed here, never taken from the client (D-047). */
-        createGoalPlan: ({ sourceType, sourceRef = null, rulesVersion = null } = {}) => call(() => {
+        /**
+         * Confirm a goal (backend ConfirmGoalRequest). `requestId` makes a retry safe: the same
+         * request returns the plan it created. `expectedActivePlanId` (when given) must still be
+         * the current plan. Calculated goals quote `rulesVersion` and `expectedProfileVersion`.
+         */
+        createGoalPlan: ({
+            sourceType, sourceRef = null, requestId = null, expectedActivePlanId,
+            rulesVersion = null, expectedProfileVersion = null, expectedSourceVersion,
+        } = {}) => call(() => {
             const store = load()
-            const plan = buildPlan(store, { sourceType, sourceRef, rulesVersion })
+            if (requestId) {
+                const earlier = store.goalPlans.find((p) => p.id === requestId)
+                if (earlier) {
+                    if (earlier.sourceType !== sourceType) throw conflict('This requestId was already used for a different request.')
+                    return respond(earlier)
+                }
+            }
+            if (expectedActivePlanId !== undefined && expectedActivePlanId !== store.activePlanId) {
+                throw conflict('Your current goal has changed. Review the change again.')
+            }
+            const plan = buildPlan(store, { sourceType, sourceRef, requestId, rulesVersion, expectedProfileVersion, expectedSourceVersion })
             store.goalPlans.unshift(plan)
             store.activePlanId = plan.id
             save(store)

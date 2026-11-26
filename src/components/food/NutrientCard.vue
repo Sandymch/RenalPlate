@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { goalDifference } from '../../services/foodTotals.js'
 import { plural } from '../../utils/format.js'
+import { goalTarget, referenceComparison } from '../../utils/goalDisplay.js'
 
 /**
  * Daily tracking card for one nutrient (DH-FL-002 §4, D-056, D-060, D-068).
@@ -18,6 +19,9 @@ import { plural } from '../../utils/format.js'
  * carry their numbers and 0 marks the start, so no legend is needed. The track has a visible
  * thickness but is never filled from 0. At the goal the dot becomes a ring so the goal stays
  * visible. Partial data is shown by the badge and the text, not by the dot.
+ * DH-SPEC-001 Q1, Q2: the goal line names what the target is (reference range, reference target,
+ * selected goal). A calculated reference gets a neutral comparison sentence instead of the
+ * above-goal chip; partial totals get no comparison. Care team and own goals keep D-083.
  */
 const props = defineProps({
     label: { type: String, required: true }, // 'Energy'
@@ -30,7 +34,11 @@ const props = defineProps({
     goalText: { type: String, default: null }, // already formatted, e.g. '1557–1669'
     hasPlan: { type: Boolean, default: false },
     format: { type: Function, required: true },
+    plan: { type: Object, default: null }, // current GoalPlan, for the target label and comparison
+    nutrient: { type: String, required: true }, // 'energy' | 'protein'
 })
+
+const target = computed(() => goalTarget(props.plan, props.nutrient))
 
 const state = computed(() => {
     if (props.itemCount === 0) return 'none'
@@ -40,22 +48,20 @@ const state = computed(() => {
 
 const hasIntake = computed(() => state.value === 'complete' || state.value === 'partial')
 
-// next to the big number: "of 1539 kcal goal" when there is intake, "Goal 1539 kcal" when not
-const goalLine = computed(() => {
-    if (!props.hasPlan) return 'No goal set'
-    if (!props.goalText) return `No ${props.label.toLowerCase()} goal in your current plan`
-    const noun = props.goal?.kind === 'range' ? 'goal range' : 'goal'
-    return hasIntake.value ? `of ${props.goalText} ${props.unit} ${noun}` : `Goal ${props.goalText} ${props.unit}`
-})
+// under the big number: "Reference range: 1500–2100 kcal/day", "Selected goal: 1800 kcal/day"
+const goalLine = computed(() => target.value.missing ?? `${target.value.label}: ${target.value.text}`)
+
+// calculated reference only: below / within / above in neutral words, never with partial data
+const comparison = computed(() => (hasIntake.value ? referenceComparison(props.plan, props.nutrient, props.total) : null))
 
 // above-goal chip (D-083): same trigger and rounding as the Gentle Notice (D-078, D-079)
 const above = computed(() => {
-    if (!props.goalText || !hasIntake.value) return null
+    if (!props.goalText || !hasIntake.value || target.value.calculated) return null
     const d = goalDifference(props.total, props.goal, props.unit === 'kcal' ? 'energyKcal' : 'proteinG')
     if (!d) return null
     const amount = `${props.format(d.amount)} ${props.unit}`
-    const target = d.against === 'range_top' ? 'your goal range' : 'your goal'
-    return d.partial ? `At least ${amount} above ${target}` : `${amount} above ${target}`
+    const what = d.against === 'range_top' ? 'your goal range' : 'your goal'
+    return d.partial ? `At least ${amount} above ${what}` : `${amount} above ${what}`
 })
 
 // labelled scale geometry: shown only with a valid goal AND recorded intake (DH-FL-003 §3).
@@ -75,7 +81,7 @@ const marker = computed(() => {
     return {
         band: isRange ? { left: `${at(goalMin).toFixed(2)}%`, width: `${(at(goalMax) - at(goalMin)).toFixed(2)}%` } : null,
         tick: isRange ? null : `${at(goalMax).toFixed(2)}%`,
-        goalLabel: isRange ? `Goal ${props.format(goalMin)}–${props.format(goalMax)}` : `Goal ${props.format(goalMax)}`,
+        goalLabel: `${target.value.calculated ? 'Reference' : 'Goal'} ${isRange ? `${props.format(goalMin)}–${props.format(goalMax)}` : props.format(goalMax)}`,
         goalAt: `${goalAt.toFixed(2)}%`,
         goalAnchor: anchor(goalAt),
         dot: `${dotAt.toFixed(2)}%`,
@@ -116,6 +122,10 @@ const statusText = computed(() => {
         </p>
 
         <p class="nutrient-card__goal tabular">{{ goalLine }}</p>
+        <p v-if="comparison" :class="['nutrient-card__compare', `is-${comparison.position}`]">
+            {{ comparison.text }}
+            <span v-if="comparison.support" class="nutrient-card__support">{{ comparison.support }}</span>
+        </p>
         <p v-if="above" class="above-chip tabular">
             <i class="pi pi-info-circle" aria-hidden="true"></i>
             {{ above }}
@@ -166,6 +176,20 @@ const statusText = computed(() => {
     --accent-soft: var(--rp-mint);
     --accent-band: rgb(47 107 95 / 20%);
     --accent-tint: rgb(221 239 234 / 95%);
+}
+
+.nutrient-card__compare {
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.nutrient-card__support {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--rp-muted);
+    font-size: 0.8125rem;
 }
 
 .nutrient-card__head {

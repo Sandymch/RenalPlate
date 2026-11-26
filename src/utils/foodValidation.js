@@ -9,6 +9,7 @@
  */
 import { FOOD_UNIT_CODES, unitKind } from '../config/foodUnits.js'
 import { isCalendarDate, isFutureDate } from './dates.js'
+import { formatGrams, formatKcal } from './format.js'
 
 export const FOOD_LIMITS = Object.freeze({
     nameMax: 80,
@@ -86,18 +87,22 @@ export function validateFoodItem(raw = {}, index = 0) {
         checks[key('quantity')] = `${quantity.value} ${unitLabel} is a large amount. Is this right?`
     }
     if (energy.value != null && energy.value > FOOD_LIMITS.checkEnergyKcal && !confirmed.has('energyKcal')) {
-        checks[key('energyKcal')] = `${energy.value} kcal for one item is high. Is this right?`
+        checks[key('energyKcal')] = `${formatKcal(energy.value)} kcal for one item is high. Is this right?`
     }
     if (protein.value != null && protein.value > FOOD_LIMITS.checkProteinG && !confirmed.has('proteinG')) {
-        checks[key('proteinG')] = `${protein.value} g of protein for one item is high. Is this right?`
+        checks[key('proteinG')] = `${formatGrams(protein.value)} g of protein for one item is high. Is this right?`
     }
 
     // items flagged by demo recognition or a portion change must be looked at first (v0.1 §3)
     if (raw.needsCheck) {
         errors[key('needsCheck')] = raw.needsCheck === 'values'
             ? 'The amount changed. Check the energy and protein values.'
-            : 'Check this portion.'
+            : raw.needsCheck === 'modified'
+                ? 'You changed the ingredients. Check the energy and protein values.'
+                : 'Check this portion.'
     }
+    // a food from Explore needs the ingredient-changes answer (DH-REC-001 §12.4); never saved
+    if (raw.explore && !raw.explore.changes) errors[key('exploreChanges')] = 'Choose an answer.'
 
     const value = {
         id: raw.id ?? null,

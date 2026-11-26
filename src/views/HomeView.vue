@@ -103,7 +103,7 @@ function onMethod(method) {
 
             <template v-else>
                 <SetupCard v-if="showSetup" class="home__setup" :items="setup" @dismiss="dismissSetup" />
-                <TodaySnapshot class="home__today" :date="today" :totals="totals" :has-demo="todayHasDemo" />
+                <TodaySnapshot class="home__today" :date="today" :totals="totals" :has-demo="todayHasDemo" :plan="plan" />
                 <RecentFoods class="home__recent" :foods="recents" />
                 <CurrentGoals class="home__goals" :plan="plan" />
             </template>

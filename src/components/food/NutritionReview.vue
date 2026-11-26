@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import { projectTotals, itemTotals, goalDifference } from '../../services/foodTotals.js'
 import { energyText, proteinText, formatKcal, formatGrams, formatLongDate, plural } from '../../utils/format.js'
+import { matchReminders, sourceLink } from '../../services/reminders/match.js'
+import { goalNutrientText } from '../../utils/goalDisplay.js'
 
 /**
  * Nutrition Review: the last step before saving, for new and edited records
@@ -17,7 +19,8 @@ const props = defineProps({
     plan: { type: Object, default: null },
     dietaryNeeds: { type: Object, default: null },
     editingId: { type: String, default: null },
-    demoAlerts: { type: Boolean, default: true }, // labelled mock alert (mock mode only)
+    reminderRules: { type: Array, default: () => [] }, // teammate's reviewed rules; sample in mock and demo
+    allowSampleRules: { type: Boolean, default: false },
 })
 const emit = defineEmits(['review-foods'])
 
@@ -53,8 +56,9 @@ const goalLines = computed(() => NUTRIENTS.map((n) => {
     const goal = n.goal(props.plan)
     const goalText = n.text(goal)
     const after = main.value.after[n.key]
-    if (!props.plan) return { label: n.label, text: 'No goal set' }
-    if (!goalText) return { label: n.label, text: `No ${n.label.toLowerCase()} goal in your current plan` }
+    if (!props.plan) return { label: n.label, text: 'No nutrition goal selected.' }
+    // same wording as Home and My Nutrition ("Not set by this tool", "Not provided by care team")
+    if (!goalText) return { label: n.label, text: goalNutrientText(props.plan, n.key === 'energyKcal' ? 'energy' : 'protein').missing }
     const known = main.value.after.itemCount > 0 && after.knownItems > 0
     return {
         label: n.label,
@@ -86,30 +90,37 @@ const partialNotes = computed(() => NUTRIENTS.map((n) => {
     return t.missingItems > 0 ? `${plural(t.missingItems, 'item')} without ${n.label.toLowerCase()}` : null
 }).filter(Boolean))
 
-// ---- checks area (C-7): data status only, no food-name matching (D-058) ----
-const checks = computed(() => {
+// ---- general CKD reminders (DH-SPEC-001 §11, DH-SPEC-002 §4.8): amber, only from a rule that
+// matches a confirmed food name; never changes, removes or rejects anything ----
+const reminders = computed(() => matchReminders(props.items, props.reminderRules, { allowSamples: props.allowSampleRules })
+    .map(({ rule, foods, terms }) => ({
+        id: rule.id,
+        sample: rule.status === 'sample',
+        title: rule.title,
+        statement: rule.statement,
+        why: `${foods.map((f) => `“${f}”`).join(', ')} ${foods.length === 1 ? 'matches' : 'match'} ${terms.map((t) => `“${t}”`).join(', ')} in this reminder’s food list.`,
+        source: rule.source?.verified
+            ? [rule.source.organisation, rule.source.title, rule.source.section].filter(Boolean).join(', ')
+            : null,
+        link: sourceLink(rule.source),
+    })))
+
+// ---- ingredient and allergy information (DH-SPEC-002 §4.9): what is recorded, never a check ----
+const recorded = computed(() => {
     const needs = props.dietaryNeeds
     const out = []
     const allergies = needs?.allergies
     if (!allergies || allergies.status === 'unknown') {
-        out.push({ kind: 'gap', title: 'Allergy information is incomplete.', text: 'Some foods could not be checked. Add your allergy status in My Nutrition, under Dietary Needs.' })
+        out.push('Your allergy status is not recorded yet. You can add it in My Nutrition, under Dietary Needs.')
     } else if (allergies.status === 'specified') {
-        const n = allergies.items.length
-        out.push({ kind: 'gap', title: n === 1 ? 'Your 1 recorded allergy was not checked.' : `Your ${n} recorded allergies were not checked.`,
-            text: 'Allergy checking against foods is not available in this demo.' })
+        out.push(`You have recorded ${plural(allergies.items.length, 'food allergy', 'food allergies')} in Dietary Needs.`)
     } else {
-        out.push({ kind: 'info', title: 'No known food allergies recorded.', text: 'Allergy checking against foods is not available in this demo.' })
-    }
-    const restrictions = needs?.restrictions?.length ?? 0
-    if (restrictions) {
-        out.push({ kind: 'gap', title: `Your ${restrictions === 1 ? '1 confirmed restriction was' : `${restrictions} confirmed restrictions were`} not checked.`,
-            text: 'Checking restrictions against foods is not available in this demo.' })
+        out.push('You have recorded no known food allergies.')
     }
     const avoid = needs?.avoidFoods?.length ?? 0
-    if (avoid) {
-        out.push({ kind: 'gap', title: `Your ${avoid === 1 ? '1 food to avoid was' : `${avoid} foods to avoid were`} not checked.`,
-            text: 'Matching foods by name is not available in this demo.' })
-    }
+    if (avoid) out.push(`You have recorded ${plural(avoid, 'food to avoid', 'foods to avoid')}.`)
+    const restrictions = needs?.restrictions?.length ?? 0
+    if (restrictions) out.push(`You have recorded ${plural(restrictions, 'care team dietary restriction')}.`)
     return out
 })
 
@@ -179,27 +190,41 @@ const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit
             </div>
         </section>
 
-        <section class="review-section" aria-labelledby="checks-title">
-            <h3 id="checks-title" class="review-section__title">Checks</h3>
-            <ul class="checks">
-                <li v-for="c in checks" :key="c.title" :class="['check', `check--${c.kind}`]">
-                    <i :class="['pi', c.kind === 'gap' ? 'pi-exclamation-circle' : 'pi-info-circle']" aria-hidden="true"></i>
-                    <div>
-                        <p class="check__title">{{ c.title }}</p>
-                        <p class="check__text">{{ c.text }}</p>
-                    </div>
-                </li>
-                <li v-if="demoAlerts" class="check check--demo">
-                    <i class="pi pi-flag" aria-hidden="true"></i>
-                    <div>
-                        <p class="check__title"><span class="tag tag--demo">Demo alert · sample only</span></p>
-                        <p class="check__text">This shows where alerts will appear. It is not based on your foods or any health rule.</p>
-                    </div>
-                </li>
-            </ul>
-            <p class="checks__scope">
-                No other alerts from the checks available in this demo. This does not mean a food is suitable for you.
+        <section v-if="reminders.length" class="review-section reminders" aria-labelledby="reminders-title">
+            <h3 id="reminders-title" class="review-section__title">
+                <i class="pi pi-book" aria-hidden="true"></i>
+                Food information to consider
+            </h3>
+            <p class="reminders__intro">
+                This is general kidney nutrition information. Whether it applies to you may depend on your individual care plan.
             </p>
+            <article v-for="r in reminders" :key="r.id" class="reminder" :aria-labelledby="`reminder-${r.id}`">
+                <p v-if="r.sample" class="reminder__tag"><span class="tag tag--demo">Sample rule · for testing, not reviewed</span></p>
+                <h4 :id="`reminder-${r.id}`" class="reminder__title">{{ r.title }}</h4>
+                <p class="reminder__text">{{ r.statement }}</p>
+                <p class="reminder__why"><strong>Why this appeared:</strong> {{ r.why }}</p>
+                <p class="reminder__source">
+                    <template v-if="r.source">Source: {{ r.source }}</template>
+                    <template v-else>Source: not verified yet</template>
+                    <a v-if="r.link" :href="r.link" target="_blank" rel="noopener noreferrer" class="reminder__link">
+                        Read source<span class="sr-only"> (opens in a new tab)</span>
+                    </a>
+                </p>
+            </article>
+        </section>
+
+        <section class="review-section" aria-labelledby="allergy-title">
+            <h3 id="allergy-title" class="review-section__title">Ingredient and allergy information</h3>
+            <div class="allergy-note">
+                <p>
+                    RenalPlate has not automatically checked this food against your recorded allergies or foods to avoid.
+                    Please review ingredients yourself.
+                </p>
+                <ul class="allergy-note__recorded">
+                    <li v-for="line in recorded" :key="line">{{ line }}</li>
+                </ul>
+            </div>
+            <p class="checks__scope">Not seeing a reminder does not mean this food has been checked for safety.</p>
         </section>
 
         <section class="review-section" aria-labelledby="foods-title">
@@ -355,63 +380,67 @@ const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit
     font-size: 0.875rem;
 }
 
-.checks {
-    display: grid;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.check {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
-    padding: 0.75rem 0.875rem;
+.reminders {
+    padding: 0.875rem 1rem;
+    border: 1px solid rgb(105 66 0 / 28%);
+    border-left: 4px solid rgb(176 116 0 / 75%);
     border-radius: 14px;
-}
-
-.check .pi {
-    margin-top: 0.2rem;
-}
-
-.check p {
-    margin: 0;
-}
-
-.check__title {
-    color: var(--rp-ink);
-    font-weight: 650;
-}
-
-.check__text {
-    color: var(--rp-text);
-    font-size: 0.875rem;
-}
-
-.check--gap {
-    background: var(--unknown-bg);
-}
-
-.check--gap .pi {
-    color: var(--unknown-ink);
-}
-
-.check--info {
-    background: rgb(233 225 250 / 55%);
-}
-
-.check--info .pi {
-    color: var(--rp-lavender-strong);
-}
-
-.check--demo {
-    border: 1px dashed rgb(105 66 0 / 35%);
     background: rgb(255 241 201 / 45%);
 }
 
-.check--demo .pi {
+.reminders .review-section__title .pi {
     color: var(--caution-ink);
+}
+
+.reminders__intro,
+.reminder p {
+    margin: 0;
+    color: var(--rp-text);
+}
+
+.reminder {
+    display: grid;
+    gap: 0.375rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 12px;
+    background: rgb(255 255 255 / 70%);
+}
+
+.reminder__title {
+    margin: 0;
+    color: var(--rp-ink);
+    font-size: 0.9375rem;
+}
+
+.reminder__why,
+.reminder__source {
+    font-size: 0.875rem;
+}
+
+.reminder__link {
+    display: inline-block;
+    margin-left: 0.5rem;
+    min-height: 32px;
+    font-weight: 650;
+}
+
+.allergy-note {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 14px;
+    background: rgb(233 225 250 / 45%);
+    color: var(--rp-text);
+}
+
+.allergy-note p {
+    margin: 0;
+}
+
+.allergy-note__recorded {
+    margin: 0;
+    padding-left: 1.25rem;
+    font-size: 0.875rem;
 }
 
 .checks__scope {

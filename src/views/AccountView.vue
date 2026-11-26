@@ -12,12 +12,13 @@ import { computed, nextTick, ref } from 'vue'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import GlassCard from '../components/ui/GlassCard.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
-import { storage, dataMode, dataInBrowser, auth } from '../api/index.js'
+import { storage, dataMode, auth } from '../api/index.js'
 import { loadAccountSession, clearAccountSession } from '../auth/session.js'
 import { deletePersonalData } from '../prototype/dataScope.js'
 import { loadLocalProfile, exitLocalProfile, renameLocalProfile, DISPLAY_NAME_MAX } from '../prototype/localProfile.js'
 import { exitDemo, buildDemoData, DEMO_PERSONA } from '../prototype/demoPersona.js'
 import { formatDate } from '../utils/format.js'
+import { storageCopy, currentStorageMode } from '../config/currentStorage.js'
 import { localToday } from '../utils/dates.js'
 
 const inDemo = dataMode === 'demo'
@@ -95,12 +96,14 @@ function leaveDemo() {
 }
 
 const confirmDelete = ref(null)
+// DH-SPEC-001 §12: local deletion never claims to delete an online account or cloud records
 const deleteMessage = [
-    'This will permanently remove the RenalPlate information stored for your local profile in this browser, including your food records, health details, dietary needs, nutrition goals and goal history.',
+    'This will permanently remove the RenalPlate information stored for your local profile in this browser, including your food records, health details, dietary needs, nutrition goals, goal history and saved foods.',
     'Older RenalPlate data in this browser is removed too. Demo data and other websites are not affected.',
-    dataInBrowser ? '' : 'Information already sent to the RenalPlate team’s test server is not deleted from there.',
+    inDemo ? '' : storageCopy.deleteScope,
     'This cannot be undone.',
 ].filter(Boolean).join(' ')
+const deleteTitle = currentStorageMode === 'browser' ? 'Delete your local RenalPlate data?' : 'Clear local RenalPlate data?'
 
 async function deleteData() {
     error.value = ''
@@ -140,20 +143,9 @@ const shortcuts = [
     { key: 'dietary', icon: 'pi-heart', title: 'Dietary Needs', text: 'Food allergies, foods to avoid and care-team dietary restrictions.' },
 ]
 
-const storageFacts = inDemo
-    ? [
-        { icon: 'pi-desktop', title: 'Stored in this browser', text: 'The fictional demo data is kept in this browser, apart from any personal profile.' },
-        { icon: 'pi-refresh', title: 'Fresh each time', text: 'Each Try the demo starts again from the original sample data.' },
-    ]
-    : dataInBrowser
-        ? [
-            { icon: 'pi-desktop', title: 'Stored in this browser', text: 'Your RenalPlate information is saved in this browser on this device.' },
-            { icon: 'pi-cloud', title: 'Not synced online', text: 'This local profile is not an online account. Clearing browser data or switching browsers may make the information unavailable.' },
-            { icon: 'pi-users', title: 'Shared devices', text: 'Anyone who can access this browser profile may be able to view your saved information.' },
-        ]
-        : [
-            { icon: 'pi-cloud', title: 'Partly on a test server', text: 'Some of your information is sent to the RenalPlate team’s test server and some is kept in this browser. How the server keeps it has not been confirmed yet.' },
-        ]
+// one statement per mode (DH-SPEC-001 §12, config/storageCopy.js)
+const storageFacts = storageCopy.facts
+const storageSummary = inDemo ? storageCopy.explanation : storageCopy.summary
 </script>
 
 <template>
@@ -245,6 +237,7 @@ const storageFacts = inDemo
 
             <!-- Data & Privacy -->
             <GlassCard icon="pi-shield" title="Your data">
+                <p class="facts__summary">{{ storageSummary }}</p>
                 <ul class="facts">
                     <li v-for="f in storageFacts" :key="f.title" class="fact">
                         <span class="fact__icon" aria-hidden="true"><i :class="['pi', f.icon]"></i></span>
@@ -274,8 +267,8 @@ const storageFacts = inDemo
                     </div>
                     <div class="manage__row">
                         <div>
-                            <p class="manage__label">Reset demo data</p>
-                            <p class="muted">Restore the fictional sample data to its starting state.</p>
+                            <p class="manage__label">{{ storageCopy.resetLabel }}</p>
+                            <p class="muted">{{ storageCopy.resetText }}</p>
                         </div>
                         <button type="button" class="secondary" :disabled="resetting" @click="resetDemo">
                             <i class="pi pi-refresh" aria-hidden="true"></i>
@@ -306,19 +299,19 @@ const storageFacts = inDemo
                     </div>
                     <div class="manage__row manage__row--danger">
                         <div>
-                            <p class="manage__label">Delete my local data</p>
-                            <p class="muted">Permanently remove your profile and everything it saved in this browser, then start again from Welcome.</p>
+                            <p class="manage__label">{{ storageCopy.deleteLabel }}</p>
+                            <p class="muted">{{ storageCopy.deleteText }} You then start again from Welcome.</p>
                         </div>
                         <button type="button" class="danger" @click="deleteData">
                             <i class="pi pi-trash" aria-hidden="true"></i>
-                            Delete my local data
+                            {{ storageCopy.deleteLabel }}
                         </button>
                     </div>
                 </template>
             </div>
         </section>
 
-        <ConfirmDialog v-if="!inDemo" ref="confirmDelete" title="Delete your local RenalPlate data?" :message="deleteMessage"
+        <ConfirmDialog v-if="!inDemo" ref="confirmDelete" :title="deleteTitle" :message="deleteMessage"
             confirm-label="Delete local data" cancel-label="Cancel" />
         <ConfirmDialog v-else ref="confirmReset" title="Reset demo data?"
             message="This will restore the fictional demo information to its starting state. Your personal profile data will not be affected."
@@ -438,6 +431,11 @@ const storageFacts = inDemo
 
 /* navigation rows */
 .rows,
+.facts__summary {
+    margin: 0 0 0.75rem;
+    color: var(--rp-text);
+}
+
 .facts {
     display: grid;
     gap: 0.5rem;

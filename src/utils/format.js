@@ -5,9 +5,15 @@
 import { nutritionRules } from '../config/nutritionRules.js'
 import { localToday } from './dates.js'
 
-const oneDecimal = (n) => String(Number(n.toFixed(1)))
+// D-133 (DH-SPEC-002 §6): thousands separators for display only ("1,500"). The app is in
+// English (lang="en"), so the en-AU conventions apply. Stored values never change.
+const LOCALE = 'en-AU'
+const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
+const upToOneDecimal = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 })
+// round first (D-036), then group: 1499.96 → "1,500", 44.49 → "44.5", 48 → "48"
+const oneDecimal = (n) => upToOneDecimal.format(Number(n.toFixed(1)))
 
-export const formatKcal = (n) => String(Math.round(n))
+export const formatKcal = (n) => whole.format(Math.round(n))
 export const formatGrams = (n) => oneDecimal(n)
 export const formatKg = (n) => oneDecimal(n)
 export const formatExchanges = (grams) => oneDecimal(grams / nutritionRules.protein.gramsPerExchange)
@@ -42,6 +48,8 @@ export function nutrientStatusText(plan, nutrient) {
     if (value.kind === 'pending') return 'Pending confirmation'
     if (value.kind === 'none') {
         if (plan.sourceType === 'care_team') return 'Not provided by care team'
+        // G1, G2: the calculated reference sets no protein target (D-129)
+        if (plan.sourceType === 'calculated' && nutrient === 'protein') return 'Calculated reference'
         return 'Not available'
     }
     const source = plan.nutrientSources?.[nutrient]

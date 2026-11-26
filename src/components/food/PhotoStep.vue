@@ -1,4 +1,5 @@
 <script setup>
+import { storageCopy } from '../../config/currentStorage.js'
 import { ref } from 'vue'
 import { FOOD_LIMITS } from '../../utils/foodValidation.js'
 import { createId } from '../../utils/id.js'
@@ -159,7 +160,7 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
         </div>
         <p class="photo-step__limits">
             JPEG, PNG or WebP, up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MB each.
-            Small previews are kept in this browser so you can see them in your Food Log. The full photos are not saved.
+            {{ storageCopy.photos }}
             <span class="sr-only">{{ photos.length }} of {{ FOOD_LIMITS.maxPhotos }} added.</span>
         </p>
 

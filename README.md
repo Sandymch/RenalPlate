@@ -25,6 +25,17 @@ See [Vite Configuration Reference](https://vite.dev/config/).
 npm install
 ```
 
+### Local settings (optional)
+
+The app starts without any settings as the local prototype: data stays in your browser and
+there is no sign-in. For sign-in or the backend, copy the template and fill in the values:
+
+```sh
+cp .env.example .env.local
+```
+
+`.env.local` is ignored by git. Never commit real values. Restart `npm run dev` after changing it.
+
 ### Compile and Hot-Reload for Development
 
 ```sh
@@ -42,3 +53,5 @@ npm run build
 ```sh
 npm run lint
 ```
+
+`npm run lint` also fixes files automatically. To only check, run `npx eslint .` and `npx oxlint`.

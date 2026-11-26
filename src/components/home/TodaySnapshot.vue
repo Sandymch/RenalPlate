@@ -2,17 +2,22 @@
 import { computed } from 'vue'
 import GlassCard from '../ui/GlassCard.vue'
 import { formatGrams, formatKcal, formatShortDate, plural } from '../../utils/format.js'
+import { goalTarget } from '../../utils/goalDisplay.js'
 
 /**
  * Home: what has been recorded today (DH-HOME-002 E). Uses the Food Log's own dayTotals()
  * result, so the numbers always match the day view. Protein first, equal weight. Recorded
  * values only: no goal comparison, no bar, no notice (§1.4). Missing is never 0; each nutrient
  * keeps its own Partial state (D-060).
+ * DH-SPEC-001 Q1, Q2: each recorded value also names the selected target as text ("Reference
+ * target: 48 g/day", "Reference range: 1500–2100 kcal/day", "Selected goal: 1800 kcal/day").
+ * Numbers only: no band, no percentage, no colour, no interpretation; Food Log has the detail.
  */
 const props = defineProps({
     date: { type: String, required: true },
     totals: { type: Object, required: true }, // dayTotals() result
     hasDemo: { type: Boolean, default: false }, // a demo value contributes to a shown total
+    plan: { type: Object, default: null }, // current GoalPlan or null
 })
 
 const rows = computed(() => [
@@ -21,12 +26,13 @@ const rows = computed(() => [
 ].map((r) => ({
     ...r,
     state: r.total.knownItems === 0 ? 'unknown' : r.total.missingItems > 0 ? 'partial' : 'complete',
+    target: props.plan ? goalTarget(props.plan, r.key) : null,
 })))
 const dayLink = computed(() => ({ path: '/meal-records', query: { date: props.date } }))
 </script>
 
 <template>
-    <GlassCard class="snapshot" icon="pi-sun" title="Recorded today" :subtitle="formatShortDate(date)">
+    <GlassCard class="snapshot" icon="pi-sun" title="Today’s recorded nutrition" :subtitle="formatShortDate(date)">
         <p v-if="!totals.itemCount" class="snapshot__empty">No food recorded today.</p>
 
         <template v-else>
@@ -37,12 +43,16 @@ const dayLink = computed(() => ({ path: '/meal-records', query: { date: props.da
                         <span v-if="r.state === 'partial'" class="badge-partial">Partial</span>
                     </dt>
                     <dd v-if="r.state === 'unknown'" class="snapshot__number snapshot__number--empty">Not provided</dd>
-                    <dd v-else class="snapshot__number tabular">{{ r.format(r.total.sum) }} <small>{{ r.unit }}</small></dd>
+                    <dd v-else class="snapshot__number tabular">{{ r.format(r.total.sum) }} <small>{{ r.unit }} recorded</small></dd>
                     <dd v-if="r.state === 'partial'" class="snapshot__note">
                         {{ plural(r.total.missingItems, 'item') }} without {{ r.what }}
                     </dd>
+                    <dd v-if="r.target" class="snapshot__target tabular">
+                        {{ r.target.missing ?? `${r.target.label}: ${r.target.text}` }}
+                    </dd>
                 </div>
             </dl>
+            <p v-if="!plan" class="snapshot__hint">No nutrition goal selected.</p>
             <p class="snapshot__hint">Only what you've logged today.</p>
             <p v-if="hasDemo"><span class="tag tag--demo">Includes demo estimates</span></p>
         </template>
@@ -123,6 +133,12 @@ const dayLink = computed(() => ({ path: '/meal-records', query: { date: props.da
 .snapshot__number--empty {
     color: var(--rp-muted);
     font-size: 1.125rem;
+}
+
+.snapshot__target {
+    color: var(--rp-text);
+    font-size: 0.8125rem;
+    font-weight: 600;
 }
 
 .snapshot__note,

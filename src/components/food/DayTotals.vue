@@ -20,11 +20,11 @@ defineProps({
         <NutrientCard label="Protein" unit="g" accent="lavender" icon="pi-chart-pie"
             :total="totals.proteinG" :item-count="totals.itemCount"
             :goal="plan?.protein ?? null" :goal-text="proteinText(plan?.protein)" :has-plan="Boolean(plan)"
-            :format="formatGrams" />
+            :format="formatGrams" :plan="plan" nutrient="protein" />
         <NutrientCard label="Energy" unit="kcal" accent="mint" icon="pi-bolt"
             :total="totals.energyKcal" :item-count="totals.itemCount"
             :goal="plan?.energy ?? null" :goal-text="energyText(plan?.energy)" :has-plan="Boolean(plan)"
-            :format="formatKcal" />
+            :format="formatKcal" :plan="plan" nutrient="energy" />
     </section>
 </template>
 

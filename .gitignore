@@ -42,3 +42,7 @@ __screenshots__/
 __pycache__/
 *.pyc
 .venv/
+# Environment files: real values stay on your machine (.env.example is the template)
+.env
+.env.*
+!.env.example

@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMockApi } from '../src/api/mockApi.js'
 import { ApiError, unavailable } from '../src/api/errors.js'
-import { RULES_VERSION } from '../src/config/nutritionRules.js'
+import { FORMULA_VERSION } from '../src/config/calcSpecV1.js'
+import { assessReference } from '../src/services/referenceAssessment.js'
+import { answersFrom } from '../src/utils/healthDetails.js'
 import { memoryStorage, sequenceIds, fixedNow } from './helpers.js'
 
 const newApi = () => createMockApi({ storage: memoryStorage(), now: fixedNow(), createId: sequenceIds() })
@@ -14,7 +16,9 @@ async function rejects(promise, code) {
 
 test('envelope: data + meta with versions', async () => {
     const res = await newApi().getProfile()
-    assert.deepEqual(res.meta, { schemaVersion: 2, rulesVersion: RULES_VERSION, computedBy: 'client' })
+    const { profileVersion, ...rest } = res.meta
+    assert.deepEqual(rest, { schemaVersion: 2, rulesVersion: FORMULA_VERSION, computedBy: 'client' })
+    assert.ok(Number.isInteger(profileVersion) && profileVersion >= 1) // what a calculated confirmation quotes
 })
 
 test('profile: validation errors come back as 422 field errors', async () => {
@@ -50,33 +54,88 @@ test('care team: list newest first, limit 3, total (D-032)', async () => {
     await rejects(api.createCareTeamRecommendation({ recommendedOn: '2026-12-01', energyKcal: '1800' }), 'VALIDATION_FAILED')
 })
 
-test('goal plan, calculated: values recomputed on the server side, G3a ok', async () => {
-    const api = newApi()
+// spec v1 needs the browser-only health answers too (D-105); the mock reads them through loadContext
+const CONTEXT = {
+    weightMeasuredOn: '2026-11-15', transplant: 'no', pregnantOrBreastfeeding: 'no', weightLoss: 'no',
+    appetiteReduced: 'no', swellingOrFluid: 'no', frailtyTold: 'no', recentIllness: 'no', diabetes: 'no',
+}
+function calcApi(context = CONTEXT) {
+    const box = { context: { ...context } }
+    const api = createMockApi({ storage: memoryStorage(), now: fixedNow(), createId: sequenceIds(), loadContext: () => box.context })
+    return { api, box }
+}
+const previewOf = async (api) => api.previewReferencePlan()
+const RID = '3f0c6a52-6d1e-4a49-9d6b-0f8c2f6f1a01'
+const confirm = (api, version, patch = {}) => api.createGoalPlan({
+    requestId: RID, sourceType: 'calculated', expectedActivePlanId: null,
+    rulesVersion: FORMULA_VERSION, expectedProfileVersion: version, ...patch,
+})
+
+test('goal plan, calculated (D-129): backend request shape, recalculated, plan like build_goal_plan', async () => {
+    const { api } = calcApi()
     await api.putProfile(profile)
-    const { data: plan } = await api.createGoalPlan({ sourceType: 'calculated', rulesVersion: RULES_VERSION, energy: 99999 })
-    assert.equal(plan.sourceType, 'calculated')
-    assert.equal(plan.energy.kind, 'range')
-    assert.ok(Math.abs(plan.energy.min - 1557.3096) < 1e-6) // client-sent "energy: 99999" ignored
-    assert.equal(plan.protein.kind, 'value')
-    assert.equal(plan.calculation.version, RULES_VERSION)
+    const { data: preview, meta } = await previewOf(api)
+    assert.equal(preview.status, 'reference-available')
+    assert.equal(typeof meta.profileVersion, 'number')
+    const { data: plan } = await confirm(api, meta.profileVersion, { energy: 99999 })
+    assert.equal(plan.id, RID)
+    assert.deepEqual(plan.energy, { kind: 'range', min: 1500, max: 2100 })
+    assert.ok(Math.abs(plan.protein.value - 48) < 1e-9)
     assert.deepEqual(plan.nutrientSources, { energy: 'calculated', protein: 'calculated' })
-    assert.equal((await api.listGoalPlans()).data.activePlanId, plan.id)
+    assert.equal(plan.calculation.formulaVersion, FORMULA_VERSION)
+    assert.deepEqual(plan.calculation.calculationWeight, { valueKg: 60, basis: 'current-weight', measurementDate: '2026-11-15' })
+    assert.equal(plan.sourceVersion, meta.profileVersion)
+    assert.equal((await api.listGoalPlans()).data.activePlanId, RID)
+    // a retry with the same requestId returns the same plan, never a second one
+    const again = await confirm(api, meta.profileVersion, { expectedActivePlanId: RID })
+    assert.equal(again.data.id, RID)
+    assert.equal((await api.listGoalPlans()).data.items.length, 1)
 })
 
-test('goal plan, calculated: G3b saves with protein pending; dialysis is refused', async () => {
-    const api = newApi()
-    await api.putProfile({ ...profile, ckdStage: 'G3b' })
-    const { data: plan } = await api.createGoalPlan({ sourceType: 'calculated', rulesVersion: RULES_VERSION })
-    assert.equal(plan.protein.kind, 'pending')
-    assert.equal(plan.nutrientSources.protein, null)
-    await api.putProfile({ ...profile, dialysis: 'yes' })
-    await rejects(api.createGoalPlan({ sourceType: 'calculated', rulesVersion: RULES_VERSION }), 'VALIDATION_FAILED')
+test('goal plan, calculated: G2 saves energy only, protein none', async () => {
+    const { api } = calcApi()
+    await api.putProfile({ ...profile, ckdStage: 'G2' })
+    const { meta } = await previewOf(api)
+    const { data: plan } = await confirm(api, meta.profileVersion)
+    assert.deepEqual(plan.protein, { kind: 'none' })
+    assert.deepEqual(plan.nutrientSources, { energy: 'calculated', protein: null })
 })
 
-test('goal plan, calculated: stale rules version gives 409', async () => {
-    const api = newApi()
+test('goal plan, calculated: changed details, rules or current goal give 409; nothing is saved', async () => {
+    const { api, box } = calcApi()
     await api.putProfile(profile)
-    await rejects(api.createGoalPlan({ sourceType: 'calculated', rulesVersion: 'old' }), 'CONFLICT')
+    const { meta } = await previewOf(api)
+    await api.putProfile({ ...profile, weightKg: '62' })
+    await assert.rejects(confirm(api, meta.profileVersion), (e) => e.code === 'CONFLICT' && e.status === 409)
+    const second = (await previewOf(api)).meta.profileVersion
+    assert.notEqual(second, meta.profileVersion)
+    box.context.weightMeasuredOn = '2026-11-16'
+    await assert.rejects(confirm(api, second), (e) => e.code === 'CONFLICT')
+    const third = (await previewOf(api)).meta.profileVersion
+    await assert.rejects(confirm(api, third, { rulesVersion: 'calc-spec-v1' }), (e) => e.code === 'CONFLICT' && /rules have changed/.test(e.message))
+    await assert.rejects(confirm(api, third, { expectedActivePlanId: 'gp-other' }), (e) => e.code === 'CONFLICT' && /current goal has changed/.test(e.message))
+    assert.equal((await api.listGoalPlans()).data.items.length, 0)
+})
+
+test('goal plan, calculated: only reference-available can be saved (422 REFERENCE_UNAVAILABLE)', async () => {
+    const { api, box } = calcApi()
+    await api.putProfile({ ...profile, dialysis: 'yes' })
+    let { data, meta } = await previewOf(api)
+    assert.equal(data.status, 'outside-v1-scope')
+    await rejects(confirm(api, meta.profileVersion), 'REFERENCE_UNAVAILABLE')
+    await api.putProfile(profile)
+    box.context.swellingOrFluid = 'yes';
+    ({ data, meta } = await previewOf(api))
+    assert.equal(data.status, 'review-needed')
+    await rejects(confirm(api, meta.profileVersion), 'REFERENCE_UNAVAILABLE')
+    assert.equal((await api.listGoalPlans()).data.items.length, 0)
+})
+
+test('goal plan, calculated: the mock uses the same assessment as the live preview', async () => {
+    const { api } = calcApi()
+    const { data: saved } = await api.putProfile(profile)
+    const local = assessReference(answersFrom(saved, CONTEXT), { today: '2026-11-18' })
+    assert.deepEqual((await previewOf(api)).data, JSON.parse(JSON.stringify(local)))
 })
 
 test('goal plan, care team: single value allowed, missing stays missing (D-041)', async () => {
@@ -137,4 +196,41 @@ test('dietary needs: restrictions get ids, keep them on update, and can be remov
     const third = (await api.putDietaryNeeds({ allergies: { status: 'none_known', items: [] }, restrictions: [] })).data
     assert.equal(third.restrictions.length, 0)
     await rejects(api.putDietaryNeeds({ allergies: { status: 'none_known', items: [] }, restrictions: [{ ...row, source: '' }] }), 'VALIDATION_FAILED')
+})
+
+test('goal plan, care team and custom (D-129): source versions, requestId, current goal check', async () => {
+    const { api } = calcApi()
+    const { data: rec } = await api.createCareTeamRecommendation({ energyKcal: '1800', proteinG: '', recommendedOn: '2026-11-10', note: '' })
+    assert.equal(rec.version, 1)
+    const { data: edited } = await api.updateCareTeamRecommendation(rec.id, { energyKcal: '1750', proteinG: '45', recommendedOn: '2026-11-10', note: '' })
+    assert.equal(edited.version, 2)
+    const care = (patch = {}) => api.createGoalPlan({
+        requestId: '0b7e7f1e-1d2c-4b6a-9f3e-2a1b0c9d8e71', sourceType: 'care_team', sourceRef: { careTeamRecommendationId: rec.id },
+        expectedActivePlanId: null, expectedSourceVersion: 2, ...patch,
+    })
+    await assert.rejects(care({ expectedSourceVersion: 1 }), (e) => e.code === 'CONFLICT')
+    const { data: plan } = await care()
+    assert.equal(plan.sourceVersion, 2)
+    assert.equal(plan.energy.value, 1750)
+    const { data: goal } = await api.putCustomGoal({ energyKcal: '1600', proteinG: '40', note: '' })
+    assert.equal(goal.version, 1)
+    assert.equal((await api.putCustomGoal({ energyKcal: '1650', proteinG: '40', note: '' })).data.version, 2)
+    const custom = (patch) => api.createGoalPlan({ requestId: '5c9a1d3e-7b2f-4e8a-a1c4-6d3e2f1a0b9c', sourceType: 'custom', expectedSourceVersion: 2, ...patch })
+    await assert.rejects(custom({ expectedActivePlanId: null }), (e) => e.code === 'CONFLICT' && /current goal has changed/.test(e.message))
+    const { data: own } = await custom({ expectedActivePlanId: plan.id })
+    assert.equal(own.sourceVersion, 2)
+    assert.equal((await api.listGoalPlans()).data.activePlanId, own.id)
+})
+
+test('createUuid: version 4 UUIDs, also without randomUUID', async () => {
+    const { createUuid } = await import('../src/utils/id.js')
+    const re = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    assert.match(createUuid(), re)
+    const original = globalThis.crypto.randomUUID
+    try {
+        globalThis.crypto.randomUUID = undefined
+        assert.match(createUuid(), re)
+    } finally {
+        globalThis.crypto.randomUUID = original
+    }
 })
