@@ -113,6 +113,13 @@ export function validateSection(sectionKey, draft, { today } = {}) {
     return { values, errors }
 }
 
+/** Keep Firestore section answers in their canonical form. */
+export function buildProfileSectionPatch(sectionKey, values) {
+    return Object.fromEntries(sectionFields(sectionByKey(sectionKey)).map((key) => [
+        key, HEALTH_FIELDS[key].kind === 'flag' ? values[key] === true : (values[key] ?? null),
+    ]))
+}
+
 /** Split validated section values into the profile patch (API) and the context patch (prototype). */
 export function splitPatches(sectionKey, values) {
     const profilePatch = {}

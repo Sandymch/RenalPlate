@@ -17,6 +17,8 @@ import { endSession } from '../auth/sessionCheck.js'
 const apiMode = import.meta.env.VITE_API_MODE ?? 'mock'
 const authMode = import.meta.env.VITE_AUTH_MODE ?? 'off'
 
+const profileMode = import.meta.env.VITE_PROFILE_MODE ?? 'mock'
+
 const memoryStorage = () => {
     const data = new Map()
     return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) }
@@ -33,6 +35,7 @@ function browserStorage() {
 export const storage = browserStorage()
 export const dataMode = readMode(storage)
 const keys = scopeKeys(dataMode)
+const usesCloudProfile = dataMode !== 'demo' && profileMode === 'firestore'
 
 /** True when food records and goals are kept in this browser (the browser-local copy applies). */
 export const dataInBrowser = dataMode === 'demo' || apiMode !== 'http'
@@ -40,7 +43,7 @@ export const dataInBrowser = dataMode === 'demo' || apiMode !== 'http'
 export const api = dataInBrowser
     ? createMockApi({
         storage, latencyMs: 300, storeKey: keys.store, legacyKey: keys.legacy,
-        loadContext: () => loadHealthContext(storage, { key: keys.healthContext }),
+        loadContext: () => usesCloudProfile ? null : loadHealthContext(storage, { key: keys.healthContext }),
     })
     : createHttpApi({
         baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
@@ -66,5 +69,24 @@ async function initializeAuth() {
 }
 
 export const auth = await initializeAuth()
+
+async function initializeProfileApi() {
+    if (!usesCloudProfile) {
+        return null
+    }
+
+    if (authMode !== 'firebase') {
+        throw new Error(
+            'Firestore profiles require VITE_AUTH_MODE=firebase.',
+        )
+    }
+
+    const { createFirestoreProfileApi } =
+        await import('./firestoreProfileApi.js')
+
+    return createFirestoreProfileApi({ subscribeToUser: auth.subscribeToUser })
+}
+
+export const profileApi = await initializeProfileApi()
 
 export { ApiError } from './errors.js'

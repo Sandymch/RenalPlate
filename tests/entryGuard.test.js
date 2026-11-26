@@ -62,3 +62,21 @@ test('exit and continue keep the profile and its data', () => {
     assert.equal(loadLocalProfile(s).displayName, 'Ana')
     assert.equal(exitLocalProfile(memoryStorage()), null)
 })
+test('Firebase routing uses the signed-in account name even with an old local profile', () => {
+    const go = (route, account, accountAcknowledged = true) => entryDecision({
+        to: route, mode: 'personal', profile: P.active, accountsOn: true,
+        account, accountAcknowledged,
+    })
+    assert.deepEqual(go(to('account', '/account'), { uid: 'b', displayName: null }), {
+        name: 'welcome-profile', query: { redirect: '/account' },
+    })
+    assert.equal(go(to('welcome-profile'), { uid: 'b', displayName: '   ' }), null)
+    assert.deepEqual(go(to('welcome-profile', '/welcome/profile', { redirect: '/account' }), { uid: 'b', displayName: 'B' }), {
+        path: '/account',
+    })
+    assert.deepEqual(go(to('welcome-register'), { uid: 'b', displayName: 'B' }, false), {
+        name: 'welcome-acknowledge', query: {},
+    })
+    assert.equal(go(to('welcome-acknowledge'), { uid: 'b', displayName: 'B' }, false), null)
+    assert.deepEqual(go(to('account', '/account'), null), { name: 'welcome', query: { redirect: '/account' } })
+})

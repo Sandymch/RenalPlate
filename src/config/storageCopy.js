@@ -16,7 +16,7 @@
 // health answers still kept only in this browser (prototype/healthContext.js), until the profile contract
 const LOCAL_ONLY = 'Some health details (weight measurement date, kidney transplant, recent health changes, diabetes, and pregnancy or breastfeeding) are still kept only in this browser. Foods you save in Explore are kept only in this browser too.'
 
-export const STORAGE_COPY = Object.freeze({
+const storageCopyByMode = {
     browser: {
         beforeYouBegin: [
             'RenalPlate is currently a prototype. In this version, your information is stored in this browser on this device.',
@@ -33,6 +33,22 @@ export const STORAGE_COPY = Object.freeze({
         deleteLabel: 'Delete my local data',
         deleteText: 'This removes RenalPlate data stored locally in this browser, within the scope shown in the confirmation.',
         deleteScope: '',
+    },
+    'cloud-profile': {
+        beforeYouBegin: [
+            'Health Details are saved in the cloud with your signed-in account.',
+            'Food records, dietary needs, nutrition goals and foods saved in Explore are kept in this browser.',
+        ],
+        acknowledgement: 'I understand where my information is stored and that nutrition references are not medical prescriptions.',
+        summary: 'Health Details are saved with your signed-in account. Data that still uses the prototype, including food records and nutrition goals, stays in this browser.',
+        facts: [
+            { icon: 'pi-cloud', title: 'Health Details in the cloud', text: 'The answers you save in Health Details are associated with your signed-in account.' },
+            { icon: 'pi-desktop', title: 'Other data in this browser', text: 'Food records, dietary needs, nutrition goals and foods saved in Explore remain in this browser. Someone else using this browser profile may be able to see them.' },
+        ],
+        photos: 'Small previews are kept in this browser so you can see them in your Food Log. The full photos are not saved.',
+        deleteLabel: 'Clear local data',
+        deleteText: 'This clears applicable RenalPlate data stored in this browser. Cloud Health Details and your online account remain.',
+        deleteScope: 'Your cloud Health Details and online account remain.',
     },
     cloud: {
         beforeYouBegin: [
@@ -78,11 +94,30 @@ export const STORAGE_COPY = Object.freeze({
         resetLabel: 'Reset demo data',
         resetText: 'This restores the fictional sample data to its starting state.',
     },
+}
+
+export const STORAGE_COPY = Object.freeze({
+    ...storageCopyByMode,
+    'cloud-profile-http': {
+        ...storageCopyByMode['cloud-profile'],
+        beforeYouBegin: [
+            'Health Details are saved in the cloud with your signed-in account.',
+            'Other features use connected services where available. Foods saved in Explore stay in this browser.',
+        ],
+        summary: 'Health Details are saved with your signed-in account. Other features use connected services where available.',
+        facts: [
+            storageCopyByMode['cloud-profile'].facts[0],
+            { icon: 'pi-desktop', title: 'Explore saves in this browser', text: 'Foods you save in Explore stay in this browser.' },
+        ],
+        photos: storageCopyByMode['cloud-pending'].photos,
+    },
 })
 
 /** The mode whose words apply now. */
-export function storageMode({ inDemo, dataInBrowser, cloudVerified }) {
+export function storageMode({ inDemo, dataInBrowser, cloudVerified, cloudProfile }) {
     if (inDemo) return 'demo'
+    if (cloudProfile && dataInBrowser) return 'cloud-profile'
+    if (cloudProfile) return 'cloud-profile-http'
     if (dataInBrowser) return 'browser'
     return cloudVerified ? 'cloud' : 'cloud-pending'
 }

@@ -5,6 +5,7 @@ import {
     sectionSummary,
 } from '../src/utils/healthDetails.js'
 import { emptyHealthContext, loadHealthContext, saveHealthContext, HEALTH_CONTEXT_KEY } from '../src/prototype/healthContext.js'
+import { formatDate } from '../src/utils/format.js'
 import { emptyStore } from '../src/api/migrateV1.js'
 
 // fictional persona only
@@ -122,7 +123,7 @@ test('sectionSummary: compact view text, answers only (DH-NG-006)', () => {
     const empty = answersFrom(null, emptyHealthContext())
     for (const key of ['measurements', 'kidney', 'recent', 'other']) assert.equal(sectionSummary(key, empty), null)
     const a = answersFrom(PROFILE, { ...emptyHealthContext(), weightMeasuredOn: '2026-11-15', transplant: 'unknown' })
-    assert.equal(sectionSummary('measurements', a), '62 years · 165 cm · 60 kg (measured Nov 15, 2026)')
+    assert.equal(sectionSummary('measurements', a), `62 years · 165 cm · 60 kg (measured ${formatDate(a.weightMeasuredOn)})`)
     assert.equal(sectionSummary('kidney', a), 'Stage: G3b · Dialysis: No · Transplant: I’m not sure')
     // a hidden follow-up never appears; a visible one follows its parent
     const d = { ...a, dialysis: 'yes', dialysisType: 'peritoneal' }

@@ -20,12 +20,12 @@ import logoUrl from '../assets/brand/renalplate-logo.png'
 import { storage, auth, ApiError } from '../api/index.js'
 import { storageCopy } from '../config/currentStorage.js'
 import { validateCredentials, PASSWORD_MIN } from '../auth/validation.js'
-import { loadAccountSession, saveAccountSession } from '../auth/session.js'
 import { takeSessionEndedNote } from '../auth/sessionCheck.js'
 import { findPersonalData, deletePersonalData } from '../prototype/dataScope.js'
 import {
     loadLocalProfile, createLocalProfile, acknowledgeLocalProfile, continueLocalProfile, profileState,
-    storageWorks, DISPLAY_NAME_MAX, loadOnboarding, guideDue,
+    storageWorks, DISPLAY_NAME_MAX, loadOnboarding, guideDue, validateDisplayName,
+    accountAcknowledged, acknowledgeAccount,
 } from '../prototype/localProfile.js'
 import { enterDemo } from '../prototype/demoPersona.js'
 import { safeRedirect } from '../router/entryGuard.js'
@@ -37,10 +37,10 @@ const step = computed(() => route.meta.step ?? 'entry')
 const redirect = computed(() => safeRedirect(route.query.redirect))
 const keepQuery = () => (redirect.value ? { redirect: redirect.value } : {})
 
-const profile = ref(loadLocalProfile(storage))
-const state = computed(() => profileState(profile.value))
 const accountsOn = auth.available
-const signedIn = ref(Boolean(loadAccountSession(storage)))
+const profile = ref(accountsOn ? null : loadLocalProfile(storage))
+const state = computed(() => profileState(profile.value))
+const signedIn = computed(() => Boolean(auth.account?.value))
 // the sign-in choices show while there is nothing to continue: no account yet, or no local profile
 const showSignIn = computed(() => (accountsOn ? !signedIn.value : state.value === 'none'))
 // data already in this browser can only be continued on this device (mock mode)
@@ -64,7 +64,7 @@ const stepHeading = ref(null)
 watch(step, async () => {
     error.value = ''
     feedback.value = ''
-    profile.value = loadLocalProfile(storage)
+    if (!accountsOn) profile.value = loadLocalProfile(storage)
     await nextTick()
     stepHeading.value?.focus()
 })
@@ -79,6 +79,8 @@ function goTo(name) {
 }
 
 // ---- log in and create account (D-123) ----
+const registrationName = ref('')
+const pendingRegistrationUid = ref(null)
 const email = ref('')
 const password = ref('')
 const showPassword = ref(false)
@@ -96,16 +98,19 @@ watch(step, () => {
 async function submitAccount() {
     error.value = ''
     notConnected.value = false
-    const { value, errors } = validateCredentials({ email: email.value, password: password.value }, { creating: creating.value })
+    if (busy.value) return
+    const registering = creating.value
+    const { value, errors } = validateCredentials({ email: email.value, password: password.value }, { creating: registering })
+    const displayName = registering ? validateDisplayName(registrationName.value) : null
+    if (displayName?.error) errors.displayName = displayName.error
     fieldErrors.value = errors
-    if (!value) {
+    if (!value || displayName?.error) {
         password.value = errors.password ? '' : password.value
         await nextTick()
-        document.getElementById(errors.email ? 'account-email' : 'account-password')?.focus()
+        document.getElementById(errors.displayName ? 'registration-name' : errors.email ? 'account-email' : 'account-password')?.focus()
         return
     }
     if (!accountsOn) {
-        // mock mode: nothing to sign in to; nothing typed is kept
         password.value = ''
         notConnected.value = true
         await nextTick()
@@ -114,37 +119,30 @@ async function submitAccount() {
     }
     busy.value = true
     try {
-        const response = creating.value ? await auth.register(value) : await auth.login(value)
-        password.value = ''
-        saveAccountSession(storage, { email: response?.data?.email ?? value.email })
-        signedIn.value = true
-        afterSignIn(response?.data?.displayName)
+        const response = registering
+            ? await auth.register({ ...value, displayName: displayName.value })
+            : await auth.login(value)
+        if (!auth.isCurrentAccount(response.data.uid)) return
+        if (response.meta?.displayNamePending) {
+            pendingRegistrationUid.value = response.data.uid
+            name.value = displayName.value
+        }
+        registrationName.value = ''
+        await afterSignIn(response.data)
     } catch (e) {
-        password.value = ''
+        if (e.code === 'ACCOUNT_CHANGED') return
         if (e instanceof ApiError && e.fieldErrors) fieldErrors.value = e.fieldErrors
         error.value = e instanceof ApiError ? e.message : 'Something went wrong. Try again.'
     } finally {
+        password.value = ''
         busy.value = false
     }
 }
 
-/** After the server accepts the account: name step, Before you begin, or straight on. */
-function afterSignIn(displayName) {
-    let current = loadLocalProfile(storage)
-    if (!current && displayName) {
-        try {
-            current = createLocalProfile(storage, displayName).profile
-        } catch {
-            current = null
-        }
-    }
-    if (!current) {
-        router.replace({ name: 'welcome-profile', query: keepQuery() })
-        return
-    }
-    continueLocalProfile(storage)
-    if (!current.acknowledgedAt) router.replace({ name: 'welcome-acknowledge', query: keepQuery() })
-    else router.replace(redirect.value ?? '/home')
+function afterSignIn(account) {
+    if (pendingRegistrationUid.value === account.uid || !account.displayName?.trim()) return router.replace({ name: 'welcome-profile', query: keepQuery() })
+    if (!accountAcknowledged(storage)) return router.replace({ name: 'welcome-acknowledge', query: keepQuery() })
+    return router.replace(redirect.value ?? '/home')
 }
 
 function continueProfile() {
@@ -185,8 +183,38 @@ async function startOver() {
 const name = ref('')
 const nameError = ref('')
 
-function saveName() {
+watch(() => auth.account?.value?.uid, (uid, previous) => {
+    if (!previous || uid === previous) return
+    pendingRegistrationUid.value = null
+    name.value = ''
+    registrationName.value = ''
+    nameError.value = ''
     error.value = ''
+}, { flush: 'sync' })
+
+async function saveName() {
+    if (busy.value) return
+    error.value = ''
+    if (accountsOn) {
+        const uid = auth.account.value?.uid
+        if (!uid) return
+        busy.value = true
+        try {
+            const response = await auth.setDisplayName(name.value, uid)
+            if (!auth.isCurrentAccount(uid)) return
+            pendingRegistrationUid.value = null
+            name.value = ''
+            nameError.value = ''
+            await afterSignIn(response.data)
+        } catch (e) {
+            if (!auth.isCurrentAccount(uid) || e.code === 'ACCOUNT_CHANGED') return
+            nameError.value = e.message || 'Your display name could not be saved. Please try again.'
+            document.getElementById('display-name')?.focus()
+        } finally {
+            busy.value = false
+        }
+        return
+    }
     try {
         const result = createLocalProfile(storage, name.value)
         if (result.error) {
@@ -213,8 +241,11 @@ function acknowledge() {
         return
     }
     try {
-        acknowledgeLocalProfile(storage)
-        continueLocalProfile(storage)
+        if (accountsOn) acknowledgeAccount(storage)
+        else {
+            acknowledgeLocalProfile(storage)
+            continueLocalProfile(storage)
+        }
     } catch {
         error.value = 'This could not be saved in this browser. Private browsing or full storage can cause this.'
         return
@@ -287,7 +318,7 @@ function acknowledge() {
                         </p>
                     </template>
 
-                    <template v-else>
+                    <template v-else-if="!accountsOn && profile">
                         <h2 ref="stepHeading" class="panel__title" tabindex="-1">Welcome back</h2>
                         <p class="panel__text">Your local profile <strong>{{ profile.displayName }}</strong> is saved in this browser.</p>
                         <p class="panel__hint">Anyone using this browser can continue this profile. It isn’t protected by a password.</p>
@@ -309,6 +340,15 @@ function acknowledge() {
                         <i class="pi pi-info-circle" aria-hidden="true"></i>
                         <span>Accounts aren’t connected yet in this preview. Nothing you type here is saved.</span>
                     </p>
+                    <div v-if="creating" class="field">
+                        <label class="field-label" for="registration-name">Display name</label>
+                        <input id="registration-name" v-model="registrationName" type="text" autocomplete="nickname" required
+                            :disabled="busy" :aria-invalid="fieldErrors.displayName ? 'true' : undefined"
+                            aria-describedby="registration-name-hint registration-name-error"
+                            @input="fieldErrors = { ...fieldErrors, displayName: undefined }">
+                        <p id="registration-name-hint" class="field-hint">Up to {{ DISPLAY_NAME_MAX }} characters.</p>
+                        <p id="registration-name-error" class="field-error" aria-live="polite">{{ fieldErrors.displayName }}</p>
+                    </div>
                     <div class="field">
                         <label class="field-label" for="account-email">Email</label>
                         <input id="account-email" v-model="email" type="email" autocomplete="email" inputmode="email"
@@ -357,9 +397,12 @@ function acknowledge() {
                 <!-- local profile -->
                 <form v-else-if="step === 'profile'" class="panel__form" novalidate @submit.prevent="saveName">
                     <h2 ref="stepHeading" class="panel__title" tabindex="-1">Let’s get started.</h2>
+                    <p v-if="pendingRegistrationUid" class="info-bar" role="status">
+                        Your account was created. We could not save your display name. You can retry below.
+                    </p>
                     <div class="field">
                         <label class="field-label" for="display-name">What would you like us to call you?</label>
-                        <input id="display-name" v-model="name" type="text" autocomplete="nickname" :aria-invalid="nameError ? 'true' : undefined"
+                        <input id="display-name" v-model="name" type="text" autocomplete="nickname" required :disabled="busy" :aria-invalid="nameError ? 'true' : undefined"
                             aria-describedby="display-name-hint display-name-error" @input="nameError = ''">
                         <p id="display-name-hint" class="field-hint">Display name, up to {{ DISPLAY_NAME_MAX }} characters.
                             {{ accountsOn ? 'Shown in RenalPlate.' : 'This creates a local profile on this device, not an online account.' }}</p>
@@ -367,8 +410,8 @@ function acknowledge() {
                     </div>
                     <p v-if="found.length" class="panel__hint">Your saved information ({{ foundText }}) will stay with this profile.</p>
                     <div class="panel__actions">
-                        <button type="submit" class="primary">Continue</button>
-                        <RouterLink class="secondary" :to="{ name: 'welcome', query: keepQuery() }">Back</RouterLink>
+                        <button type="submit" class="primary" :disabled="busy">{{ pendingRegistrationUid ? 'Retry saving display name' : 'Continue' }}</button>
+                        <RouterLink v-if="!accountsOn" class="secondary" :to="{ name: 'welcome', query: keepQuery() }">Back</RouterLink>
                     </div>
                 </form>
 

@@ -7,7 +7,7 @@ import {
 } from '../auth/session.js'
 
 import { readMode } from '../prototype/dataScope.js'
-import { loadLocalProfile } from '../prototype/localProfile.js'
+import { accountAcknowledged, loadLocalProfile } from '../prototype/localProfile.js'
 import { entryDecision } from './entryGuard.js'
 
 const routes = [
@@ -106,10 +106,13 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const mode = readMode(storage)
 
+  let account = null
   if (mode !== 'demo' && auth.available) {
     try {
       const response = await auth.me()
-      const email = response.data.email
+      account = response.data
+      if (!auth.isCurrentAccount(account.uid)) return false
+      const email = account.email
       const current = loadAccountSession(storage)
 
       if (current?.email !== email) {
@@ -128,9 +131,10 @@ router.beforeEach(async (to) => {
   return entryDecision({
     to,
     mode,
-    profile: loadLocalProfile(storage),
+    profile: auth.available ? null : loadLocalProfile(storage),
+    account,
+    accountAcknowledged: auth.available && accountAcknowledged(storage),
     accountsOn: auth.available,
-    signedIn: Boolean(loadAccountSession(storage)),
   }) ?? true
 })
 

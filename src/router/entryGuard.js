@@ -23,7 +23,7 @@ export function safeRedirect(value) {
 }
 
 /** @returns {null | object} null to allow, otherwise the location to go to instead */
-export function entryDecision({ to, mode, profile, accountsOn = false, signedIn = false }) {
+export function entryDecision({ to, mode, profile, accountsOn = false, account, accountAcknowledged = false }) {
     const isWelcome = WELCOME_ROUTES.includes(to.name)
     if (mode === 'demo') return isWelcome ? { path: '/home' } : null
 
@@ -31,12 +31,20 @@ export function entryDecision({ to, mode, profile, accountsOn = false, signedIn 
     const query = redirect && redirect !== '/home' ? { redirect } : {}
     const welcome = { name: 'welcome', query }
 
-    if (accountsOn && !signedIn) return SIGN_IN_ROUTES.includes(to.name) ? null : welcome
+    if (accountsOn) {
+        if (!account) return SIGN_IN_ROUTES.includes(to.name) ? null : welcome
+        if (!account.displayName?.trim()) {
+            return to.name === 'welcome-profile' ? null : { name: 'welcome-profile', query }
+        }
+        if (!accountAcknowledged) {
+            return to.name === 'welcome-acknowledge' ? null : { name: 'welcome-acknowledge', query }
+        }
+        return isWelcome ? { path: redirect ?? '/home' } : null
+    }
 
     const state = profileState(profile)
     if (state === 'active') return isWelcome ? { path: redirect ?? '/home' } : null
     if (state === 'none') {
-        if (accountsOn) return to.name === 'welcome-profile' ? null : { name: 'welcome-profile', query }
         return ['welcome', 'welcome-login', 'welcome-register', 'welcome-profile'].includes(to.name) ? null : welcome
     }
     if (to.name === 'welcome') return null
