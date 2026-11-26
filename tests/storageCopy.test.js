@@ -36,3 +36,13 @@ test('cloud modes say saved Explore foods stay in this browser (D-135)', () => {
         assert.ok(STORAGE_COPY[mode].facts.some((f) => /Foods you save in Explore are kept only in this browser too\./.test(f.text)), mode)
     }
 })
+
+test('cloud profile copy distinguishes cloud answers from local mock data and clearance', () => {
+    const mode = storageMode({ cloudProfile: true, dataInBrowser: true })
+    assert.equal(mode, 'cloud-profile')
+    assert.match(STORAGE_COPY[mode].summary, /Health Details are saved with your signed-in account/)
+    assert.match(STORAGE_COPY[mode].summary, /food records and nutrition goals, stays in this browser/)
+    assert.match(STORAGE_COPY[mode].deleteScope, /cloud Health Details and online account remain/)
+    assert.equal(storageMode({ inDemo: true, cloudProfile: true, dataInBrowser: true }), 'demo')
+    assert.equal(storageMode({ cloudProfile: true, dataInBrowser: false }), 'cloud-profile-http')
+})

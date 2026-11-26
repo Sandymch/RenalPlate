@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import AddFoodMenu from '../components/food/AddFoodMenu.vue'
@@ -7,14 +7,15 @@ import TodaySnapshot from '../components/home/TodaySnapshot.vue'
 import RecentFoods from '../components/home/RecentFoods.vue'
 import CurrentGoals from '../components/home/CurrentGoals.vue'
 import SetupCard from '../components/home/SetupCard.vue'
-import { api, ApiError, storage, dataMode } from '../api/index.js'
+import { api, profileApi, ApiError, storage, dataMode } from '../api/index.js'
 import { loadHealthContext } from '../prototype/healthContext.js'
 import { loadOnboarding, updateOnboarding } from '../prototype/localProfile.js'
 import { setupItems } from '../utils/setupProgress.js'
 import { dayTotals } from '../services/foodTotals.js'
 import { recentFoods } from '../services/foodHistory.js'
 import { localToday } from '../utils/dates.js'
-import { formatLongDate } from '../utils/format.js'
+import { canSaveGoals, profileHealthContext, watchProfileUser } from '../utils/profileSession.js'
+import { formatLongDate, formatTimestampDate } from '../utils/format.js'
 
 /**
  * Home P0 (DH-HOME-001, DH-HOME-002; supersedes D-057). A daily entry point: log food, see what
@@ -27,27 +28,59 @@ const today = ref(localToday())
 
 const loading = ref(true)
 const loadError = ref('')
+const summaryUnavailable = ref(false)
 const records = ref([])
 const plan = ref(null)
 
-async function load() {
+const healthUpdatedAt = ref(null)
+let profileScope
+let stopWatchingProfile
+
+async function load(scope = profileScope) {
     loading.value = true
     loadError.value = ''
+    summaryUnavailable.value = false
     today.value = localToday()
+    const isCurrent = () => !scope || scope.isCurrent()
     try {
-        // P0 reads every record and picks the newest in the browser; a backend "recent N items"
-        // query is a future API need, not part of this change
-        const [r, g, p, d] = await Promise.all([api.listFoodRecords(), api.listGoalPlans(), api.getProfile(), api.getDietaryNeeds()])
-        records.value = r.data.items
-        plan.value = g.data.items.find((x) => x.id === g.data.activePlanId) ?? null
-        setup.value = setupItems({ profile: p.data, healthContext: loadHealthContext(), dietaryNeeds: d.data, activePlanId: g.data.activePlanId })
+        if (profileApi && !scope?.uid) {
+            loadError.value = 'Log in to view your health details.'
+            return
+        }
+        const readSummary = Promise.all([api.listFoodRecords(), api.listGoalPlans(), api.getDietaryNeeds()])
+        const [p, summary] = await Promise.all([
+            (profileApi ?? api).getProfile(),
+            profileApi ? readSummary.catch(() => null) : readSummary,
+        ])
+        if (!isCurrent() || (profileApi && p.meta.uid !== scope.uid)) return
+        summaryUnavailable.value = !summary
+        const [r, g, d] = summary ?? []
+        records.value = r?.data.items ?? []
+        const activePlanId = g?.data.activePlanId ?? null
+        plan.value = g?.data.items.find((x) => x.id === activePlanId) ?? null
+        const healthContext = profileHealthContext(profileApi, p.data, loadHealthContext)
+        setup.value = setupItems({ profile: p.data, healthContext, dietaryNeeds: d?.data, activePlanId })
+            .filter((item) => (summary || item.key === 'health') && (item.key !== 'goal' || canSaveGoals(profileApi)))
+        healthUpdatedAt.value = p.data?.updatedAt ?? null
     } catch (error) {
-        loadError.value = error instanceof ApiError ? error.message : 'Your Home summary could not be loaded.'
+        if (isCurrent()) loadError.value = error instanceof ApiError ? error.message : 'Your Home summary could not be loaded.'
     } finally {
-        loading.value = false
+        if (isCurrent()) loading.value = false
     }
 }
-onMounted(load)
+
+onMounted(() => {
+    if (!profileApi) return load()
+    stopWatchingProfile = watchProfileUser(profileApi, (scope) => {
+        profileScope = scope
+        records.value = []
+        plan.value = null
+        setup.value = []
+        healthUpdatedAt.value = null
+        void load(scope)
+    })
+})
+onUnmounted(() => stopWatchingProfile?.())
 
 // Make RenalPlate yours (DH-ACC-002 §13): personal mode only, until dismissed
 const setup = ref([])
@@ -98,14 +131,23 @@ function onMethod(method) {
             <div v-else-if="loadError" class="info-bar info-bar--error home__status" role="alert">
                 <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
                 <span>{{ loadError }}</span>
-                <button class="secondary" type="button" @click="load">Try again</button>
+                <button class="secondary" type="button" @click="load()">Try again</button>
             </div>
 
             <template v-else>
+                <p v-if="profileApi && healthUpdatedAt" class="muted">
+                    Health details last updated {{ formatTimestampDate(healthUpdatedAt) }}
+                </p>
                 <SetupCard v-if="showSetup" class="home__setup" :items="setup" @dismiss="dismissSetup" />
-                <TodaySnapshot class="home__today" :date="today" :totals="totals" :has-demo="todayHasDemo" :plan="plan" />
-                <RecentFoods class="home__recent" :foods="recents" />
-                <CurrentGoals class="home__goals" :plan="plan" />
+                <p v-if="summaryUnavailable" class="info-bar home__status" role="status">
+                    Food records and nutrition goals could not be loaded.
+                    <button class="secondary" type="button" @click="load()">Try again</button>
+                </p>
+                <template v-else>
+                    <TodaySnapshot class="home__today" :date="today" :totals="totals" :has-demo="todayHasDemo" :plan="plan" />
+                    <RecentFoods class="home__recent" :foods="recents" />
+                    <CurrentGoals class="home__goals" :plan="plan" />
+                </template>
             </template>
         </div>
 

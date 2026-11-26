@@ -8,26 +8,28 @@
  * RenalPlate keys of the local profile only (ACC-D8). In demo mode the page shows the fictional
  * persona with Exit demo and Reset demo data; personal deletion is not offered there.
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import GlassCard from '../components/ui/GlassCard.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import { storage, dataMode, auth } from '../api/index.js'
-import { loadAccountSession, clearAccountSession } from '../auth/session.js'
+import { clearAccountSession } from '../auth/session.js'
 import { deletePersonalData } from '../prototype/dataScope.js'
-import { loadLocalProfile, exitLocalProfile, renameLocalProfile, DISPLAY_NAME_MAX } from '../prototype/localProfile.js'
+import { loadLocalProfile, exitLocalProfile, renameLocalProfile, DISPLAY_NAME_MAX, validateDisplayName } from '../prototype/localProfile.js'
 import { exitDemo, buildDemoData, DEMO_PERSONA } from '../prototype/demoPersona.js'
 import { formatDate } from '../utils/format.js'
 import { storageCopy, currentStorageMode } from '../config/currentStorage.js'
 import { localToday } from '../utils/dates.js'
 
 const inDemo = dataMode === 'demo'
-const profile = ref(inDemo ? null : loadLocalProfile(storage))
-const displayName = computed(() => (inDemo ? DEMO_PERSONA.displayName : profile.value?.displayName ?? null))
+const accountsOn = !inDemo && auth.available
+const account = computed(() => accountsOn ? auth.account.value : null)
+const profile = ref(inDemo || accountsOn ? null : loadLocalProfile(storage))
+const displayName = computed(() => inDemo ? DEMO_PERSONA.displayName : accountsOn
+    ? account.value?.displayName : profile.value?.displayName)
 const initial = computed(() => displayName.value?.trim().charAt(0).toUpperCase() ?? '')
 const since = computed(() => (profile.value?.createdAt ? formatDate(localToday(new Date(profile.value.createdAt))) : null))
 const error = ref('')
-const account = inDemo ? null : loadAccountSession(storage) // only with the server (D-123)
 
 // ---- edit display name ----
 const editing = ref(false)
@@ -35,9 +37,24 @@ const nameDraft = ref('')
 const nameError = ref('')
 const nameFeedback = ref('')
 const editButton = ref(null)
+const savingName = ref(false)
+let editUid
+let editRevision = 0
+
+watch(() => account.value?.uid, () => {
+    editing.value = false
+    savingName.value = false
+    editUid = null
+    editRevision++
+    nameDraft.value = ''
+    nameError.value = ''
+    nameFeedback.value = ''
+}, { flush: 'sync' })
 
 async function startEdit() {
-    nameDraft.value = profile.value?.displayName ?? ''
+    editUid = account.value?.uid
+    editRevision++
+    nameDraft.value = displayName.value ?? ''
     nameError.value = ''
     nameFeedback.value = ''
     editing.value = true
@@ -46,13 +63,42 @@ async function startEdit() {
 }
 
 async function closeEdit() {
+    if (savingName.value) return
     editing.value = false
     nameError.value = ''
     await nextTick()
     editButton.value?.focus()
 }
 
-function saveName() {
+async function saveName() {
+    if (savingName.value) return
+    if (accountsOn) {
+        const uid = editUid
+        const revision = editRevision
+        if (!auth.isCurrentAccount(uid)) return
+        const { value, error } = validateDisplayName(nameDraft.value)
+        if (error) {
+            nameError.value = error
+            document.getElementById('account-name')?.focus()
+            return
+        }
+        savingName.value = true
+        nameError.value = ''
+        try {
+            await auth.setDisplayName(value, uid)
+        } catch (e) {
+            if (editRevision === revision && e.code !== 'ACCOUNT_CHANGED') {
+                nameError.value = 'Your display name could not be saved. Please try again.'
+            }
+            return
+        } finally {
+            if (editRevision === revision) savingName.value = false
+        }
+        if (editRevision !== revision || !auth.isCurrentAccount(uid)) return
+        nameFeedback.value = 'Display name saved.'
+        await closeEdit()
+        return
+    }
     try {
         const result = renameLocalProfile(storage, nameDraft.value)
         if (result.error) {
@@ -110,7 +156,7 @@ async function deleteData() {
     if (!(await confirmDelete.value.ask())) return
     let failed
     try {
-        if (account) await auth.logout().catch(() => null) // end the server session too, if it answers
+        if (account.value) await auth.logout().catch(() => null) // end the server session too, if it answers
         failed = deletePersonalData(storage).failed
     } catch {
         failed = ['all']
@@ -174,10 +220,10 @@ const storageSummary = inDemo ? storageCopy.explanation : storageCopy.summary
                         <p class="profile__meta">
                             <template v-if="inDemo"><span class="tag tag--demo">Sample</span> Fictional demo profile</template>
                             <template v-else-if="account">{{ account.email }} · RenalPlate account</template>
-                            <template v-else>Local profile on this device<template v-if="since"> · created {{ since }}</template></template>
+                            <template v-else-if="!accountsOn">Local profile on this device<template v-if="since"> · created {{ since }}</template></template>
                         </p>
                     </div>
-                    <button v-if="!inDemo && profile && !editing" ref="editButton" type="button" class="secondary profile__edit"
+                    <button v-if="!inDemo && (accountsOn ? account : profile) && !editing" ref="editButton" type="button" class="secondary profile__edit"
                         @click="startEdit">
                         <i class="pi pi-pencil" aria-hidden="true"></i>
                         Edit display name
@@ -187,18 +233,18 @@ const storageSummary = inDemo ? storageCopy.explanation : storageCopy.summary
                 <form v-if="editing" class="name-form" novalidate @submit.prevent="saveName" @keydown.esc.prevent="closeEdit">
                     <div class="field">
                         <label class="field-label" for="account-name">Display name</label>
-                        <input id="account-name" v-model="nameDraft" type="text" autocomplete="nickname"
+                        <input id="account-name" v-model="nameDraft" type="text" autocomplete="nickname" :disabled="savingName"
                             :aria-invalid="nameError ? 'true' : undefined" aria-describedby="account-name-hint account-name-error"
                             @input="nameError = ''">
-                        <p id="account-name-hint" class="field-hint">Up to {{ DISPLAY_NAME_MAX }} characters. Shown only in this browser.</p>
+                        <p id="account-name-hint" class="field-hint">Up to {{ DISPLAY_NAME_MAX }} characters. {{ accountsOn ? 'Saved with your signed-in account.' : 'Shown only in this browser.' }}</p>
                         <p id="account-name-error" class="field-error" aria-live="polite">{{ nameError }}</p>
                     </div>
                     <div class="form-actions">
-                        <button type="submit" class="primary">Save</button>
-                        <button type="button" class="secondary" @click="closeEdit">Cancel</button>
+                        <button type="submit" class="primary" :disabled="savingName">Save</button>
+                        <button type="button" class="secondary" :disabled="savingName" @click="closeEdit">Cancel</button>
                     </div>
                 </form>
-                <p v-if="!inDemo && !profile" class="muted">This browser has no saved display name. You can add one when you create a local profile from Welcome.</p>
+                <p v-if="!inDemo && !accountsOn && !profile" class="muted">This browser has no saved display name. You can add one when you create a local profile from Welcome.</p>
                 <p class="section-feedback" role="status">{{ nameFeedback }}</p>
             </GlassCard>
 
@@ -287,7 +333,7 @@ const storageSummary = inDemo ? storageCopy.explanation : storageCopy.summary
                             {{ loggingOut ? 'Logging out…' : 'Log out' }}
                         </button>
                     </div>
-                    <div v-else class="manage__row">
+                    <div v-else-if="!accountsOn" class="manage__row">
                         <div>
                             <p class="manage__label">Exit profile</p>
                             <p class="muted">Return to Welcome without deleting your saved information. Anyone using this browser can still continue this profile.</p>

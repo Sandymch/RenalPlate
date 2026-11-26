@@ -1,0 +1,164 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid;
+    }
+
+    function optionalNumber(value, minimum, maximum) {
+      return value == null
+        || (
+          value is number
+          && value >= minimum
+          && value <= maximum
+        );
+    }
+
+    function optionalChoice(value, choices) {
+      return value == null
+        || (value is string && value in choices);
+    }
+
+    function optionalAnswer(value) {
+      return optionalChoice(value, ['yes', 'no', 'unknown']);
+    }
+
+    function optionalText(value, maximum) {
+      return value == null
+        || (value is string && value.size() <= maximum);
+    }
+
+    // Format check; calendar validity is checked by application validation.
+    function optionalDate(value) {
+      return value == null
+        || (
+          value is string
+          && value.matches(
+            '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+          )
+        );
+    }
+
+    function validMeasurements(d) {
+      let age = d.get('age', null);
+
+      return (
+          age == null
+          || (age is int && age >= 1 && age <= 130)
+        )
+        && optionalNumber(d.get('heightCm', null), 1, 300)
+        && optionalNumber(d.get('weightKg', null), 1, 700)
+        && optionalDate(d.get('weightMeasuredOn', null))
+        && optionalChoice(
+          d.get('sex', null),
+          ['male', 'female', 'prefer_not_to_say']
+        );
+    }
+
+    function validKidneyCare(d) {
+      return optionalChoice(
+          d.get('ckdStage', null),
+          ['G1', 'G2', 'G3a', 'G3b', 'G4', 'G5', 'unknown']
+        )
+        && optionalAnswer(d.get('dialysis', null))
+        && optionalChoice(
+          d.get('dialysisType', null),
+          ['haemodialysis', 'peritoneal', 'unknown']
+        )
+        && optionalAnswer(d.get('transplant', null));
+    }
+
+    function validRecentChanges(d) {
+      return optionalAnswer(d.get('weightLoss', null))
+        && optionalNumber(d.get('previousWeightKg', null), 1, 700)
+        && optionalDate(d.get('previousWeightOn', null))
+        && d.get('previousWeightUnknown', false) is bool
+        && optionalAnswer(d.get('appetiteReduced', null))
+        && optionalAnswer(d.get('swellingOrFluid', null))
+        && optionalAnswer(d.get('frailtyTold', null))
+        && optionalAnswer(d.get('recentIllness', null));
+    }
+
+    function validOtherInformation(d) {
+      return optionalChoice(
+          d.get('diabetes', null),
+          ['no', 'type1', 'type2', 'other', 'unknown']
+        )
+        && optionalAnswer(d.get('pregnantOrBreastfeeding', null))
+        && optionalText(d.get('otherConditions', null), 500)
+        && optionalText(d.get('activityNote', null), 200)
+        && optionalText(d.get('weightIntentionNote', null), 200);
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly([
+          'age',
+          'heightCm',
+          'weightKg',
+          'weightMeasuredOn',
+          'sex',
+          'ckdStage',
+          'dialysis',
+          'dialysisType',
+          'transplant',
+          'weightLoss',
+          'previousWeightKg',
+          'previousWeightOn',
+          'previousWeightUnknown',
+          'appetiteReduced',
+          'swellingOrFluid',
+          'frailtyTold',
+          'recentIllness',
+          'diabetes',
+          'pregnantOrBreastfeeding',
+          'otherConditions',
+          'activityNote',
+          'weightIntentionNote',
+          'version',
+          'createdAt',
+          'updatedAt'
+        ])
+        && d.keys().hasAll([
+          'version',
+          'createdAt',
+          'updatedAt'
+        ])
+        && d.version is int
+        && d.version >= 1
+        && d.version <= 9007199254740991
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp
+        && validMeasurements(d)
+        && validKidneyCare(d)
+        && validRecentChanges(d)
+        && validOtherInformation(d);
+    }
+
+    match /users/{uid}/settings/profile {
+      allow get: if isOwner(uid);
+
+      allow create: if isOwner(uid)
+        && validProfile(request.resource.data)
+        && request.resource.data.version == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner(uid)
+        && validProfile(request.resource.data)
+        && resource.data.version is int
+        && resource.data.version >= 1
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow list, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

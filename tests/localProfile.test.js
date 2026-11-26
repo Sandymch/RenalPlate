@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
     validateDisplayName, loadLocalProfile, createLocalProfile, renameLocalProfile, acknowledgeLocalProfile,
-    profileReady, loadOnboarding, updateOnboarding, emptyOnboarding, guideDue, storageWorks, DISPLAY_NAME_MAX,
+    profileReady, loadOnboarding, updateOnboarding, emptyOnboarding, guideDue, storageWorks, DISPLAY_NAME_MAX, accountAcknowledged, acknowledgeAccount,
 } from '../src/prototype/localProfile.js'
 import { LOCAL_PROFILE_KEY, ONBOARDING_KEY } from '../src/prototype/dataScope.js'
 import { memoryStorage } from './helpers.js'
@@ -61,4 +61,20 @@ test('storageWorks: true for working storage, false when writes fail, and leaves
     assert.equal(storageWorks(s), true)
     assert.equal(s.raw.size, 0)
     assert.equal(storageWorks({ setItem() { throw new Error('quota') }, getItem: () => null, removeItem() {} }), false)
+})
+
+test('Firebase acknowledgment remains browser-wide without creating a local name', () => {
+    const fresh = memoryStorage()
+    assert.equal(accountAcknowledged(fresh), false)
+    acknowledgeAccount(fresh)
+    assert.equal(accountAcknowledged(fresh), true)
+    assert.equal(loadLocalProfile(fresh), null)
+    updateOnboarding(fresh, { setupCardDismissedAt: 'date' })
+    assert.equal(accountAcknowledged(fresh), true)
+
+    const legacy = memoryStorage()
+    createLocalProfile(legacy, 'Old Local Name')
+    acknowledgeLocalProfile(legacy)
+    assert.equal(accountAcknowledged(legacy), true)
+    assert.equal(loadLocalProfile(legacy).displayName, 'Old Local Name')
 })

@@ -16,6 +16,7 @@ const props = defineProps({
     answers: { type: Object, required: true }, // saved answers (answersFrom)
     editing: { type: Boolean, default: false },
     saving: { type: Boolean, default: false },
+    saveBlocked: { type: Boolean, default: false },
     errors: { type: Object, default: () => ({}) },
     feedback: { type: String, default: '' },
 })
@@ -69,56 +70,61 @@ const weightDetailsLocked = computed(() => draft.value.previousWeightUnknown ===
         </header>
 
         <form v-if="editing" class="health-section__form" novalidate @submit.prevent="emit('save')">
-            <p v-if="section.intro" class="field-hint">{{ section.intro }}</p>
-            <div class="health-section__fields">
-                <template v-for="key in formFields" :key="key">
-                    <ChoiceQuestion v-if="HEALTH_FIELDS[key].kind === 'choice'" v-model="draft[key]" :name="fieldId(key)"
-                        :class="{ 'is-follow-up': isFollowUp(key) }" :label="HEALTH_FIELDS[key].label" :hint="HEALTH_FIELDS[key].hint"
-                        :options="HEALTH_FIELDS[key].options" :error="errors[key]" />
-
-                    <label v-else-if="HEALTH_FIELDS[key].kind === 'flag'" class="check-row is-follow-up">
-                        <input v-model="draft[key]" type="checkbox">
-                        <span>{{ HEALTH_FIELDS[key].label }}</span>
-                    </label>
-
-                    <div v-else :class="['field', { 'is-follow-up': isFollowUp(key) }]">
-                        <label class="field-label" :for="fieldId(key)">
-                            {{ HEALTH_FIELDS[key].label }}
-                            <small v-if="(section.optional ?? []).includes(key)">Optional</small>
-                        </label>
-                        <select v-if="HEALTH_FIELDS[key].kind === 'select'" :id="fieldId(key)" v-model="draft[key]"
-                            :aria-invalid="Boolean(errors[key])" :aria-describedby="describedBy(key)">
-                            <option value="">Not specified</option>
-                            <option v-for="o in HEALTH_FIELDS[key].options" :key="o.value" :value="o.value">{{ o.label }}</option>
-                        </select>
-                        <input v-else :id="fieldId(key)" v-model="draft[key]"
-                            :type="HEALTH_FIELDS[key].kind === 'date' ? 'date' : 'text'"
-                            :inputmode="HEALTH_FIELDS[key].kind === 'integer' ? 'numeric' : HEALTH_FIELDS[key].kind === 'number' ? 'decimal' : undefined"
-                            :placeholder="HEALTH_FIELDS[key].placeholder"
-                            :disabled="(key === 'previousWeightKg' || key === 'previousWeightOn') && weightDetailsLocked"
-                            :aria-invalid="Boolean(errors[key])" :aria-describedby="describedBy(key)">
-                        <span v-if="HEALTH_FIELDS[key].hint" :id="`${fieldId(key)}-hint`" class="field-hint">{{ HEALTH_FIELDS[key].hint }}</span>
-                        <span v-if="errors[key]" :id="`${fieldId(key)}-error`" class="field-error" role="alert">{{ errors[key] }}</span>
-                    </div>
-                </template>
-            </div>
-
-            <details v-if="extraFields.length" class="health-section__extra" :open="extrasAnswered">
-                <summary>Additional information <small>Optional</small></summary>
-                <p class="field-hint">These notes don't change any calculation.</p>
+            <fieldset class="health-section__edit-fields" :disabled="saving">
+                <p v-if="section.intro" class="field-hint">{{ section.intro }}</p>
                 <div class="health-section__fields">
-                    <div v-for="key in extraFields" :key="key" class="field">
-                        <label class="field-label" :for="fieldId(key)">{{ HEALTH_FIELDS[key].label }} <small>Optional</small></label>
-                        <input :id="fieldId(key)" v-model="draft[key]" type="text" :placeholder="HEALTH_FIELDS[key].placeholder"
-                            :aria-invalid="Boolean(errors[key])" :aria-describedby="errors[key] ? `${fieldId(key)}-error` : undefined">
-                        <span v-if="errors[key]" :id="`${fieldId(key)}-error`" class="field-error" role="alert">{{ errors[key] }}</span>
-                    </div>
+                    <template v-for="key in formFields" :key="key">
+                        <ChoiceQuestion v-if="HEALTH_FIELDS[key].kind === 'choice'" v-model="draft[key]" :name="fieldId(key)"
+                            :class="{ 'is-follow-up': isFollowUp(key) }" :label="HEALTH_FIELDS[key].label" :hint="HEALTH_FIELDS[key].hint"
+                            :options="HEALTH_FIELDS[key].options" :error="errors[key]" />
+
+                        <label v-else-if="HEALTH_FIELDS[key].kind === 'flag'" class="check-row is-follow-up">
+                            <input v-model="draft[key]" type="checkbox">
+                            <span>{{ HEALTH_FIELDS[key].label }}</span>
+                        </label>
+
+                        <div v-else :class="['field', { 'is-follow-up': isFollowUp(key) }]">
+                            <label class="field-label" :for="fieldId(key)">
+                                {{ HEALTH_FIELDS[key].label }}
+                                <small v-if="(section.optional ?? []).includes(key)">Optional</small>
+                            </label>
+                            <select v-if="HEALTH_FIELDS[key].kind === 'select'" :id="fieldId(key)" v-model="draft[key]"
+                                :aria-invalid="Boolean(errors[key])" :aria-describedby="describedBy(key)">
+                                <option value="">Not specified</option>
+                                <option v-for="o in HEALTH_FIELDS[key].options" :key="o.value" :value="o.value">{{ o.label }}</option>
+                            </select>
+                            <input v-else :id="fieldId(key)" v-model="draft[key]"
+                                :type="HEALTH_FIELDS[key].kind === 'date' ? 'date' : 'text'"
+                                :inputmode="HEALTH_FIELDS[key].kind === 'integer' ? 'numeric' : HEALTH_FIELDS[key].kind === 'number' ? 'decimal' : undefined"
+                                :placeholder="HEALTH_FIELDS[key].placeholder"
+                                :disabled="(key === 'previousWeightKg' || key === 'previousWeightOn') && weightDetailsLocked"
+                                :aria-invalid="Boolean(errors[key])" :aria-describedby="describedBy(key)">
+                            <span v-if="HEALTH_FIELDS[key].hint" :id="`${fieldId(key)}-hint`" class="field-hint">{{ HEALTH_FIELDS[key].hint }}</span>
+                            <span v-if="errors[key]" :id="`${fieldId(key)}-error`" class="field-error" role="alert">{{ errors[key] }}</span>
+                        </div>
+                    </template>
                 </div>
-            </details>
+
+                <details v-if="extraFields.length" class="health-section__extra" :open="extrasAnswered">
+                    <summary>Additional information <small>Optional</small></summary>
+                    <p class="field-hint">These notes don't change any calculation.</p>
+                    <div class="health-section__fields">
+                        <div v-for="key in extraFields" :key="key" class="field">
+                            <label class="field-label" :for="fieldId(key)">{{ HEALTH_FIELDS[key].label }} <small>Optional</small></label>
+                            <input :id="fieldId(key)" v-model="draft[key]" type="text" :placeholder="HEALTH_FIELDS[key].placeholder"
+                                :aria-invalid="Boolean(errors[key])" :aria-describedby="errors[key] ? `${fieldId(key)}-error` : undefined">
+                            <span v-if="errors[key]" :id="`${fieldId(key)}-error`" class="field-error" role="alert">{{ errors[key] }}</span>
+                        </div>
+                    </div>
+                </details>
+
+            </fieldset>
+            <slot name="before-actions" />
 
             <div class="form-actions">
-                <button class="primary" :disabled="saving">{{ saving ? 'Saving…' : `Save ${section.title.toLowerCase()}` }}</button>
-                <button class="secondary" type="button" @click="emit('cancel')">Cancel</button>
+                <button class="primary" :disabled="saving || saveBlocked">{{ saving ? 'Saving…' : `Save ${section.title.toLowerCase()}` }}</button>
+                <button class="secondary" type="button" :disabled="saving" @click="emit('cancel')">Cancel</button>
+                <slot />
             </div>
         </form>
 
@@ -129,6 +135,10 @@ const weightDetailsLocked = computed(() => draft.value.previousWeightUnknown ===
 </template>
 
 <style scoped>
+.health-section__edit-fields {
+    display: contents;
+}
+
 .health-section {
     display: grid;
     gap: 0.75rem;

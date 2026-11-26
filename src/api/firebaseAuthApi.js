@@ -1,8 +1,11 @@
+import { readonly, shallowRef, watch } from 'vue'
+import { validateDisplayName } from '../prototype/localProfile.js'
 import {
   createUserWithEmailAndPassword,
-  getIdToken,
   signInWithEmailAndPassword,
   signOut,
+  onAuthStateChanged,
+  updateProfile,
 } from 'firebase/auth'
 
 import { getFirebaseAuth } from '../firebase/init.js'
@@ -19,7 +22,7 @@ function accountResponse(user) {
 }
 
 function translateError(error) {
-  switch (error.code) {
+  switch (error?.code) {
     case 'auth/invalid-email':
       return new ApiError({
         code: 'VALIDATION_FAILED',
@@ -78,31 +81,102 @@ async function run(operation) {
   }
 }
 
-export function createFirebaseAuthApi() {
-  const auth = getFirebaseAuth()
+export function createFirebaseAuthApi({
+  auth = getFirebaseAuth(),
+  observe = onAuthStateChanged,
+  createUser = createUserWithEmailAndPassword,
+  signIn = signInWithEmailAndPassword,
+  writeProfile = updateProfile,
+} = {}) {
+  const account = shallowRef(null)
+  let currentUser = null
+  let session = 0
+
+  function publish(user) {
+    if (user !== auth.currentUser) return
+    if (user !== currentUser) {
+      currentUser = user
+      session++
+    }
+    account.value = user ? accountResponse(user).data : null
+  }
+
+  const unsubscribe = observe(auth, publish)
+
+  function nameValue(input) {
+    const { value, error } = validateDisplayName(input)
+    if (error) {
+      throw new ApiError({
+        code: 'VALIDATION_FAILED',
+        status: 422,
+        message: error,
+        fieldErrors: { displayName: error },
+      })
+    }
+    return value
+  }
+
+  const accountChanged = () => new ApiError({
+    code: 'ACCOUNT_CHANGED',
+    status: 409,
+    message: 'The signed-in account changed. Please try again.',
+  })
+
+  async function saveDisplayName(user, displayName) {
+    if (!user || auth.currentUser !== user) throw accountChanged()
+    publish(user)
+    const started = session
+    try {
+      await writeProfile(user, { displayName })
+    } catch {
+      if (auth.currentUser !== user || started !== session) throw accountChanged()
+      throw new ApiError({
+        code: 'DISPLAY_NAME_SAVE_FAILED',
+        status: 503,
+        message: 'Your display name could not be saved. Please try again.',
+      })
+    }
+    if (auth.currentUser !== user || started !== session) throw accountChanged()
+    publish(user)
+    return accountResponse(user)
+  }
 
   return {
     available: true,
+    account: readonly(account),
+    dispose: unsubscribe,
+    subscribeToUser(listener) {
+      return watch(() => account.value?.uid ?? null, listener, { immediate: true, flush: 'sync' })
+    },
+    isCurrentAccount: (uid) => Boolean(uid) && auth.currentUser?.uid === uid,
 
-    register: ({ email, password }) => run(async () => {
-      const result = await createUserWithEmailAndPassword(
-        auth,
-        email,
-        password,
-      )
+    async register({ email, password, displayName }) {
+      const name = nameValue(displayName)
+      const { user } = await run(() => createUser(auth, email, password))
+      if (auth.currentUser !== user) throw accountChanged()
+      try {
+        return await saveDisplayName(user, name)
+      } catch (error) {
+        if (error.code !== 'DISPLAY_NAME_SAVE_FAILED') throw error
+        return { ...accountResponse(user), meta: { displayNamePending: true } }
+      }
+    },
 
-      return accountResponse(result.user)
-    }),
+    async login({ email, password }) {
+      const { user } = await run(() => signIn(auth, email, password))
+      if (auth.currentUser !== user) throw accountChanged()
+      publish(user)
+      return accountResponse(user)
+    },
 
-    login: ({ email, password }) => run(async () => {
-      const result = await signInWithEmailAndPassword(
-        auth,
-        email,
-        password,
-      )
-
-      return accountResponse(result.user)
-    }),
+    async setDisplayName(displayName, expectedUid) {
+      const value = nameValue(displayName)
+      const started = session
+      await auth.authStateReady()
+      const user = auth.currentUser
+      if (!user || user.uid !== expectedUid || started !== session) throw accountChanged()
+      return saveDisplayName(user, value)
+    },
 
     logout: () => run(() => signOut(auth)),
 
@@ -133,6 +207,7 @@ export function createFirebaseAuthApi() {
         })
       }
 
+      publish(auth.currentUser)
       return accountResponse(auth.currentUser)
     },
   }

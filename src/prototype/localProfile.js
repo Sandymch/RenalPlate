@@ -108,6 +108,7 @@ export function loadOnboarding(storage) {
     const raw = readJson(storage, ONBOARDING_KEY)
     if (!raw) return base
     for (const k of ['guideShownAt', 'guideFinishedAt', 'setupCardDismissedAt']) if (typeof raw[k] === 'string') base[k] = raw[k]
+    if (typeof raw.accountAcknowledgedAt === 'string') base.accountAcknowledgedAt = raw.accountAcknowledgedAt
     for (const step of GUIDE_STEPS) if (STEP_CHOICES.includes(raw.steps?.[step])) base.steps[step] = raw.steps[step]
     return base
 }
@@ -122,8 +123,18 @@ export function updateOnboarding(storage, patch = {}) {
         const choice = patch.steps?.[step]
         if (choice === null || STEP_CHOICES.includes(choice)) next.steps[step] = choice
     }
+    if (typeof patch.accountAcknowledgedAt === 'string') next.accountAcknowledgedAt = patch.accountAcknowledgedAt
     storage.setItem(ONBOARDING_KEY, JSON.stringify(next))
     return next
+}
+
+// The existing browser-wide acknowledgment also applies to Firebase accounts.
+export function accountAcknowledged(storage) {
+    return Boolean(loadOnboarding(storage).accountAcknowledgedAt ?? loadLocalProfile(storage)?.acknowledgedAt)
+}
+
+export function acknowledgeAccount(storage) {
+    updateOnboarding(storage, { accountAcknowledgedAt: nowIso() })
 }
 
 /** The guide opens by itself only once, for a new profile (ACC-D2). */

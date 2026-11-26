@@ -65,18 +65,14 @@ test('auth api: draft paths, JSON body, cookie credentials, error mapping', asyn
     assert.equal(unavailableAuth.available, false)
 })
 
-test('guard with accounts on: sign in first, then the profile rules', () => {
-    const to = (name, fullPath = '/x', query = {}) => ({ name, fullPath, query })
-    const go = (route, { signedIn, profile = null }) => entryDecision({ to: route, mode: 'personal', profile, accountsOn: true, signedIn })
-    const active = { displayName: 'A', acknowledgedAt: 't', exitedAt: null }
-    assert.equal(go(to('welcome'), { signedIn: false }), null)
-    assert.equal(go(to('welcome-login'), { signedIn: false }), null)
-    assert.equal(go(to('welcome-register'), { signedIn: false }), null)
-    assert.deepEqual(go(to('welcome-profile'), { signedIn: false }), { name: 'welcome', query: {} }, 'no local profile without an account')
-    assert.deepEqual(go(to('home', '/home'), { signedIn: false, profile: active }), { name: 'welcome', query: {} }, 'a local profile alone does not open the app')
-    assert.deepEqual(go(to('account', '/account'), { signedIn: true }), { name: 'welcome-profile', query: { redirect: '/account' } })
-    assert.equal(go(to('account', '/account'), { signedIn: true, profile: active }), null)
-    assert.deepEqual(go(to('welcome-login'), { signedIn: true, profile: active }), { path: '/home' })
+test('signed-out Firebase users can reach the sign-in routes even with an old local profile', () => {
+    const profile = { displayName: 'Old Local Name', acknowledgedAt: 't', exitedAt: null }
+    const go = (name, fullPath = '/welcome') => entryDecision({
+        to: { name, fullPath }, mode: 'personal', profile, accountsOn: true, account: null,
+    })
+    for (const name of ['welcome', 'welcome-login', 'welcome-register']) assert.equal(go(name), null)
+    assert.deepEqual(go('welcome-profile'), { name: 'welcome', query: {} })
+    assert.deepEqual(go('home', '/home'), { name: 'welcome', query: {} })
 })
 
 test('guard in mock mode: Log in and Create account pages open only before a profile exists', () => {
