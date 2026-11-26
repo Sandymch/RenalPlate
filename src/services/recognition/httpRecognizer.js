@@ -1,8 +1,9 @@
 /**
  * Live recognition (teammate's POST /recognize, multipart field `photo`, one photo per call).
- * PENDING teammate contract (Lenina 11/25 log §4.2): the public route through the general
- * backend, its auth and its timeout. Until then the base URL comes from VITE_RECOGNITION_URL
- * (or VITE_API_BASE_URL) and the timeout is generous (a photo took 9 to 40 s in tests).
+ * Route agreed with the teammate (D-136): front end -> FastAPI backend -> model service, with the
+ * Firebase ID token checked by the backend; the model service is never called directly. The
+ * backend route name is PENDING (the model is not deployed yet), so `/recognize` on
+ * VITE_API_BASE_URL is a placeholder. The timeout is generous (a photo took 9 to 40 s in tests).
  * Errors accept both FastAPI's `{ detail }` and the backend's `{ error }` shapes, and are
  * turned into user-facing kinds; their text is never shown.
  */

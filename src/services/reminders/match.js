@@ -17,6 +17,12 @@ const words = (text) => String(text ?? '').toLowerCase().normalize('NFKD').repla
 // a term matches when its words appear in the name in order, as whole words ("noodle" matches
 // "noodles" through a plural s, but "rice" does not match "licorice")
 const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)
+// Chinese (and other CJK) names have no spaces between words, so a CJK term matches as a
+// substring of the name with spaces removed ("火腿" in "火腿蛋餅"). Latin terms stay whole-word.
+const CJK = /[\u3400-\u9fff\uf900-\ufaff]/
+const compact = (text) => String(text ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+const containsCjkTerm = (name, term) => compact(name).includes(compact(term))
+
 function containsTerm(nameWords, term) {
     const t = words(term).map(stem)
     const n = nameWords.map(stem)
@@ -43,7 +49,7 @@ export function matchReminders(items, rules, { allowSamples = false } = {}) {
         const terms = new Set()
         for (const name of names) {
             const nameWords = words(name)
-            const hit = rule.terms.filter((term) => containsTerm(nameWords, term))
+            const hit = rule.terms.filter((term) => (CJK.test(term) ? containsCjkTerm(name, term) : containsTerm(nameWords, term)))
             if (hit.length) {
                 if (!foods.includes(name)) foods.push(name)
                 hit.forEach((t) => terms.add(t))

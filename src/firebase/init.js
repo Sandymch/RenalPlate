@@ -11,14 +11,26 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
 
-for (const [key, value] of Object.entries(firebaseConfig)) {
+// Checked when Firebase is first used (VITE_AUTH_MODE=firebase), not when the app loads, so the
+// local prototype and the demo still start without any Firebase settings.
+function firebaseApp() {
+  for (const [key, value] of Object.entries(firebaseConfig)) {
     if (!value) {
-        throw new Error(`Missing Firebase configuration: ${key}`)
+      throw new Error(`Missing Firebase configuration: ${key}. Copy .env.example to .env.local and fill in the Firebase values.`)
     }
+  }
+  return getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
 }
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
+let authInstance = null
+let dbInstance = null
 
-export const auth = getAuth(app)
+export function getFirebaseAuth() {
+  authInstance ??= getAuth(firebaseApp())
+  return authInstance
+}
 
-export const db = getFirestore(app)
+export function getFirebaseDb() {
+  dbInstance ??= getFirestore(firebaseApp())
+  return dbInstance
+}
