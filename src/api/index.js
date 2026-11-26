@@ -9,7 +9,7 @@
 import { createMockApi } from './mockApi.js'
 import { createHttpApi } from './httpApi.js'
 import { unavailableAuth } from './authApi.js'
-import { createFirebaseAuthApi } from './firebaseAuthApi.js'
+
 import { readMode, scopeKeys } from '../prototype/dataScope.js'
 import { loadHealthContext } from '../prototype/healthContext.js'
 import { endSession } from '../auth/sessionCheck.js'
@@ -55,9 +55,16 @@ function sessionEnded() {
     window.location.assign(`/welcome?redirect=${encodeURIComponent(here)}`)
 }
 
-// Demo stays independent of account sign-in.
-export const auth = dataMode !== 'demo' && authMode === 'firebase'
-    ? createFirebaseAuthApi()
-    : unavailableAuth
+// Load Firebase only when account sign-in is enabled outside demo mode.
+async function initializeAuth() {
+    if (dataMode === 'demo' || authMode !== 'firebase') {
+        return unavailableAuth
+    }
+
+    const { createFirebaseAuthApi } = await import('./firebaseAuthApi.js')
+    return createFirebaseAuthApi()
+}
+
+export const auth = await initializeAuth()
 
 export { ApiError } from './errors.js'

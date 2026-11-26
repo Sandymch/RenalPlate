@@ -1,6 +1,5 @@
 import {
   createUserWithEmailAndPassword,
-  getIdToken,
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth'

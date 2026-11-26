@@ -55,15 +55,105 @@ test('endSession clears only the marker', () => {
     assert.equal(endSession(s, { notes: memoryStorage() }), false)
 })
 
-test('data requests: a 401 calls onUnauthorized, other errors do not', async () => {
-    let calls = 0
-    const replies = [{ status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'Log in again.' } } }, { status: 500, body: null }, { status: 200, body: { data: { ok: 1 } } }]
-    const api = createHttpApi({ baseUrl: '', onUnauthorized: () => { calls++ }, fetchImpl: async (url, init) => {
-        assert.equal(init.credentials, 'include')
-        const r = replies.shift(); return { ok: r.status < 400, status: r.status, json: async () => r.body }
-    } })
+test('data requests: attach a Bearer token and notify only on 401', async () => {
+    let unauthorizedCalls = 0
+    let tokenCalls = 0
+
+    const replies = [
+        {
+            status: 401,
+            body: {
+                error: {
+                    code: 'UNAUTHORIZED',
+                    message: 'Log in again.',
+                },
+            },
+        },
+        { status: 500, body: null },
+        { status: 200, body: { data: { ok: 1 } } },
+    ]
+
+    const api = createHttpApi({
+        baseUrl: '',
+        onUnauthorized: () => {
+            unauthorizedCalls++
+        },
+        getIdToken: async () => {
+            tokenCalls++
+            return `test-token-${tokenCalls}`
+        },
+        fetchImpl: async (url, init) => {
+            assert.equal(url, '/profile')
+            assert.equal(init.credentials, 'omit')
+            assert.equal(
+                init.headers.Authorization,
+                `Bearer test-token-${tokenCalls}`,
+            )
+
+            const reply = replies.shift()
+
+            return {
+                ok: reply.status < 400,
+                status: reply.status,
+                json: async () => reply.body,
+            }
+        },
+    })
+
     await assert.rejects(api.getProfile(), (e) => e.status === 401)
     await assert.rejects(api.getProfile(), (e) => e.status === 500)
     assert.deepEqual((await api.getProfile()).data, { ok: 1 })
-    assert.equal(calls, 1)
+
+    assert.equal(unauthorizedCalls, 1)
+    assert.equal(tokenCalls, 3)
+})
+
+test('data requests: token failure prevents the HTTP request', async () => {
+    const tokenError = new ApiError({
+        code: 'UNAUTHORIZED',
+        status: 401,
+        message: 'Log in to continue.',
+    })
+
+    let fetchCalls = 0
+
+    const api = createHttpApi({
+        baseUrl: '',
+        getIdToken: async () => {
+            throw tokenError
+        },
+        fetchImpl: async () => {
+            fetchCalls++
+            throw new Error('This request must not be sent.')
+        },
+    })
+
+    await assert.rejects(
+        api.getProfile(),
+        (error) => error === tokenError,
+    )
+
+    assert.equal(fetchCalls, 0)
+})
+
+test('data requests: 204 returns null without parsing JSON', async () => {
+    let jsonCalls = 0
+
+    const api = createHttpApi({
+        baseUrl: '',
+        getIdToken: async () => 'test-token',
+        fetchImpl: async () => ({
+            ok: true,
+            status: 204,
+            json: async () => {
+                jsonCalls++
+                throw new Error('A 204 response has no JSON body.')
+            },
+        }),
+    })
+
+    const result = await api.deleteFoodRecord('record-1')
+
+    assert.equal(result, null)
+    assert.equal(jsonCalls, 0)
 })

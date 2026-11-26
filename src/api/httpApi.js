@@ -45,7 +45,7 @@ export function createHttpApi({
             })
         }
 
-        const payload = request.status === 204 ? null : await response.json().catch(() => null)
+        const payload = response.status === 204 ? null : await response.json().catch(() => null)
 
         if (response.status === 401 && onUnauthorized) {
             onUnauthorized()
