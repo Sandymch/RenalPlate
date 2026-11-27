@@ -15,6 +15,7 @@ import ExploreSourcePanel from './ExploreSourcePanel.vue'
  */
 const items = defineModel('items', { type: Array, required: true })
 defineProps({
+    maxItems: { type: Number, default: Infinity },
     errors: { type: Object, default: () => ({}) }, // `items-${i}-${field}` -> message
     checks: { type: Object, default: () => ({}) }, // typing-mistake prompts, same keys
 })
@@ -200,7 +201,7 @@ const describedBy = (item, i, field, errors, checks) => [
 
         <p v-if="errors.items" class="field-error" role="alert">{{ errors.items }}</p>
 
-        <button id="add-food-item" class="secondary add-item" type="button" @click="addItem">
+        <button id="add-food-item" class="secondary add-item" type="button"  :disabled="items.length >= maxItems" @click="addItem">
             <i class="pi pi-plus" aria-hidden="true"></i>
             Add food item
         </button>

@@ -40,11 +40,13 @@ const usesCloudProfile = dataMode !== 'demo' && profileMode === 'firestore'
 /** True when food records and goals are kept in this browser (the browser-local copy applies). */
 export const dataInBrowser = dataMode === 'demo' || apiMode !== 'http'
 
-export const api = dataInBrowser
-    ? createMockApi({
+const mockApi = createMockApi({
         storage, latencyMs: 300, storeKey: keys.store, legacyKey: keys.legacy,
         loadContext: () => usesCloudProfile ? null : loadHealthContext(storage, { key: keys.healthContext }),
-    })
+})
+
+export const api = dataInBrowser
+    ? mockApi
     : createHttpApi({
         baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
         onUnauthorized: sessionEnded,
@@ -104,5 +106,18 @@ async function initializeGoalApi() {
 
 export const goalApi = await initializeGoalApi()
 export const goals = goalApi ?? api
+
+async function initializeFoodRecordApi() {
+    const mode = import.meta.env.VITE_FOOD_RECORD_MODE ?? 'mock'
+    if (dataMode === 'demo' || mode === 'mock') return null
+    if (mode !== 'firestore' || !auth.available) {
+        throw new Error('Firestore food records require VITE_AUTH_MODE=firebase.')
+    }
+    const { createFirestoreFoodApi } = await import('./firestoreFoodApi.js')
+    return createFirestoreFoodApi({ auth })
+}
+
+export const foodRecordApi = await initializeFoodRecordApi()
+export const foodRecords = foodRecordApi ?? mockApi
 
 export { ApiError } from './errors.js'

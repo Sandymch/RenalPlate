@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import GlassCard from '../ui/GlassCard.vue'
 import WeeklyRecap from './WeeklyRecap.vue'
-import { api, ApiError } from '../../api/index.js'
+import { foodRecords, foodRecordApi, ApiError } from '../../api/index.js'
 import {
     HISTORY_RANGES, DEFAULT_HISTORY_RANGE, isHistoryRange, historyRange, normalizeSearch,
     selectHistory, paginate, groupByDate, countDays, countByDate, weeklyRecap,
@@ -54,18 +54,35 @@ const rangePhrase = computed(() => ({
 const loading = ref(true)
 const loadError = ref('')
 const records = ref([])
+let readController
+function cancelRead() {
+    readController?.abort()
+    loading.value = false
+    loadError.value = 'Loading was cancelled. Try again to load the complete range.'
+}
+
 async function load() {
+    readController?.abort()
+    const controller = new AbortController()
+    readController = controller
+    const binding = foodRecordApi?.capture()
+    const isCurrent = () => !controller.signal.aborted && (!binding || binding.session.isCurrent())
     loading.value = true
     loadError.value = ''
+    records.value = []
     try {
-        records.value = (await api.listFoodRecords()).data.items
+        const options = foodRecordApi ? { ...range.value, signal: controller.signal } : undefined
+        const result = await foodRecords.listFoodRecords(options)
+        if (isCurrent()) records.value = result.data.items
     } catch (error) {
-        loadError.value = error instanceof ApiError ? error.message : 'Your food history could not be loaded.'
+        if (isCurrent()) loadError.value = error instanceof ApiError ? error.message : 'Your food history could not be loaded.'
     } finally {
-        loading.value = false
+        if (isCurrent()) loading.value = false
     }
 }
 onMounted(load)
+onBeforeUnmount(() => readController?.abort())
+if (foodRecordApi) watch(range, load)
 
 const entries = computed(() => selectHistory(records.value, { range: range.value, query: query.value, missingOnly: missingOnly.value }))
 // the recap describes the whole week, never the searched or filtered rows (DH-FH-003 §6)
@@ -197,6 +214,7 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
         <p v-if="loading" class="info-bar" role="status">
             <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
             <span>Loading your food history…</span>
+            <button v-if="foodRecordApi" type="button" class="secondary" @click="cancelRead">Cancel loading</button>
         </p>
 
         <div v-else-if="loadError" class="info-bar info-bar--error" role="alert">
@@ -295,7 +313,8 @@ const editLabel = (record) => `Edit entry from ${dayLabel(record.date)}: ${recor
                             </ul>
 
                             <div class="history-entry__side">
-                                <div v-if="photosOf(record).length" class="history-entry__photos">
+                                <p v-if="foodRecordApi && record.method === 'photo'" class="history-entry__note">Photos were not kept with this record.</p>
+                                <div v-else-if="photosOf(record).length" class="history-entry__photos">
                                     <img v-for="(p, k) in storedPhotos(record).slice(0, 2)" :key="p.id" :src="p.url"
                                         :alt="`Food photo ${k + 1}`" width="36" height="36" loading="lazy">
                                     <span v-if="!storedPhotos(record).length" class="history-entry__note">{{ PHOTOS_NOT_AVAILABLE }}</span>

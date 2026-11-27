@@ -9,7 +9,7 @@ import AddFoodMenu from '../components/food/AddFoodMenu.vue'
 import DateNavigator from '../components/food/DateNavigator.vue'
 import FoodEntryFlow from '../components/food/FoodEntryFlow.vue'
 import FoodHistory from '../components/food/FoodHistory.vue'
-import { api, goals, goalApi, auth, ApiError } from '../api/index.js'
+import { goals, goalApi, auth, foodRecords, foodRecordApi, ApiError } from '../api/index.js'
 import { dayTotals } from '../services/foodTotals.js'
 import { localToday, isCalendarDate, isFutureDate } from '../utils/dates.js'
 import { formatLongDate } from '../utils/format.js'
@@ -43,6 +43,9 @@ const dateLabel = computed(() => formatLongDate(selectedDate.value))
 const loading = ref(true)
 const loadError = ref('')
 const records = ref([])
+const foodUid = computed(() => auth.account?.value?.uid)
+const foodEpoch = ref(0)
+const switchingFoodAccount = ref(false)
 const plan = ref(null)
 const menu = ref(null)
 
@@ -50,18 +53,19 @@ let loadRevision = 0
 async function load() {
     const revision = ++loadRevision
     const uid = auth.account?.value?.uid
-    const isCurrent = () => revision === loadRevision && (!goalApi || auth.isCurrentAccount(uid))
-    if (goalApi && !uid) return
+    const isCurrent = () => revision === loadRevision && (!(goalApi || foodRecordApi) || auth.isCurrentAccount(uid))
+    if ((goalApi || foodRecordApi) && !uid) return
     loading.value = true
     loadError.value = ''
     try {
         const [r, g] = await Promise.all([
-            api.listFoodRecords({ date: selectedDate.value }),
+            foodRecords.listFoodRecords({ date: selectedDate.value }),
             goals.listGoalPlans(),
         ])
         if (!isCurrent()) return
         records.value = r.data.items
         plan.value = g.data.items.find((p) => p.id === g.data.activePlanId) ?? null
+        return true
     } catch (error) {
         if (isCurrent()) loadError.value = error instanceof ApiError ? error.message : 'Your food log could not be loaded.'
     } finally {
@@ -98,12 +102,6 @@ watch(() => [route.query.date, view.value], ([raw, v], old) => {
     }
     if (v === 'daily' && (!old || old[0] !== raw || old[1] !== v)) load()
 }, { immediate: true })
-
-if (goalApi) watch(() => auth.account.value?.uid, () => {
-    loadRevision++
-    plan.value = null
-    if (view.value === 'daily') void load()
-}, { flush: 'sync' })
 
 const totals = computed(() => dayTotals(records.value, selectedDate.value))
 
@@ -164,6 +162,13 @@ const savedMessage = ref('')
 const savedId = ref(null)
 const savedDate = ref(null)
 const savedBanner = ref(null)
+async function retryDay() {
+    const epoch = foodEpoch.value
+    const refreshed = await load()
+    if (foodRecordApi && refreshed && epoch === foodEpoch.value && savedMessage.value.includes('has not refreshed yet')) {
+        savedMessage.value = savedMessage.value.split(' The day total')[0] + ' The day total is up to date.'
+    }
+}
 async function onSaved(record, info = {}) {
     if (info.edited && info.movedFrom) {
         savedMessage.value = `Changes saved. The record moved to ${formatLongDate(record.date)}, and both days' totals are updated.`
@@ -177,9 +182,17 @@ async function onSaved(record, info = {}) {
     }
     savedId.value = record.id
     savedDate.value = record.date
+    const epoch = foodEpoch.value
     const toHistory = fromHistory.value
+    if (foodRecordApi) savedMessage.value = 'Food record saved.'
     await router.push({ query: returnQuery(record.date) })
-    if (!toHistory) await load() // the date watcher only reloads when the date changes; wait so the banner exists
+    if (epoch !== foodEpoch.value) return
+    if (!toHistory) {
+        const refreshed = await load()
+        if (epoch !== foodEpoch.value) return
+        if (foodRecordApi) savedMessage.value = refreshed ? `Saved to ${formatLongDate(record.date)}. Your day total is up to date.`
+            : 'Food record saved. The day total has not refreshed yet.'
+    }
     await nextTick()
     savedBanner.value?.focus()
 }
@@ -187,9 +200,17 @@ async function onDeleted({ date }) {
     savedMessage.value = `Record deleted from ${formatLongDate(date)}. Your day total is updated.`
     savedId.value = null
     savedDate.value = date
+    const epoch = foodEpoch.value
     const toHistory = fromHistory.value
+    if (foodRecordApi) savedMessage.value = 'Food record deleted.'
     await router.push({ query: returnQuery(date) })
-    if (!toHistory) await load()
+    if (epoch !== foodEpoch.value) return
+    if (!toHistory) {
+        const refreshed = await load()
+        if (epoch !== foodEpoch.value) return
+        if (foodRecordApi) savedMessage.value = refreshed ? `Record deleted from ${formatLongDate(date)}. Your day total is up to date.`
+            : 'Food record deleted. The day total has not refreshed yet.'
+    }
     await nextTick()
     savedBanner.value?.focus()
 }
@@ -199,6 +220,32 @@ watch(() => route.query, (q, old) => {
     const switchedView = old && !old.mode && !old.edit && (q.view ?? '') !== (old.view ?? '')
     if (q.mode || q.edit || switchedView || (savedDate.value && q.date && q.date !== savedDate.value)) savedMessage.value = ''
 })
+if (foodRecordApi || goalApi) watch(foodUid, (uid) => {
+    loadRevision++
+    plan.value = null
+    if (!foodRecordApi) {
+        if (view.value === 'daily') void load()
+        return
+    }
+    const epoch = ++foodEpoch.value
+    records.value = []
+    focusedId.value = null
+    savedId.value = null
+    savedDate.value = null
+    savedMessage.value = ''
+    loadError.value = ''
+    switchingFoodAccount.value = true
+    if (!uid) return
+    const query = view.value === 'history' ? { view: 'history' } : {}
+    // Let the global Auth route check start before removing the prior account's route context.
+    void nextTick().then(() => {
+        if (epoch === foodEpoch.value) return router.replace({ query })
+    }).finally(() => {
+        if (epoch !== foodEpoch.value) return
+        switchingFoodAccount.value = false
+        if (view.value === 'daily') void load()
+    })
+}, { flush: 'sync' })
 </script>
 
 <template>
@@ -223,11 +270,14 @@ watch(() => route.query, (q, old) => {
                 </RouterLink>
             </nav>
 
-            <FoodEntryFlow v-if="mode === 'manual' || mode === 'photo'" :key="mode" :date="selectedDate" :method="mode"
+            <p v-if="foodRecordApi && (switchingFoodAccount || !foodUid)" class="info-bar" role="status">
+                {{ foodUid ? 'Loading your food log.' : 'Sign in to view your food records.' }}
+            </p>
+            <FoodEntryFlow v-else-if="mode === 'manual' || mode === 'photo'" :key="`${foodEpoch}-${mode}`" :date="selectedDate" :method="mode"
                 @cancel="backToLog" @saved="onSaved" />
-            <FoodEntryFlow v-else-if="mode === 'explore'" :key="`explore-${route.query.item}`" :date="selectedDate" method="explore"
+            <FoodEntryFlow v-else-if="mode === 'explore'" :key="`${foodEpoch}-explore-${route.query.item}`" :date="selectedDate" method="explore"
                 :explore-item-id="String(route.query.item ?? '')" @cancel="backToExplore" @saved="onSaved" />
-            <FoodEntryFlow v-else-if="mode === 'edit'" :key="route.query.edit" :date="selectedDate"
+            <FoodEntryFlow v-else-if="mode === 'edit'" :key="`${foodEpoch}-${route.query.edit}`" :date="selectedDate"
                 :record-id="String(route.query.edit)" @cancel="backToLog" @saved="onSaved" @deleted="onDeleted" />
 
             <!-- an unknown mode in the URL -->
@@ -247,7 +297,7 @@ watch(() => route.query, (q, old) => {
                     <span>{{ savedMessage }}</span>
                     <button class="link-button" type="button" aria-label="Dismiss message" @click="savedMessage = ''">Dismiss</button>
                 </p>
-                <FoodHistory :today="today" :highlight-id="savedMessage ? savedId : null"
+                <FoodHistory :key="foodEpoch" :today="today" :highlight-id="savedMessage ? savedId : null"
                     @edit="onEditFromHistory" @open-day="openDay" />
             </template>
 
@@ -259,8 +309,8 @@ watch(() => route.query, (q, old) => {
 
                 <div v-else-if="loadError" class="info-bar info-bar--error" role="alert">
                     <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
-                    <span>{{ loadError }}</span>
-                    <button class="secondary" type="button" @click="load">Try again</button>
+                    <span>{{ savedMessage }} {{ loadError }}</span>
+                    <button class="secondary" type="button" @click="retryDay">Retry loading the day</button>
                 </div>
 
                 <template v-else>

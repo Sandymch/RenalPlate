@@ -1,4 +1,5 @@
 <script setup>
+import { foodRecordApi } from '../../api/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
 import { computed } from 'vue'
 import { recordTotals } from '../../services/foodTotals.js'
@@ -47,7 +48,8 @@ function totalText(t, format, unit, word) {
             <slot name="actions"></slot>
         </header>
 
-        <ul v-if="photos.length" class="photo-strip" :aria-label="`${plural(photos.length, 'photo')}`">
+        <p v-if="foodRecordApi && record.method === 'photo'" class="photo-strip__note">Photos were not kept with this record.</p>
+        <ul v-else-if="photos.length" class="photo-strip" :aria-label="`${plural(photos.length, 'photo')}`">
             <li v-for="(photo, i) in photos" :key="photo.id" :class="photo.url ? 'photo-thumb' : 'photo-placeholder'">
                 <img v-if="photo.url" :src="photo.url" :alt="`Food photo ${i + 1}`" width="64" height="64" loading="lazy">
                 <i v-else class="pi pi-image" aria-hidden="true"></i>

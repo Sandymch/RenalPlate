@@ -60,3 +60,13 @@ test('photo references keep metadata only and respect demo limits (D-062, D-067)
     assert.ok(validateFoodRecord({ date: '2026-11-19', items: [ok], photos: [{ ...photo, sizeBytes: 11 * 1024 * 1024 }] },
         { today: '2026-11-19' }).errors.photos)
 })
+
+test('a positive quantity must remain positive at the stored precision', () => {
+    const item = { name: 'Rice', quantity: '0.004', unit: 'g', energyKcal: '0', proteinG: '' }
+    const rejected = validateFoodItem(item)
+    assert.ok(rejected.errors['items-0-quantity'])
+    const accepted = validateFoodItem({ ...item, quantity: '0.006' })
+    assert.equal(accepted.value.quantity, 0.01)
+    assert.equal(accepted.value.energyKcal, 0)
+    assert.equal(accepted.value.proteinG, null)
+})
