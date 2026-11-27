@@ -7,7 +7,7 @@ import TodaySnapshot from '../components/home/TodaySnapshot.vue'
 import RecentFoods from '../components/home/RecentFoods.vue'
 import CurrentGoals from '../components/home/CurrentGoals.vue'
 import SetupCard from '../components/home/SetupCard.vue'
-import { api, goals, goalApi, profileApi, ApiError, storage, dataMode, dataInBrowser } from '../api/index.js'
+import { api, goals, goalApi, profileApi, foodRecords, foodRecordApi, ApiError, storage, dataMode, dataInBrowser } from '../api/index.js'
 import { loadHealthContext } from '../prototype/healthContext.js'
 import { loadOnboarding, updateOnboarding } from '../prototype/localProfile.js'
 import { setupItems } from '../utils/setupProgress.js'
@@ -30,6 +30,7 @@ const loading = ref(true)
 const loadError = ref('')
 const summaryUnavailable = ref(false)
 const records = ref([])
+const recentRecords = ref([])
 const plan = ref(null)
 
 const healthUpdatedAt = ref(null)
@@ -43,18 +44,21 @@ async function load(scope = profileScope) {
     today.value = localToday()
     const isCurrent = () => !scope || scope.isCurrent()
     try {
-        if (profileApi && !scope?.uid) {
+        if ((foodRecordApi || profileApi) && !scope?.uid) {
             loadError.value = 'Log in to view your health details.'
             return
         }
-        const readSummary = Promise.all([api.listFoodRecords(), goals.listGoalPlans(), api.getDietaryNeeds()])
+        const daily = foodRecords.listFoodRecords(foodRecordApi ? { date: today.value } : undefined)
+        const recent = foodRecordApi ? foodRecords.listFoodRecords({ recentItems: 3 }) : daily
+        const readSummary = Promise.all([daily, goals.listGoalPlans(), api.getDietaryNeeds(), recent])
         const [p, summary] = await Promise.all([
             (profileApi ?? api).getProfile(),
             profileApi ? readSummary.catch(() => null) : readSummary,
         ])
         if (!isCurrent() || (profileApi && p.meta.uid !== scope.uid)) return
         summaryUnavailable.value = !summary
-        const [r, g, d] = summary ?? []
+        const [r, g, d, newest] = summary ?? []
+        recentRecords.value = newest?.data.items ?? []
         records.value = r?.data.items ?? []
         const activePlanId = g?.data.activePlanId ?? null
         plan.value = g?.data.items.find((x) => x.id === activePlanId) ?? null
@@ -70,10 +74,11 @@ async function load(scope = profileScope) {
 }
 
 onMounted(() => {
-    if (!profileApi) return load()
-    stopWatchingProfile = watchProfileUser(profileApi, (scope) => {
+    if (!foodRecordApi && !profileApi) return load()
+    stopWatchingProfile = watchProfileUser(foodRecordApi ?? profileApi, (scope) => {
         profileScope = scope
         records.value = []
+        recentRecords.value = []
         plan.value = null
         setup.value = []
         healthUpdatedAt.value = null
@@ -100,7 +105,7 @@ function dismissSetup() {
 const totals = computed(() => dayTotals(records.value, today.value))
 const todayHasDemo = computed(() => records.value.some((r) => r.date === today.value && r.items.some((i) =>
     i.valueSource === 'demo_estimate' && (typeof i.energyKcal === 'number' || typeof i.proteinG === 'number'))))
-const recents = computed(() => recentFoods(records.value, 3))
+const recents = computed(() => recentFoods(recentRecords.value, 3))
 
 // Log food: the Food Log's own menu and flow, for today; cancel comes back here (DH-HOME-002 C)
 const menu = ref(null)

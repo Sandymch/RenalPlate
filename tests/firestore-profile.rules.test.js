@@ -24,9 +24,15 @@ import {
     serverTimestamp,
     setDoc,
     Timestamp,
+    writeBatch,
     updateDoc,
 } from 'firebase/firestore'
 
+import { selectHistory, weeklyRecap } from '../src/services/foodHistory.js'
+import { dayTotals } from '../src/services/foodTotals.js'
+import { createMockApi } from '../src/api/mockApi.js'
+import { memoryStorage } from './helpers.js'
+import { createFirestoreFoodApi } from '../src/api/firestoreFoodApi.js'
 import { createFirestoreGoalApi } from '../src/api/firestoreGoalApi.js'
 import { createFirestoreProfileApi } from '../src/api/firestoreProfileApi.js'
 
@@ -413,4 +419,206 @@ test('goal adapter saves only validated fields and rejects stale edits', async (
     assert.equal(recommendation.recommendedOn, '2026-01-01')
     const list = await adapter.listCareTeamRecommendations({ limit: 3 })
     assert.equal(list.data.items[0].id, recommendation.id)
+})
+
+const foodPath = (id) => `users/user-a/foodRecords/${id}`
+const foodDate = '2025-01-12'
+const foodInput = (changes = {}) => ({
+    date: foodDate, method: 'photo',
+    items: [{ name: '?', quantity: 1, unit: 'bowl', energyKcal: 0, proteinG: null, photoIds: ['photo-a'] }],
+    photos: [{ id: 'photo-a', thumbnail: 'data:image/jpeg;base64,AAAA', url: 'blob:temporary', storageRef: 'local' }],
+    ...changes,
+})
+
+function foodAdapter(uid = 'user-a', options = {}) {
+    return createFirestoreFoodApi({
+        auth: {
+            account: { value: { uid } },
+            captureSession(expected) {
+                assert.equal(expected, uid)
+                return { isCurrent: () => true }
+            },
+        },
+        getDb: () => databaseFor(uid),
+        ...options,
+    })
+}
+
+function foodWrite(operation) {
+    return { ...operation.payload, version: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+        createOperationId: operation.operationId, createHash: operation.hash,
+        lastOperationId: operation.operationId, lastHash: operation.hash }
+}
+
+test('food rules allow ten complete items and reject nested photo fields', async () => {
+    const api = foodAdapter()
+    const input = foodInput()
+    const op = await api.prepare(input)
+    const data = foodWrite(op)
+    const a = databaseFor('user-a')
+    const b = databaseFor('user-b')
+    const guest = databaseFor(null)
+    const ref = doc(a, foodPath(op.id))
+    await assertFails(setDoc(doc(b, foodPath(op.id)), data))
+    await assertFails(setDoc(ref, { ...data, photos: [{ id: 'photo-a', thumbnail: 'data:image/jpeg;base64,AAAA' }] }))
+    await assertFails(setDoc(ref, { ...data, items: [{ ...data.items[0], url: 'blob:bad' }] }))
+    await assertFails(setDoc(ref, { ...data, items: [{ ...data.items[0], quantity: '1' }] }))
+    await assertFails(setDoc(ref, { ...data, items: [{ ...data.items[0], photoIds: ['unlisted'] }] }))
+    await assertFails(setDoc(ref, { ...data, version: 2 }))
+    await assertFails(setDoc(ref, { ...data, updatedAt: Timestamp.fromMillis(1000) }))
+    const many = Array.from({ length: 10 }, (_, i) => ({
+        ...data.items[0], details: `item-${i}:bowl:m:7`, proteinG: 3.1,
+    }))
+    await assertFails(setDoc(ref, { ...data, items: [...many, data.items[0]] }))
+    await assertFails(setDoc(ref, { ...data, items: [...many.slice(0, -1), { ...many.at(-1), storageRef: 'bad' }] }))
+    await assertFails(setDoc(ref, { ...data, items: [...many.slice(0, -1), { ...many.at(-1), details: 'id:invalid:m:7' }] }))
+    await assertFails(setDoc(ref, { ...data, items: [...many.slice(0, -1), { ...many.at(-1), energyKcal: Infinity }] }))
+    await assertSucceeds(setDoc(ref, { ...data, items: many }))
+    await assertSucceeds(getDoc(ref))
+    await assertSucceeds(getDocs(collection(a, 'users/user-a/foodRecords')))
+    await assertFails(getDoc(doc(guest, foodPath(op.id))))
+    await assertFails(getDocs(collection(b, 'users/user-a/foodRecords')))
+    await assertFails(updateDoc(doc(b, foodPath(op.id)), { version: 2, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { version: 2, createdAt: Timestamp.fromMillis(20), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { version: 2, updatedAt: serverTimestamp(),
+        items: [...many.slice(0, -1), { ...many.at(-1), thumbnail: 'data:image/jpeg;base64,AAAA' }] }))
+    await assertSucceeds(updateDoc(ref, { version: 2, updatedAt: serverTimestamp(),
+        items: many.map((item) => ({ ...item, proteinG: 4.1 })) }))
+    await assertFails(deleteDoc(doc(b, foodPath(op.id))))
+    await assertSucceeds(deleteDoc(ref))
+})
+
+test('food create retries do not duplicate records or undo later edits', async () => {
+    const api = foodAdapter()
+    const input = foodInput()
+    const operation = await api.prepare(input)
+    const { data: saved } = await api.createFoodRecord(input, { operation })
+    assert.equal(saved.items[0].energyKcal, 0)
+    assert.equal(saved.items[0].proteinG, null)
+    assert.deepEqual(saved.photos, [])
+    assert.deepEqual(saved.items[0].photoIds, [])
+    const snapshot = (await getDoc(doc(databaseFor('user-a'), foodPath(saved.id)))).data()
+    assert.ok(!('photos' in snapshot))
+    assert.ok(!('photoIds' in snapshot.items[0]))
+    assert.ok(saved.updatedAt.endsWith('Z'))
+    const again = await api.createFoodRecord(input, { operation })
+    assert.equal(again.data.id, saved.id)
+    const changes = { ...input, date: '2025-01-13', items: [{ ...saved.items[0], name: '??' }, { ...input.items[0], name: 'Tea' }] }
+    const edit = await api.prepare(changes, { original: saved })
+    const { data: updated } = await api.updateFoodRecord(saved.id, changes, { operation: edit })
+    assert.equal(updated.version, 2)
+    assert.equal(updated.createdAt, saved.createdAt)
+    assert.equal(updated.items[0].id, saved.items[0].id)
+    assert.notEqual(updated.items[1].id, saved.items[0].id)
+    assert.deepEqual((await api.createFoodRecord(input, { operation })).data, updated)
+    const originalDay = (await api.listFoodRecords({ date: foodDate })).data.items
+    const newDay = (await api.listFoodRecords({ date: updated.date })).data.items
+    assert.equal(dayTotals(originalDay, foodDate).recordCount, 0)
+    assert.equal(dayTotals(newDay, updated.date).itemCount, 2)
+    await assert.rejects(api.createFoodRecord(input, { operation: { ...operation, hash: 'f'.repeat(64) } }), { code: 'CONFLICT' })
+    const stale = await api.prepare(changes, { original: saved })
+    await assert.rejects(api.updateFoodRecord(saved.id, changes, { operation: stale }), { code: 'CONFLICT' })
+    const deletion = { binding: api.capture(), date: updated.date, expectedVersion: 1 }
+    await assert.rejects(api.deleteFoodRecord(saved.id, deletion), { code: 'CONFLICT' })
+    await api.deleteFoodRecord(saved.id, { ...deletion, expectedVersion: 2 })
+    assert.deepEqual((await api.deleteFoodRecord(saved.id, { ...deletion, expectedVersion: 2, allowMissing: true })).data,
+        { id: saved.id, date: updated.date })
+    assert.equal((await api.listFoodRecords()).data.total, 0)
+})
+
+test('committed food save remains successful when the follow-up read fails', async () => {
+    const api = foodAdapter('user-a', { readDocument: async () => { throw Error('offline') } })
+    const { data, meta } = await api.createFoodRecord(foodInput())
+    assert.equal(meta.refreshPending, true)
+    assert.equal(data.version, 1)
+    assert.equal((await foodAdapter().listFoodRecords()).data.total, 1)
+})
+
+test('food queries read past the cursor at equal timestamps and retain complete weekly totals', async () => {
+    const op = await foodAdapter().prepare(foodInput())
+    await environment.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore()
+        const batch = writeBatch(db)
+        for (let i = 0; i < 105; i++) {
+            const data = foodWrite(op)
+            batch.set(doc(db, foodPath(`record-${String(i).padStart(3, '0')}`)), {
+                ...data, items: [{ ...data.items[0], name: i === 104 ? '\u7092\u98ef' : 'Rice' }],
+            })
+        }
+        await batch.commit()
+    })
+    const api = foodAdapter()
+    const { data } = await api.listFoodRecords({ from: '2025-01-01', to: '2025-01-31' })
+    assert.equal(data.total, 105)
+    assert.equal(new Set(data.items.map(({ id }) => id)).size, 105)
+    assert.equal(selectHistory(data.items, { query: '\u7092', missingOnly: true }).length, 1)
+    assert.equal(weeklyRecap(data.items, 'this-week', foodDate).recordsWithMissing, 105)
+    assert.equal((await api.listFoodRecords({ date: foodDate })).data.total, 105)
+    assert.equal((await api.listFoodRecords({ recentItems: 3 })).data.total, 3)
+    const controller = new AbortController()
+    controller.abort()
+    await assert.rejects(api.listFoodRecords({ signal: controller.signal }), { name: 'AbortError' })
+})
+
+test('a late food read and a prepared write are rejected after the captured session ends', async () => {
+    let current = true
+    let release
+    const delayed = new Promise((resolve) => { release = resolve })
+    const auth = {
+        account: { value: { uid: 'user-a' } },
+        captureSession: () => ({ isCurrent: () => current }),
+    }
+    const adapter = foodAdapter('user-a', { auth, readDocument: () => delayed })
+    const operation = await adapter.prepare(foodInput())
+    const pending = assert.rejects(adapter.getFoodRecord(operation.id), { code: 'ACCOUNT_CHANGED' })
+    current = false
+    release({ exists: () => false })
+    await pending
+    await assert.rejects(adapter.createFoodRecord(foodInput(), { operation }), { code: 'ACCOUNT_CHANGED' })
+})
+
+test('personal mock food and thumbnails stay local when cloud food is used', async () => {
+    const storage = memoryStorage()
+    const mock = createMockApi({ storage, today: () => foodDate, latencyMs: 0 })
+    const thumb = 'data:image/jpeg;base64,AAAA'
+    await mock.createFoodRecord({
+        ...foodInput(), photos: [{ id: 'photo-a', mimeType: 'image/jpeg', sizeBytes: 4, thumbnail: thumb }],
+    })
+    const cloud = foodAdapter()
+    assert.equal((await cloud.listFoodRecords()).data.total, 0)
+    await cloud.createFoodRecord(foodInput({ items: [{ ...foodInput().items[0], name: 'Cloud rice' }] }))
+    const { items } = (await mock.listFoodRecords()).data
+    assert.equal(items.length, 1)
+    assert.equal(items[0].photos[0].url, thumb)
+    assert.notEqual(items[0].items[0].name, 'Cloud rice')
+})
+
+test('food adapter creates and updates ten items without storing any photo references', async () => {
+    const api = foodAdapter()
+    const items = Array.from({ length: 10 }, (_, index) => ({
+        name: `Food ${index + 1}`, quantity: index + 1, unit: 'bowl',
+        energyKcal: index * 10, proteinG: 2.1,
+        confirmedChecks: ['quantity', 'energyKcal', 'proteinG'],
+        valueSource: index === 0 ? 'demo_estimate' : 'manual',
+        photoIds: ['photo-a'], thumbnail: 'data:image/jpeg;base64,AAAA', storageRef: 'local',
+    }))
+    const input = foodInput({ items })
+    const { data: created } = await api.createFoodRecord(input)
+    const next = { ...input, items: created.items.map((item) => ({ ...item, proteinG: 3.2 })) }
+    const operation = await api.prepare(next, { original: created })
+    const { data: updated } = await api.updateFoodRecord(created.id, next, { operation })
+    assert.equal(updated.method, 'photo')
+    assert.equal(updated.version, 2)
+    assert.equal(updated.items.length, 10)
+    assert.deepEqual(updated.items.map(({ id }) => id), created.items.map(({ id }) => id))
+    assert.equal(updated.items[0].valueSource, 'demo_estimate')
+    assert.deepEqual(updated.items[0].confirmedChecks, items[0].confirmedChecks)
+    assert.equal(updated.items[0].energyKcal, 0)
+    assert.deepEqual(updated.photos, [])
+    const stored = (await getDoc(doc(databaseFor('user-a'), foodPath(created.id)))).data()
+    assert.ok(!('photos' in stored))
+    for (const item of stored.items) {
+        assert.deepEqual(Object.keys(item).sort(), ['details', 'energyKcal', 'name', 'proteinG', 'quantity'])
+    }
 })

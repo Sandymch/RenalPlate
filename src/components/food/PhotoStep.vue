@@ -1,6 +1,7 @@
 <script setup>
+import { foodRecordApi } from '../../api/index.js'
 import { storageCopy } from '../../config/currentStorage.js'
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { FOOD_LIMITS } from '../../utils/foodValidation.js'
 import { createId } from '../../utils/id.js'
 
@@ -24,6 +25,13 @@ const problems = ref([])
 const status = ref('')
 
 const THUMB_SIZE = 240
+let disposed = false
+const pendingUrls = new Set()
+onBeforeUnmount(() => {
+    disposed = true
+    for (const url of pendingUrls) URL.revokeObjectURL(url)
+    pendingUrls.clear()
+})
 
 const loadImage = (url) => new Promise((resolve) => {
     const img = new Image()
@@ -54,7 +62,10 @@ function check(file) {
 
 async function toPhoto(file) {
     const url = URL.createObjectURL(file)
+    pendingUrls.add(url)
     const img = await loadImage(url)
+    pendingUrls.delete(url)
+    if (disposed) return null
     if (!img) {
         URL.revokeObjectURL(url)
         return { error: `${file.name}: this photo could not be opened. Try another one.` }
@@ -63,7 +74,7 @@ async function toPhoto(file) {
         photo: {
             id: createId(), url, file, mimeType: file.type, sizeBytes: file.size,
             width: img.naturalWidth, height: img.naturalHeight, addedAt: new Date().toISOString(),
-            thumbnail: makeThumbnail(img),
+            thumbnail: foodRecordApi ? null : makeThumbnail(img),
         },
     }
 }
@@ -84,8 +95,15 @@ async function addFiles(fileList) {
             continue
         }
         const result = await toPhoto(file)
+        if (!result || disposed) {
+            if (result?.photo) URL.revokeObjectURL(result.photo.url)
+            return
+        }
         if (result.error) found.push(result.error)
-        else {
+        else if (photos.value.length >= FOOD_LIMITS.maxPhotos) {
+            URL.revokeObjectURL(result.photo.url)
+            found.push(`You can add up to ${FOOD_LIMITS.maxPhotos} photos.`)
+        } else {
             photos.value.push(result.photo)
             added += 1
         }
@@ -113,7 +131,8 @@ function startReplace(id) {
 async function onReplacePicked(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
-    const index = photos.value.findIndex((p) => p.id === replacingId.value)
+    const id = replacingId.value
+    const index = photos.value.findIndex((p) => p.id === id)
     replacingId.value = null
     if (!file || index === -1) return
     const error = check(file)
@@ -122,12 +141,21 @@ async function onReplacePicked(event) {
         return
     }
     const result = await toPhoto(file)
+    if (!result || disposed) {
+        if (result?.photo) URL.revokeObjectURL(result.photo.url)
+        return
+    }
     if (result.error) {
         problems.value = [result.error]
         return
     }
-    URL.revokeObjectURL(photos.value[index].url)
-    photos.value.splice(index, 1, result.photo)
+    const currentIndex = photos.value.findIndex((p) => p.id === id)
+    if (currentIndex < 0) {
+        URL.revokeObjectURL(result.photo.url)
+        return
+    }
+    URL.revokeObjectURL(photos.value[currentIndex].url)
+    photos.value.splice(currentIndex, 1, result.photo)
     problems.value = []
     status.value = 'Photo replaced.'
 }

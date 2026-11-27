@@ -11,6 +11,8 @@ import { FOOD_UNIT_CODES, unitKind } from '../config/foodUnits.js'
 import { isCalendarDate, isFutureDate } from './dates.js'
 import { formatGrams, formatKcal } from './format.js'
 
+export const CLOUD_FOOD_ITEM_LIMIT = 10
+
 export const FOOD_LIMITS = Object.freeze({
     nameMax: 80,
     // prompts, not limits (D-061)
@@ -42,7 +44,8 @@ function parseOptionalAmount(raw, label) {
     const n = Number(text)
     if (!Number.isFinite(n)) return { error: `Enter ${label} as a number, or leave it empty.` }
     if (n < 0) return { error: `${label[0].toUpperCase()}${label.slice(1)} cannot be negative.` }
-    return { value: round(n, 1) }
+    const value = round(n, 1)
+    return Number.isFinite(value) ? { value } : { error: `Enter a smaller ${label} value.` }
 }
 
 function parseQuantity(raw) {
@@ -51,7 +54,9 @@ function parseQuantity(raw) {
     const n = Number(text)
     if (!Number.isFinite(n)) return { error: 'Enter the amount as a number.' }
     if (n <= 0) return { error: 'The amount must be more than 0.' }
-    return { value: round(n, 2) }
+    const value = round(n, 2)
+    if (!Number.isFinite(value) || value <= 0) return { error: 'Enter an amount that rounds to more than 0.' }
+    return { value }
 }
 
 /**

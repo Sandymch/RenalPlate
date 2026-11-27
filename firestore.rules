@@ -208,6 +208,71 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
+    function foodId(value) {
+      return value is string && value.matches('^[A-Za-z0-9_-]{1,64}$');
+    }
+
+    function validFoodItem(item, fields, infinity) {
+      let e = item.energyKcal;
+      let g = item.proteinG;
+      let amount = item.quantity;
+      return item.keys().hasOnly(fields)
+        // details stores id:unit:source:confirmed-checks mask.
+        && item.details.matches('^[A-Za-z0-9_-]{1,64}:(g|ml|piece|bowl|plate|cup|tbsp|tsp|serving):[md]:[0-7]$')
+        && item.name.matches('(?s)^.{1,80}$')
+        && amount > 0 && amount < infinity
+        && (e == null || (e >= 0 && e < infinity))
+        && (g == null || (g >= 0 && g < infinity));
+    }
+
+    function validFoodItems(items) {
+      let n = items.size();
+      let fields = ['details', 'name', 'quantity', 'energyKcal', 'proteinG'];
+      let infinity = float('Infinity');
+      return n >= 1 && n <= 10
+        && (n <= 0 || validFoodItem(items[0], fields, infinity))
+        && (n <= 1 || validFoodItem(items[1], fields, infinity))
+        && (n <= 2 || validFoodItem(items[2], fields, infinity))
+        && (n <= 3 || validFoodItem(items[3], fields, infinity))
+        && (n <= 4 || validFoodItem(items[4], fields, infinity))
+        && (n <= 5 || validFoodItem(items[5], fields, infinity))
+        && (n <= 6 || validFoodItem(items[6], fields, infinity))
+        && (n <= 7 || validFoodItem(items[7], fields, infinity))
+        && (n <= 8 || validFoodItem(items[8], fields, infinity))
+        && (n <= 9 || validFoodItem(items[9], fields, infinity));
+    }
+
+    function validFoodRecord(d) {
+      return d.keys().hasOnly([
+          'date', 'method', 'items', 'version', 'createdAt', 'updatedAt',
+          'createOperationId', 'createHash', 'lastOperationId', 'lastHash'
+        ])
+        && d.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.method in ['manual', 'photo']
+        && d.version is int && d.version <= 9007199254740991
+        && d.createdAt is timestamp && d.updatedAt == request.time
+        // Create ties these fields together. Update preserves the original create fields.
+        && d.lastOperationId.matches('^[A-Za-z0-9_-]{1,64}$')
+        && d.lastHash.matches('^[0-9a-f]{64}$')
+        && d.items is list && validFoodItems(d.items);
+    }
+
+    match /users/{uid}/foodRecords/{recordId} {
+      allow get, list, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && foodId(recordId)
+        && request.resource.data.version == 1
+        && validFoodRecord(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createOperationId == request.resource.data.lastOperationId
+        && request.resource.data.createHash == request.resource.data.lastHash;
+      allow update: if isOwner(uid) && resource.data.version >= 1
+        && request.resource.data.version == resource.data.version + 1
+        && validFoodRecord(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createOperationId == resource.data.createOperationId
+        && request.resource.data.createHash == resource.data.createHash;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

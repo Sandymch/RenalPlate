@@ -12,10 +12,10 @@ import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
 import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
-import { api, goals, goalApi, auth, ApiError } from '../../api/index.js'
+import { api, goals, goalApi, auth, foodRecords, foodRecordApi, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
 import { findExploreItem } from '../../services/explore/index.js'
-import { validateFoodItem } from '../../utils/foodValidation.js'
+import { CLOUD_FOOD_ITEM_LIMIT, validateFoodItem } from '../../utils/foodValidation.js'
 import { localToday, isCalendarDate, isFutureDate } from '../../utils/dates.js'
 import { formatLongDate, formatShortDate } from '../../utils/format.js'
 
@@ -38,6 +38,9 @@ const emit = defineEmits(['cancel', 'saved', 'deleted'])
 
 const route = useRoute()
 const router = useRouter()
+const foodBinding = foodRecordApi?.capture()
+let disposed = false
+const foodCurrent = () => !disposed && (!foodBinding || foodBinding.session.isCurrent())
 const isEdit = computed(() => Boolean(props.recordId))
 
 // ---- the draft ----
@@ -56,6 +59,7 @@ const isDirty = computed(() => signature() !== initialSignature.value)
 
 // ---- the saved record (edit) ----
 const original = ref(null)
+const originalPhotos = ref([])
 const recordLoading = ref(Boolean(props.recordId))
 const recordError = ref(isExplore && !exploreSource ? 'This food is not available in Explore.' : '')
 
@@ -63,8 +67,10 @@ async function loadRecord() {
     recordLoading.value = true
     recordError.value = ''
     try {
-        const record = (await api.getFoodRecord(props.recordId)).data
+        const record = (await foodRecords.getFoodRecord(props.recordId, { binding: foodBinding })).data
+        if (!foodCurrent()) return
         original.value = record
+        originalPhotos.value = record.photos ?? []
         entryDate.value = record.date
         items.value = record.items.map(draftFromItem)
         initialSignature.value = signature()
@@ -72,9 +78,9 @@ async function loadRecord() {
         conflict.value = false
         saveError.value = ''
     } catch (error) {
-        recordError.value = error instanceof ApiError ? error.message : 'This record could not be loaded.'
+        if (foodCurrent()) recordError.value = error instanceof ApiError ? error.message : 'This record could not be loaded.'
     } finally {
-        recordLoading.value = false
+        if (foodCurrent()) recordLoading.value = false
     }
 }
 
@@ -86,6 +92,7 @@ const attempted = ref(false)
 const validation = computed(() => validateDraftItems(items.value))
 const errors = computed(() => (attempted.value ? validation.value.errors : {}))
 const checks = computed(() => (attempted.value ? validation.value.checks : {}))
+const tooManyFoods = computed(() => Boolean(foodRecordApi && items.value.length > CLOUD_FOOD_ITEM_LIMIT))
 const problemCount = computed(() => Object.keys(errors.value).length + Object.keys(checks.value).length)
 
 // ---- steps ----
@@ -130,13 +137,13 @@ let contextRevision = 0
 async function loadContext() {
     const revision = ++contextRevision
     const uid = auth.account?.value?.uid
-    const isCurrent = () => revision === contextRevision && (!goalApi || auth.isCurrentAccount(uid))
+    const isCurrent = () => foodCurrent() && revision === contextRevision && (!goalApi || auth.isCurrentAccount(uid))
     if (goalApi && !uid) return
     context.value = { ...context.value, loading: true, error: '' }
     try {
         const dates = [...new Set([entryDate.value, original.value?.date].filter(Boolean))]
         const [lists, g, d] = await Promise.all([
-            Promise.all(dates.map((date) => api.listFoodRecords({ date }))),
+            Promise.all(dates.map((date) => foodRecords.listFoodRecords({ date }))),
             goals.listGoalPlans(),
             api.getDietaryNeeds(),
         ])
@@ -206,6 +213,7 @@ async function retryPhoto(photoId) {
 }
 
 async function run(targets) {
+    if (!foodCurrent()) return
     const id = ++runId
     controller?.abort()
     controller = new AbortController()
@@ -213,11 +221,11 @@ async function run(targets) {
     analysing.value = true
     targets.forEach(({ photo }) => setStatus(photo.id, { state: 'waiting' }))
     for (const { photo, number } of targets) {
-        if (id !== runId) return
+        if (id !== runId || !foodCurrent()) return
         setStatus(photo.id, { state: 'analysing' })
         try {
             const found = await recognizer.recognize(photo, { signal, photoNumber: number })
-            if (id !== runId) return // cancelled or replaced: a late answer never touches the draft
+            if (id !== runId || !foodCurrent()) return // cancelled or replaced: a late answer never touches the draft
             // the model sees one photo at a time (photoIndex 0); map to the real photo here
             items.value.push(...found.map((s) => draftFromSuggestion(s, photo, number)))
             suggestedSignature = draftSignature(items.value)
@@ -225,7 +233,7 @@ async function run(targets) {
             attempted.value = false
             if (step.value === 'photos') goToItems()
         } catch (error) {
-            if (id !== runId) return
+            if (id !== runId || !foodCurrent()) return
             setStatus(photo.id, { state: 'failed', kind: error?.kind ?? 'service' })
         }
     }
@@ -313,9 +321,18 @@ const saving = ref(false)
 const saveError = ref('')
 const conflict = ref(false)
 const saveErrorEl = ref(null)
+const conflictRecord = ref(null)
+const retryingSave = ref(false)
+let pendingSave
+let pendingDelete
+
+function outcomeUnknown(error) {
+    return ['aborted', 'cancelled', 'deadline-exceeded', 'internal', 'unavailable', 'unknown'].includes(error?.code)
+}
+
 
 async function save() {
-    if (saving.value) return // no double submit
+    if (saving.value || !foodCurrent() || (foodRecordApi && conflict.value)) return
     saving.value = true
     saveError.value = ''
     conflict.value = false
@@ -324,11 +341,17 @@ async function save() {
             date: entryDate.value,
             method: recordMethod.value,
             items: items.value.map(toRecordItem),
-            photos: isEdit.value ? original.value.photos ?? [] : photoRefs(),
+            ...(foodRecordApi ? {} : { photos: isEdit.value ? originalPhotos.value : photoRefs() }),
+        }
+        if (foodRecordApi && !pendingSave) {
+            pendingSave = await foodRecordApi.prepare(body, { binding: foodBinding, original: original.value })
         }
         const response = isEdit.value
-            ? await api.updateFoodRecord(props.recordId, body, { expectedVersion: original.value.version })
-            : await api.createFoodRecord(body)
+            ? await foodRecords.updateFoodRecord(props.recordId, body, { expectedVersion: original.value.version, operation: pendingSave })
+            : await foodRecords.createFoodRecord(body, { operation: pendingSave })
+        if (!foodCurrent()) return
+        pendingSave = null
+        retryingSave.value = false
         allowLeave = true
         emit('saved', response.data, {
             edited: isEdit.value,
@@ -336,43 +359,94 @@ async function save() {
             thumbnailsSkipped: Boolean(response.thumbnailsSkipped),
         })
     } catch (error) {
-        // the draft stays; the saved record and its day total are unchanged (v0.1 §7)
+        if (!foodCurrent()) return
+        const uncertain = Boolean(foodRecordApi && pendingSave && outcomeUnknown(error))
+        retryingSave.value = uncertain
+        if (!uncertain) pendingSave = null
         conflict.value = error instanceof ApiError && error.status === 409
-        saveError.value = error instanceof ApiError ? error.message : 'Saving failed. Try again.'
+        const fields = Object.values(error.fieldErrors ?? {}).flat().join(' ')
+        saveError.value = uncertain
+            ? 'The save could not be confirmed. Retry to check the same submission.'
+            : fields || (error instanceof ApiError ? error.message : 'Saving failed. Try again.')
         await nextTick()
-        saveErrorEl.value?.focus()
+        if (foodCurrent()) saveErrorEl.value?.focus()
     } finally {
-        saving.value = false
+        if (foodCurrent()) saving.value = false
     }
 }
 
 async function reloadRecord() {
-    await loadRecord()
-    router.replace({ query: { ...route.query, step: 'items' } })
+    if (!foodRecordApi) {
+        await loadRecord()
+        router.replace({ query: { ...route.query, step: 'items' } })
+        return
+    }
+    try {
+        const result = await foodRecordApi.getFoodRecord(props.recordId, { binding: foodBinding })
+        if (foodCurrent()) conflictRecord.value = result.data
+    } catch {
+        if (foodCurrent()) {
+            const message = 'The saved record could not be loaded. Your changes are still here.'
+            if (step.value === 'review') saveError.value = message
+            else deleteError.value = message
+        }
+    }
+}
+
+async function reviewAgainstLatest() {
+    if (!conflictRecord.value || !foodCurrent()) return
+    const matchesSavedDate = entryDate.value === original.value.date
+    original.value = conflictRecord.value
+    if (matchesSavedDate) entryDate.value = original.value.date
+    conflictRecord.value = null
+    conflict.value = false
+    deleteError.value = ''
+    saveError.value = ''
+    await loadContext()
 }
 
 // ---- delete (D-066) ----
 const confirmDelete = ref(null)
 const deleting = ref(false)
 const deleteError = ref('')
+const retryingDelete = ref(false)
 
 async function deleteRecord() {
+    if (deleting.value || !foodCurrent() || (foodRecordApi && conflict.value)) return
     deleteError.value = ''
-    if ((await confirmDelete.value?.ask()) !== true) return
+    if (!pendingDelete && (await confirmDelete.value?.ask()) !== true) return
+    if (!foodCurrent()) return
     deleting.value = true
     try {
-        await api.deleteFoodRecord(props.recordId)
+        const options = pendingDelete ?? {
+            binding: foodBinding, expectedVersion: original.value.version, date: original.value.date,
+        }
+        const result = await foodRecords.deleteFoodRecord(props.recordId, options)
+        if (!foodCurrent()) return
+        pendingDelete = null
+        retryingDelete.value = false
         allowLeave = true
-        emit('deleted', { id: props.recordId, date: original.value.date })
+        emit('deleted', result?.data ?? { id: props.recordId, date: original.value.date })
     } catch (error) {
-        deleteError.value = error instanceof ApiError ? error.message : 'The record could not be deleted. Try again.'
+        if (!foodCurrent()) return
+        if (foodRecordApi && outcomeUnknown(error)) {
+            retryingDelete.value = true
+            pendingDelete = { binding: foodBinding, expectedVersion: original.value.version, date: original.value.date, allowMissing: true }
+            deleteError.value = 'Deletion could not be confirmed. Retry to check the same record.'
+        } else {
+            pendingDelete = null
+            retryingDelete.value = false
+            conflict.value = Boolean(foodRecordApi && error.status === 409)
+            deleteError.value = error instanceof ApiError ? error.message : 'The record could not be deleted. Try again.'
+        }
     } finally {
-        deleting.value = false
+        if (foodCurrent()) deleting.value = false
     }
 }
 
 // ---- moving between steps ----
 async function continueToReview() {
+    if (tooManyFoods.value || !foodCurrent() || (foodRecordApi && (analysing.value || retryingDelete.value))) return
     if (unconfirmedNames.value) {
         nameCheck.value = true
         await nextTick()
@@ -399,6 +473,7 @@ async function continueToReview() {
 }
 
 function backToItems() {
+    if (retryingSave.value || saving.value) return
     router.push({ query: { ...route.query, step: 'items' } })
 }
 
@@ -409,6 +484,8 @@ onMounted(() => {
     window.addEventListener('beforeunload', onBeforeUnload)
 })
 onBeforeUnmount(() => {
+    disposed = true
+    contextRevision++
     runId += 1 // late recognition answers are ignored once the flow is gone
     controller?.abort()
     window.removeEventListener('beforeunload', onBeforeUnload)
@@ -416,7 +493,7 @@ onBeforeUnmount(() => {
 })
 
 function onBeforeUnload(event) {
-    if (isDirty.value) {
+    if (foodCurrent() && isDirty.value) {
         event.preventDefault()
         event.returnValue = ''
     }
@@ -429,6 +506,8 @@ let allowLeave = false
 async function guard(to) {
     const leavingFlow = to.name !== route.name || to.query.mode !== route.query.mode ||
         to.query.method !== route.query.method || to.query.edit !== route.query.edit
+    if (!foodCurrent()) return true
+    if (!leavingFlow && retryingSave.value && to.query.step !== 'review') return false
     if (!leavingFlow || allowLeave || !isDirty.value) return true
     return (await confirmDiscard.value?.ask()) === true
 }
@@ -556,14 +635,17 @@ onBeforeRouteLeave(guard)
                         Check the highlighted {{ problemCount === 1 ? 'field' : 'fields' }} before continuing.
                     </p>
 
-                    <FoodItemsEditor v-model:items="items" :errors="errors" :checks="checks" />
+                    <p v-if="foodRecordApi && items.length >= CLOUD_FOOD_ITEM_LIMIT" class="field-error" role="alert">Cloud records can hold up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
+                    <FoodItemsEditor v-model:items="items" :errors="errors" :checks="checks"
+                        :max-items="foodRecordApi ? CLOUD_FOOD_ITEM_LIMIT : undefined" />
 
                     <div v-if="isEdit" class="danger-zone">
-                        <button class="delete-button" type="button" :disabled="deleting" @click="deleteRecord">
+                        <button class="delete-button" type="button" :disabled="deleting || Boolean(foodRecordApi && conflict)" @click="deleteRecord">
                             <i class="pi pi-trash" aria-hidden="true"></i>
-                            {{ deleting ? 'Deleting…' : 'Delete record' }}
+                            {{ deleting ? 'Deleting...' : retryingDelete ? 'Retry deletion' : 'Delete record' }}
                         </button>
                         <p v-if="deleteError" class="field-error" role="alert">{{ deleteError }}</p>
+                        <button v-if="foodRecordApi && conflict" type="button" class="secondary" @click="reloadRecord">Load latest saved record</button>
                     </div>
                 </template>
 
@@ -592,12 +674,25 @@ onBeforeRouteLeave(guard)
                         <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
                         <span>
                             {{ saveError }}
-                            {{ conflict ? 'Reloading shows the saved version and replaces your changes.' : (isEdit ? 'Your changes are still here and the saved record is unchanged.' : 'Your entry is still here.') }}
+                            {{ conflict ? (foodRecordApi ? 'Load the latest saved record to review it alongside your draft.' : 'Reloading shows the saved version and replaces your changes.') : 'Your draft is still here.' }}
                         </span>
-                        <button v-if="conflict" class="secondary" type="button" @click="reloadRecord">Reload record</button>
+                        <button v-if="conflict" class="secondary" type="button" @click="reloadRecord">{{ foodRecordApi ? 'Load latest saved record' : 'Reload record' }}</button>
                     </div>
                 </template>
             </template>
+            <p v-if="foodRecordApi && original?.method === 'photo'" class="field-hint">Photos were not kept with this record.</p>
+            <section v-if="conflictRecord" class="info-bar" aria-label="Latest saved record">
+                <div>
+                    <strong>Latest saved record for {{ formatLongDate(conflictRecord.date) }}</strong>
+                    <ul>
+                        <li v-for="item in conflictRecord.items" :key="item.id">
+                            {{ item.name }} &middot; {{ item.quantity }} {{ item.unit }} &middot;
+                            {{ item.energyKcal ?? 'Unknown' }} kcal &middot; {{ item.proteinG ?? 'Unknown' }} g protein
+                        </li>
+                    </ul>
+                    <button type="button" class="secondary" @click="reviewAgainstLatest">Keep draft and review against this version</button>
+                </div>
+            </section>
         </GlassCard>
 
         <div v-if="!recordLoading && !recordError" class="action-bar">
@@ -606,19 +701,19 @@ onBeforeRouteLeave(guard)
                 <i :class="['pi', analysing ? 'pi-spin pi-spinner' : 'pi-sparkles']" aria-hidden="true"></i>
                 {{ analysing ? 'Analysing…' : 'Analyse photos' }}
             </button>
-            <button v-else-if="step === 'items'" class="primary" type="button" @click="continueToReview">
+            <button v-else-if="step === 'items'" class="primary" type="button" :disabled="tooManyFoods || Boolean(foodRecordApi && (analysing || retryingDelete))" @click="continueToReview">
                 Continue to nutrition review
                 <i class="pi pi-arrow-right" aria-hidden="true"></i>
             </button>
             <div v-else class="action-bar__end">
-                <button class="secondary" type="button" aria-label="Back to foods" :disabled="saving" @click="backToItems">
+                <button class="secondary" type="button" aria-label="Back to foods" :disabled="saving || retryingSave" @click="backToItems">
                     <i class="pi pi-arrow-left" aria-hidden="true"></i>
                     <span>Back<span class="label-extra"> to foods</span></span>
                 </button>
-                <button class="primary" type="button" :disabled="saving || context.loading || Boolean(context.error)"
+                <button class="primary" type="button" :disabled="saving || context.loading || Boolean(context.error) || Boolean(foodRecordApi && conflict)"
                     :aria-describedby="'save-date'" @click="save">
                     <i :class="['pi', saving ? 'pi-spin pi-spinner' : 'pi-check']" aria-hidden="true"></i>
-                    {{ saving ? 'Saving…' : (isEdit ? 'Save changes' : 'Confirm and save') }}
+                    {{ saving ? 'Saving…' : (retryingSave ? 'Retry same save' : isEdit ? 'Save changes' : 'Confirm and save') }}
                 </button>
                 <span id="save-date" class="save-date">Saves to {{ formatShortDate(entryDate) }}</span>
             </div>
