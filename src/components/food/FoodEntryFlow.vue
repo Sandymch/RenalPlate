@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import GlassCard from '../ui/GlassCard.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
@@ -12,7 +12,7 @@ import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
 import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
-import { api, goals, goalApi, auth, foodRecords, foodRecordApi, ApiError } from '../../api/index.js'
+import { dietaryNeeds, dietaryNeedsApi, goals, goalApi, auth, foodRecords, foodRecordApi, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
 import { findExploreItem } from '../../services/explore/index.js'
 import { CLOUD_FOOD_ITEM_LIMIT, validateFoodItem } from '../../utils/foodValidation.js'
@@ -131,13 +131,15 @@ function keepOriginalDate() {
 }
 
 // ---- context for the Nutrition Review: saved records of the dates involved, goal, dietary needs ----
-const context = ref({ loading: true, error: '', records: [], plan: null, dietaryNeeds: null })
+const context = ref({ loading: true, error: '', records: [], plan: null, dietaryNeeds: null, dietaryNeedsUnavailable: false })
 
 let contextRevision = 0
 async function loadContext() {
     const revision = ++contextRevision
     const uid = auth.account?.value?.uid
-    const isCurrent = () => foodCurrent() && revision === contextRevision && (!goalApi || auth.isCurrentAccount(uid))
+    const session = dietaryNeedsApi && uid ? auth.captureSession(uid) : null
+    const isCurrent = () => foodCurrent() && revision === contextRevision
+        && (!goalApi || auth.isCurrentAccount(uid)) && (!session || session.isCurrent())
     if (goalApi && !uid) return
     context.value = { ...context.value, loading: true, error: '' }
     try {
@@ -145,14 +147,17 @@ async function loadContext() {
         const [lists, g, d] = await Promise.all([
             Promise.all(dates.map((date) => foodRecords.listFoodRecords({ date }))),
             goals.listGoalPlans(),
-            api.getDietaryNeeds(),
+            dietaryNeedsApi && !session
+                ? null
+                : dietaryNeeds.getDietaryNeeds(session ? { expectedUid: uid, session } : undefined).catch(() => null),
         ])
         if (!isCurrent()) return
         context.value = {
             loading: false, error: '',
             records: lists.flatMap((r) => r.data.items),
             plan: g.data.items.find((p) => p.id === g.data.activePlanId) ?? null,
-            dietaryNeeds: d.data,
+            dietaryNeeds: d?.data ?? null,
+            dietaryNeedsUnavailable: !d,
         }
     } catch (error) {
         if (!isCurrent()) return
@@ -161,11 +166,15 @@ async function loadContext() {
     }
 }
 
-if (goalApi) watch(() => auth.account.value?.uid, () => {
-    contextRevision++
-    context.value = { ...context.value, plan: null }
-    if (!context.value.loading || step.value === 'review') void loadContext()
-}, { flush: 'sync' })
+if (goalApi || dietaryNeedsApi) {
+    const stop = auth.subscribeToSession(() => {
+        const hadContextRequest = contextRevision > 0
+        contextRevision++
+        context.value = { ...context.value, plan: null, dietaryNeeds: null, dietaryNeedsUnavailable: Boolean(dietaryNeedsApi) }
+        if (hadContextRequest && step.value === 'review') void loadContext()
+    })
+    onBeforeUnmount(stop)
+}
 
 // ---- photo path (DH-SPEC-001 §9, §10; DH-SPEC-002 §3, §4; D-133) ----
 // One request per photo, in order. Suggestions are added as each photo finishes; the user can
@@ -667,7 +676,7 @@ onBeforeRouteLeave(guard)
                         <button class="secondary" type="button" @click="loadContext">Try again</button>
                     </div>
                     <NutritionReview v-else :date="entryDate" :items="reviewItems" :records="context.records"
-                        :plan="context.plan" :dietary-needs="context.dietaryNeeds" :reminder-rules="reminderRules" :allow-sample-rules="allowSampleRules"
+                        :plan="context.plan" :dietary-needs="context.dietaryNeeds" :dietary-needs-unavailable="context.dietaryNeedsUnavailable" :reminder-rules="reminderRules" :allow-sample-rules="allowSampleRules"
                         :editing-id="isEdit ? recordId : null" @review-foods="backToItems" />
 
                     <div v-if="saveError" ref="saveErrorEl" class="error-summary save-error" role="alert" tabindex="-1">

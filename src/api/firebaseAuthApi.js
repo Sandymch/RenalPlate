@@ -91,6 +91,7 @@ export function createFirebaseAuthApi({
   const account = shallowRef(null)
   let currentUser = null
   let session = 0
+  const publishedSession = shallowRef(session)
 
   function publish(user) {
     if (user !== auth.currentUser) return
@@ -99,6 +100,7 @@ export function createFirebaseAuthApi({
       session++
     }
     account.value = user ? accountResponse(user).data : null
+    publishedSession.value = session
   }
 
   const unsubscribe = observe(auth, publish)
@@ -147,6 +149,9 @@ export function createFirebaseAuthApi({
     dispose: unsubscribe,
     subscribeToUser(listener) {
       return watch(() => account.value?.uid ?? null, listener, { immediate: true, flush: 'sync' })
+    },
+    subscribeToSession(listener) {
+      return watch(publishedSession, () => listener(account.value?.uid ?? null), { immediate: true, flush: 'sync' })
     },
     isCurrentAccount: (uid) => Boolean(uid) && auth.currentUser?.uid === uid,
 

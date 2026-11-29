@@ -37,3 +37,9 @@ test('guide order and navigation', () => {
     assert.deepEqual(GUIDE.filter((s) => s.tab).map((s) => s.tab), ['health', 'dietary', 'plans'])
     assert.ok(GUIDE.find((s) => s.key === 'goals').body.includes('Nothing becomes your current goal unless you review and confirm it.'))
 })
+
+test('an unanswered allergy remains on the existing Home setup list after saving preferences', () => {
+    const base = { profile: fullProfile, healthContext: context(), activePlanId: 'p1' }
+    assert.deepEqual(keys({ ...base, dietaryNeeds: { updatedAt: 't', allergies: { status: 'unanswered' } } }), ['dietary'])
+    assert.deepEqual(keys({ ...base, dietaryNeeds: { updatedAt: 't', allergies: { status: 'unknown' } } }), [])
+})

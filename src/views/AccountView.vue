@@ -12,7 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import GlassCard from '../components/ui/GlassCard.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
-import { storage, dataMode, auth } from '../api/index.js'
+import { storage, dataMode, auth, dietaryNeedsApi } from '../api/index.js'
 import { clearAccountSession } from '../auth/session.js'
 import { deletePersonalData } from '../prototype/dataScope.js'
 import { loadLocalProfile, exitLocalProfile, renameLocalProfile, DISPLAY_NAME_MAX, validateDisplayName } from '../prototype/localProfile.js'
@@ -149,7 +149,7 @@ const deleteMessage = [
     inDemo ? '' : storageCopy.deleteScope,
     'This cannot be undone.',
 ].filter(Boolean).join(' ')
-const deleteTitle = currentStorageMode === 'browser' ? 'Delete your local RenalPlate data?' : 'Clear local RenalPlate data?'
+const deleteTitle = currentStorageMode === 'browser' && !dietaryNeedsApi ? 'Delete your local RenalPlate data?' : 'Clear local RenalPlate data?'
 
 async function deleteData() {
     error.value = ''
@@ -186,7 +186,7 @@ async function resetDemo() {
 
 const shortcuts = [
     { key: 'health', icon: 'pi-user', title: 'Health Details', text: 'Measurements, kidney care and other health information.' },
-    { key: 'dietary', icon: 'pi-heart', title: 'Dietary Needs', text: 'Food allergies, foods to avoid and care-team dietary restrictions.' },
+    { key: 'dietary', icon: 'pi-heart', title: 'Dietary Needs', text: 'Food allergies, foods to avoid and dietary restrictions.' },
 ]
 
 // one statement per mode (DH-SPEC-001 §12, config/storageCopy.js)

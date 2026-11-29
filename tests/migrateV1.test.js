@@ -12,7 +12,7 @@ test('profile fields renamed; sex is new and empty', () => {
         heightCm: 159, weightKg: 60, age: 62, sex: null, ckdStage: 'G3b', dialysis: 'no',
         otherConditions: 'Hypertension (fictional)', updatedAt: null,
     })
-    assert.equal(store.dietaryNeeds.allergies.status, 'unknown')
+    assert.equal(store.dietaryNeeds.allergies.status, 'unanswered')
 })
 
 test('undated care team record kept as legacy (D-034)', () => {

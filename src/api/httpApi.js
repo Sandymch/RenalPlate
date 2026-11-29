@@ -73,7 +73,7 @@ export function createHttpApi({
             })
         }
 
-        if (session && (
+        if (session && path === '/goal-plans' && (
             ![200, 201].includes(response.status) ||
             payload?.data?.id !== body.requestId ||
             payload.data.sourceType !== body.sourceType ||
@@ -89,7 +89,7 @@ export function createHttpApi({
         getProfile: () => request('GET', '/profile'),
         putProfile: (body) => request('PUT', '/profile', body),
         getDietaryNeeds: () => request('GET', '/dietary-needs'),
-        putDietaryNeeds: (body) => request('PUT', '/dietary-needs', body),
+        putDietaryNeeds: (body, session) => request('PUT', '/dietary-needs', body, session),
         getAllergenCategories: () => request('GET', '/allergen-categories'),
         listCareTeamRecommendations: ({ limit } = {}) =>
             request('GET', `/care-team-recommendations${limit ? `?limit=${limit}` : ''}`),
