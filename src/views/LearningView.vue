@@ -1,5 +1,7 @@
 <script setup>
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
+import LearningComicIntro from '../components/learn/LearningComicIntro.vue'
+import introComic from '../assets/learning/comics/intro/manifest.json'
 import { learnArticles, topicGroups, isDraftPreview } from '../services/learn/index.js'
 import { HUB_QUESTIONS } from '../content/learn/hub.js'
 
@@ -16,6 +18,13 @@ const byId = new Map(learnArticles.map((a) => [a.id, a]))
 const questions = HUB_QUESTIONS.map((q) => ({ ...q, article: q.articleId ? (byId.get(q.articleId) ?? null) : null }))
 const modules = topicGroups(learnArticles)
 const anyArticle = learnArticles.length > 0
+
+// introductory comic (UX-COMIC-001, D-146): approved panel images live next to the manifest
+const introImages = Object.fromEntries(
+    Object.entries(import.meta.glob('../assets/learning/comics/intro/*.{png,jpg,jpeg,webp,svg}', { eager: true, import: 'default' })).map(
+        ([path, url]) => [path.split('/').pop(), url],
+    ),
+)
 </script>
 
 <template>
@@ -26,8 +35,10 @@ const anyArticle = learnArticles.length > 0
                 <p class="learn__intro">Explore short, practical information about food, nutrition and everyday choices when living with CKD.</p>
             </header>
 
+            <LearningComicIntro :comic="introComic" :images="introImages" target-id="learn-questions" />
+
             <section class="learn__section" aria-labelledby="learn-questions">
-                <h2 id="learn-questions" class="learn__section-title">Start with a question</h2>
+                <h2 id="learn-questions" class="learn__section-title" tabindex="-1">Start with a question</h2>
                 <ul class="questions">
                     <li v-for="q in questions" :key="q.text">
                         <RouterLink v-if="q.article" class="question glass question--open" :to="`/learning/${q.article.id}`">
@@ -98,6 +109,17 @@ const anyArticle = learnArticles.length > 0
 .learn__section-title {
     margin: 0;
     font-size: 1.1875rem;
+    scroll-margin-top: 7rem; /* clear of the floating navigation after "Browse topics" */
+}
+
+.learn__section-title:focus {
+    outline: none;
+}
+
+.learn__section-title:focus-visible {
+    outline: 3px solid var(--rp-lavender-strong);
+    outline-offset: 4px;
+    border-radius: 4px;
 }
 
 .learn__note {

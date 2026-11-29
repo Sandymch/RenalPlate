@@ -117,3 +117,22 @@ test('a link whose address has brackets is read whole', () => {
     assert.deepEqual(parseInline('[a](javascript:alert(1)) b'), [{ type: 'text', value: 'a' }, { type: 'text', value: ' b' }])
     assert.deepEqual(parseInline('[w](https://en.wikipedia.org/wiki/X_(y))'), [{ type: 'link', text: 'w', href: 'https://en.wikipedia.org/wiki/X_(y)' }])
 })
+
+test('intro comic manifest: three panels, approved-for-discussion captions as text, assets recorded (UX-COMIC-001)', () => {
+    const m = JSON.parse(read('../src/assets/learning/comics/intro/manifest.json'))
+    assert.equal(m.comicId, 'COMIC-HUB-001')
+    assert.equal(m.intro, 'Everyday food, clearer understanding.')
+    assert.deepEqual(m.panels.map((p) => p.id), ['COMIC-HUB-001-P1', 'COMIC-HUB-001-P2', 'COMIC-HUB-001-P3'])
+    assert.deepEqual(m.panels.map((p) => p.caption), [
+        "Food choices can feel confusing when you're living with CKD.",
+        'Explore food portions, key nutrients, everyday choices and your food records.',
+        'Short, trustworthy explanations. One step at a time.',
+    ])
+    const files = readdirSync(new URL('../src/assets/learning/comics/intro/', import.meta.url))
+    for (const p of m.panels) {
+        for (const k of ['file', 'alt', 'author', 'provenance', 'rights', 'reviewStatus']) assert.ok(k in p, `${p.id}: ${k} is recorded`)
+        // a panel with artwork must name a file that exists and say where it came from and who may use it
+        if (p.file) assert.ok(files.includes(p.file) && p.provenance && p.rights, `${p.id}: file, provenance and rights`)
+    }
+    assert.ok(!m.panels.some((p) => /safe|recommend|should eat|target/i.test(p.caption)), 'no medical claims in captions')
+})
