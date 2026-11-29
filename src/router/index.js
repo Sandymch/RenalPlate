@@ -74,6 +74,11 @@ const routes = [
     component: () => import('../views/LearningView.vue')
   },
   {
+    path: '/learning/:id',
+    name: 'learn-article',
+    component: () => import('../views/LearnArticleView.vue')
+  },
+  {
     path: '/nutrition-goals',
     name: 'nutrition-goals',
     component: () => import('../views/NutritionGoalsView.vue')

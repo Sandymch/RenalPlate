@@ -251,7 +251,8 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                         <div>
                             <dt>{{ isRecipe ? 'Recipe source' : 'Product source' }}</dt>
                             <dd>
-                                <a v-if="item.source" :href="item.source.url" target="_blank" rel="noopener noreferrer">{{ item.source.label }}</a>
+                                <a v-if="item.source?.url" :href="item.source.url" target="_blank" rel="noopener noreferrer">{{ item.source.label }}</a>
+                                <span v-else-if="item.source">{{ item.source.label }}</span>
                                 <span v-else class="is-missing">Not verified yet</span>
                             </dd>
                         </div>

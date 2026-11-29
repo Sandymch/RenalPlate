@@ -7,10 +7,12 @@ import { dataInBrowser } from '../../api/index.js'
 import { SAMPLE_ITEMS } from './sampleCatalog.js'
 import { visibleItems } from './catalog.js'
 import registry from './registryItems.json'
+import recipes from './recipeItems.json'
 
 // reviewed content from the team's Food Registry (scripts/food_registry_to_explore.py writes only
 // authorised candidates that pass every gate; D-142). The publication gate still checks each one.
-export const PUBLISHED_ITEMS = Object.freeze(registry.items ?? [])
+// Recipes come from the recipe workbook the same way (scripts/recipes_to_explore.py; D-143).
+export const PUBLISHED_ITEMS = Object.freeze([...(recipes.items ?? []), ...(registry.items ?? [])])
 export const allowSampleItems = dataInBrowser
 export const exploreItems = visibleItems([...PUBLISHED_ITEMS, ...(allowSampleItems ? SAMPLE_ITEMS : [])], { allowSamples: allowSampleItems })
 export const findExploreItem = (id) => exploreItems.find((item) => item.id === id) ?? null

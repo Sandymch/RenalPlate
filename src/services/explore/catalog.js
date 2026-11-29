@@ -13,7 +13,7 @@
  *     healthConsiderations?: [{ topic, statement, source: { label, url }, status, review }] (UX-REC-TAGS-001 P1; shown only when published),
  *     nutritionSource: { label, url, method? }, source: { label, url }, version, lastVerified (YYYY-MM-DD),
  *     review: { reviewer, scope, date, limitations? } | null, publishApproved: boolean,
- *     recipe?: { servingsProduced, steps: [], cookingMethod?, attribution, reusePermission? },
+ *     recipe?: { servingsProduced, steps: [], cookingMethod?, attribution, reusePermission?, origin?: 'team-authored' | 'adapted-from' },
  *     snack?: { brand, productName, barcode?, packageSize, servingsPerPackage, perPackage: { proteinG, energyKcal } | null,
  *               ingredientsLabel, allergenLabel, retailer, market?, retailerCheckedDate, availabilityStatus: 'verified' | 'historical' | 'unknown',
  *               productVersion } }
@@ -67,7 +67,9 @@ export function publicationProblems(item) {
     if (item?.status !== 'published') problems.push('status')
     if (item?.publishApproved !== true) problems.push('publishApproved')
     if (!isLink(item?.nutritionSource)) problems.push('nutritionSource')
-    if (!isLink(item?.source)) problems.push('source')
+    // a recipe the team wrote itself has no outside page: a named source without a link is enough (D-143)
+    const ownRecipe = item?.type === 'recipe' && item?.recipe?.origin === 'team-authored' && isText(item?.source?.label) && item?.source?.url == null
+    if (!isLink(item?.source) && !ownRecipe) problems.push('source')
     if (!isText(item?.version)) problems.push('version')
     if (!isDate(item?.lastVerified)) problems.push('lastVerified')
     if (!(item?.review && isText(item.review.reviewer) && isText(item.review.scope) && isDate(item.review.date))) problems.push('review')

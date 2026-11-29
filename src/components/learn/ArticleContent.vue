@@ -1,0 +1,170 @@
+<script setup>
+import { computed } from 'vue'
+import MarkdownBody from './MarkdownBody.vue'
+import { TOPICS, reviewLines } from '../../services/learn/index.js'
+import { formatDate } from '../../utils/format.js'
+
+/**
+ * One Learn article (DH-SPEC-002 §5.3 to §5.5): title, summary, body, sources, review records.
+ * Used by the article page and by the dialog that opens from Food Review, so both read the same.
+ * Shows only what the article file records: no source, date or review is ever filled in here.
+ */
+const props = defineProps({
+    article: { type: Object, required: true },
+    titleId: { type: String, required: true },
+    level: { type: Number, default: 1 }, // 1 on its own page, 2 inside a dialog
+})
+
+const topic = computed(() => TOPICS.find((t) => t.key === props.article.topic)?.label)
+const reviews = computed(() => reviewLines(props.article))
+const sub = computed(() => `h${props.level + 1}`)
+</script>
+
+<template>
+    <div class="article">
+        <header class="article__head">
+            <p class="eyebrow">{{ topic }} · {{ article.readingMinutes }} min read</p>
+            <component :is="`h${level}`" :id="titleId" class="article__title">{{ article.title }}</component>
+            <p class="article__summary">{{ article.summary }}</p>
+        </header>
+
+        <MarkdownBody :blocks="article.blocks" :heading-level="level + 1" />
+
+        <p class="article__applies">
+            <i class="pi pi-info-circle" aria-hidden="true"></i>
+            <span>This is general information. Your own needs may differ, so check with your care team before changing what you eat.</span>
+        </p>
+
+        <section class="article__meta" :aria-labelledby="`${titleId}-sources`">
+            <component :is="sub" :id="`${titleId}-sources`" class="article__meta-title">Sources</component>
+            <ul class="sources">
+                <li v-for="(s, n) in article.sources" :key="n">
+                    <a :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}<span class="sr-only"> (opens in a new tab)</span></a>
+                    <span class="sources__detail">
+                        {{ s.organisation }}<template v-if="s.section"> · {{ s.section }}</template><template v-if="s.published"> · {{ formatDate(s.published) }}</template>
+                    </span>
+                    <span v-if="s.note" class="sources__note">{{ s.note }}</span>
+                </li>
+            </ul>
+
+            <dl class="reviews">
+                <div v-for="r in reviews" :key="r.kind">
+                    <dt>{{ r.label }}</dt>
+                    <dd>{{ r.text }} on {{ formatDate(r.date) }}.</dd>
+                </div>
+                <div>
+                    <dt>Last updated</dt>
+                    <dd>{{ formatDate(article.updated) }}</dd>
+                </div>
+            </dl>
+        </section>
+    </div>
+</template>
+
+<style scoped>
+.article {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+}
+
+.article__head {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.eyebrow {
+    margin: 0;
+    color: var(--rp-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.article__title {
+    margin: 0;
+    font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem);
+    overflow-wrap: anywhere;
+}
+
+.article__summary {
+    max-width: 42rem;
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 1.0625rem;
+}
+
+.article__applies {
+    display: flex;
+    gap: 0.5rem;
+    max-width: 42rem;
+    margin: 0;
+    padding: 0.75rem 0.875rem;
+    border-radius: 12px;
+    color: var(--rp-text);
+    background: rgb(233 225 250 / 45%);
+    font-size: 0.9375rem;
+}
+
+.article__applies .pi {
+    margin-top: 0.2rem;
+    color: var(--rp-lavender-strong);
+}
+
+.article__meta {
+    display: grid;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid rgb(52 45 92 / 12%);
+}
+
+.article__meta-title {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.sources {
+    display: grid;
+    gap: 0.625rem;
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.sources li {
+    display: grid;
+    gap: 0.125rem;
+}
+
+.sources a {
+    color: var(--rp-lavender-strong);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.sources__detail,
+.sources__note {
+    color: var(--rp-muted);
+    font-size: 0.875rem;
+}
+
+.reviews {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    font-size: 0.9375rem;
+}
+
+.reviews div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+}
+
+.reviews dt {
+    color: var(--rp-muted);
+    font-weight: 600;
+}
+
+.reviews dd {
+    margin: 0;
+}
+</style>

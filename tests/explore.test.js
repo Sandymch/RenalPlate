@@ -204,3 +204,11 @@ test('Food Registry: converter output shape passes the publication gate; the app
     const app = readJson('../src/services/explore/registryItems.json').items
     assert.ok(app.every((i) => isPublishable(i)), 'every registry item in the app must be publishable')
 })
+
+test('Recipe importer output passes the publication gate; team-authored recipes need no source link (D-143)', () => {
+    const fixture = readJson('./fixtures/recipe-item.json').items[0]
+    assert.deepEqual(publicationProblems(fixture), [])
+    assert.equal(allergenText(allergenDeclaration(fixture)), 'No allergens declared')
+    assert.ok(publicationProblems({ ...fixture, recipe: { ...fixture.recipe, origin: 'adapted-from' } }).includes('source'))
+    assert.ok(readJson('../src/services/explore/recipeItems.json').items.every((i) => isPublishable(i)))
+})
