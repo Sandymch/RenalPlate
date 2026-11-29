@@ -62,7 +62,7 @@ export const SAMPLE_ITEMS = Object.freeze([
         snack: {
             brand: 'Sample Snacks Co.', productName: 'Seaweed rice crackers 60 g', packageSize: '60 g', servingsPerPackage: 2,
             perPackage: { proteinG: 3, energyKcal: 240 }, ingredientsLabel: 'Rice, vegetable oil, seaweed, sugar, salt, soy sauce powder.',
-            allergenLabel: 'Contains soy.', retailer: 'Sample convenience store', retailerCheckedDate: null, availabilityStatus: 'unknown', productVersion: 'sample',
+            allergenLabel: 'Contains soy.', retailer: 'Sample convenience store', market: 'Taiwan', retailerCheckedDate: null, availabilityStatus: 'unknown', productVersion: 'sample',
         },
     },
     {
@@ -73,7 +73,7 @@ export const SAMPLE_ITEMS = Object.freeze([
         snack: {
             brand: 'Sample Snacks Co.', productName: 'Tea egg, single', packageSize: '1 egg', servingsPerPackage: 1,
             perPackage: null, ingredientsLabel: 'Egg, black tea, soy sauce, star anise, salt.',
-            allergenLabel: 'Contains egg and soy.', retailer: 'Sample convenience store', retailerCheckedDate: null, availabilityStatus: 'unknown', productVersion: 'sample',
+            allergenLabel: 'Contains egg and soy.', retailer: 'Sample convenience store', market: 'Taiwan', retailerCheckedDate: null, availabilityStatus: 'unknown', productVersion: 'sample',
         },
     },
     {
@@ -84,7 +84,7 @@ export const SAMPLE_ITEMS = Object.freeze([
         snack: {
             brand: 'Sample Snacks Co.', productName: 'Sesame soy milk 400 ml', packageSize: '400 ml', servingsPerPackage: 2,
             perPackage: { proteinG: 12, energyKcal: 220 }, ingredientsLabel: 'Water, soybeans, sugar, black sesame.',
-            allergenLabel: 'Contains soy and sesame.', retailer: 'Sample convenience store', retailerCheckedDate: null, availabilityStatus: 'unknown', productVersion: 'sample',
+            allergenLabel: 'Contains soy and sesame.', retailer: 'Sample convenience store', market: 'Taiwan', retailerCheckedDate: null, availabilityStatus: 'unknown', productVersion: 'sample',
         },
     },
 ])

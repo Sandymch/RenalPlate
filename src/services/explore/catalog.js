@@ -11,7 +11,7 @@
  *     review: { reviewer, scope, date, limitations? } | null, publishApproved: boolean,
  *     recipe?: { servingsProduced, steps: [], cookingMethod?, attribution, reusePermission? },
  *     snack?: { brand, productName, barcode?, packageSize, servingsPerPackage, perPackage: { proteinG, energyKcal } | null,
- *               ingredientsLabel, allergenLabel, retailer, retailerCheckedDate, availabilityStatus: 'verified' | 'historical' | 'unknown',
+ *               ingredientsLabel, allergenLabel, retailer, market?, retailerCheckedDate, availabilityStatus: 'verified' | 'historical' | 'unknown',
  *               productVersion } }
  *
  * Status: draft, pending-review, approved, published, needs-reverification, withdrawn (content states,
