@@ -13,14 +13,14 @@ import { parseMarkdown, plainText } from './markdown.js'
 
 export const STATUSES = Object.freeze(['draft', 'pending-review', 'approved', 'published'])
 
-/** The six knowledge modules of the Learning Hub, in display order (LEARN-HUB-001, D-145). */
+/** The six knowledge modules of the Learning Hub, in display order (LEARN-HUB-001, D-145; module 6 wording D-147). */
 export const TOPICS = Object.freeze([
     Object.freeze({ key: 'getting-to-know-ckd', label: 'Getting to Know CKD', summary: 'Understand common kidney tests and why food advice can vary.' }),
     Object.freeze({ key: 'understanding-nutrients', label: 'Understanding Nutrients', summary: 'Learn what protein, energy and other nutrients mean.' }),
     Object.freeze({ key: 'food-portions-exchanges', label: 'Food Portions & Exchanges', summary: 'Compare reference servings, food weights and nutrient estimates.' }),
     Object.freeze({ key: 'everyday-food-decisions', label: 'Everyday Food Decisions', summary: 'Explore food labels and familiar Taiwanese meals.' }),
     Object.freeze({ key: 'records-and-goals', label: 'Understanding My Records & Goals', summary: 'Make sense of recorded totals and where goals come from.' }),
-    Object.freeze({ key: 'living-with-care-plan', label: 'Living With Your Care Plan', summary: 'Prepare questions for your care team.' }),
+    Object.freeze({ key: 'living-with-care-plan', label: 'Living With Your Care Plan', summary: 'Prepare questions for your care team and plan your next steps.' }),
 ])
 
 /** Food illustrations a serving card may use (components/learn/FoodIllustration.vue). */
@@ -133,6 +133,8 @@ export function visibleArticles(articles, { preview = false } = {}) {
 }
 
 export const publishedArticles = (articles) => visibleArticles(articles)
+
+export const findTopic = (key) => TOPICS.find((t) => t.key === key) ?? null
 
 /** All six modules, each with the articles people can open in it (LEARN-HUB-001). */
 export function topicGroups(visible) {

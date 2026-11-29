@@ -17,4 +17,4 @@ export const learnArticles = Object.freeze(visibleArticles(allArticles, { previe
 
 export const findArticle = (id) => learnArticles.find((a) => a.id === id) ?? null
 
-export { topicGroups, articleForReminder, reviewLines, isDraftPreview, TOPICS } from './catalog.js'
+export { topicGroups, articleForReminder, reviewLines, isDraftPreview, findTopic, TOPICS } from './catalog.js'

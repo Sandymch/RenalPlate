@@ -4,7 +4,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { parseFrontmatter, splitFrontmatter, FrontmatterError } from '../src/services/learn/frontmatter.js'
 import { parseMarkdown, parseInline } from '../src/services/learn/markdown.js'
 import { readArticle, publicationProblems, contentProblems, isPublished, isPreviewable, publishedArticles, visibleArticles, topicGroups, articleForReminder, reviewLines, TOPICS } from '../src/services/learn/catalog.js'
-import { HUB_QUESTIONS } from '../src/content/learn/hub.js'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const fixture = (name) => readArticle(read(`./fixtures/learn/${name}.md`), name)
@@ -40,6 +39,7 @@ test('the fixtures publish; all six modules are listed with their own articles (
     assert.deepEqual(groups.map((g) => g.label), ['Getting to Know CKD', 'Understanding Nutrients', 'Food Portions & Exchanges', 'Everyday Food Decisions', 'Understanding My Records & Goals', 'Living With Your Care Plan'])
     assert.deepEqual(groups.map((g) => g.articles.map((x) => x.id)), [[], ['fixture-protein'], [], ['fixture-labels'], [], []])
     assert.ok(TOPICS.every((t) => t.summary.endsWith('.')))
+    assert.equal(TOPICS[5].summary, 'Prepare questions for your care team and plan your next steps.')
     assert.equal(a.readingMinutes, 1)
 })
 
@@ -109,8 +109,6 @@ test('internal preview: only the protein serving article, and only in a preview 
     assert.equal(isPreviewable({ ...p, status: 'draft' }), false)
     assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], weight: '' }] }), false)
     assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], illustration: 'cake' }] }), false)
-    // hub: the protein question points at it, the other two are planned
-    assert.deepEqual(HUB_QUESTIONS.map((q) => q.articleId), ['protein-food-serving', null, null])
 })
 
 test('a link whose address has brackets is read whole', () => {
@@ -118,16 +116,17 @@ test('a link whose address has brackets is read whole', () => {
     assert.deepEqual(parseInline('[w](https://en.wikipedia.org/wiki/X_(y))'), [{ type: 'link', text: 'w', href: 'https://en.wikipedia.org/wiki/X_(y)' }])
 })
 
-test('intro comic manifest: three panels, approved-for-discussion captions as text, assets recorded (UX-COMIC-001)', () => {
+test('intro comic manifest: three panels, words as text, artwork recorded (UX-COMIC-001, D-147)', () => {
     const m = JSON.parse(read('../src/assets/learning/comics/intro/manifest.json'))
     assert.equal(m.comicId, 'COMIC-HUB-001')
-    assert.equal(m.intro, 'Everyday food, clearer understanding.')
     assert.deepEqual(m.panels.map((p) => p.id), ['COMIC-HUB-001-P1', 'COMIC-HUB-001-P2', 'COMIC-HUB-001-P3'])
     assert.deepEqual(m.panels.map((p) => p.caption), [
-        "Food choices can feel confusing when you're living with CKD.",
-        'Explore food portions, key nutrients, everyday choices and your food records.',
-        'Short, trustworthy explanations. One step at a time.',
+        "I want to take better care of my kidneys… but sometimes it's hard to know what to eat and why.",
+        'Learn about kidney health, key nutrients, food portions, everyday food choices, and your records and goals.',
+        "Let's explore short, trustworthy articles together, at your own pace!",
     ])
+    assert.deepEqual(m.panels.map((p) => p.file), ['COMIC-HUB-001-P1.webp', 'COMIC-HUB-001-P2.webp', 'COMIC-HUB-001-P3.webp'])
+    assert.ok(m.panels.every((p) => p.alt.length > 20), 'pictures carry a description')
     const files = readdirSync(new URL('../src/assets/learning/comics/intro/', import.meta.url))
     for (const p of m.panels) {
         for (const k of ['file', 'alt', 'author', 'provenance', 'rights', 'reviewStatus']) assert.ok(k in p, `${p.id}: ${k} is recorded`)

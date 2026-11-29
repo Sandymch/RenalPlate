@@ -17,13 +17,13 @@ const article = computed(() => findArticle(String(route.params.id)))
     <ScreenLayout>
         <RouterLink class="back-link" to="/learning">
             <i class="pi pi-arrow-left" aria-hidden="true"></i>
-            Back to Learn
+            Back to Learning
         </RouterLink>
 
         <section v-if="!article" class="missing glass" aria-labelledby="learn-missing">
             <h1 id="learn-missing">This article is not available</h1>
             <p>It may have been removed or is still being reviewed.</p>
-            <RouterLink class="primary" to="/learning">Back to Learn</RouterLink>
+            <RouterLink class="primary" to="/learning">Back to Learning</RouterLink>
         </section>
 
         <article v-else class="page glass" aria-labelledby="learn-article-title">
