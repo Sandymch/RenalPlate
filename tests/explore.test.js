@@ -193,3 +193,14 @@ test('sample copy still makes no claims after the new fields', () => {
     const text = JSON.stringify(SAMPLE_ITEMS).toLowerCase()
     for (const w of ['friendly', 'safe', 'high sodium', 'low ', 'suitable', 'risk']) assert.ok(!text.includes(w), w)
 })
+
+import { readFileSync } from 'node:fs'
+const readJson = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'))
+
+test('Food Registry: converter output shape passes the publication gate; the app copy holds only authorised items (D-142)', () => {
+    const fixture = readJson('./fixtures/registry-item.json').items[0]
+    assert.deepEqual(publicationProblems(fixture), [])
+    assert.equal(allergenText(allergenDeclaration(fixture)), 'Contains soy')
+    const app = readJson('../src/services/explore/registryItems.json').items
+    assert.ok(app.every((i) => isPublishable(i)), 'every registry item in the app must be publishable')
+})
