@@ -5,7 +5,7 @@
  * the section stays in the heading outline. Content stays in the page when closed (hidden), so
  * nothing is removed, only folded away.
  */
-import { ref, useId } from 'vue'
+import { nextTick, ref, useId } from 'vue'
 
 const props = defineProps({
     title: { type: String, required: true },
@@ -15,6 +15,17 @@ const props = defineProps({
 })
 const expanded = ref(props.open)
 const id = useId()
+
+// for links elsewhere on the page ("More nutrition details"): open, bring into view, move focus here
+async function openAndFocus() {
+    expanded.value = true
+    await nextTick()
+    const button = document.getElementById(`${id}-button`)
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    button?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+    button?.focus({ preventScroll: true })
+}
+defineExpose({ openAndFocus })
 </script>
 
 <template>

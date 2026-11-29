@@ -14,8 +14,10 @@ import { useRoute } from 'vue-router'
 import { localToday } from '../utils/dates.js'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import DisclosureSection from '../components/ui/DisclosureSection.vue'
+import NutritionInsights from '../components/explore/NutritionInsights.vue'
 import { findExploreItem } from '../services/explore/index.js'
-import { EXPLORE_CATEGORIES, isSample } from '../services/explore/catalog.js'
+import { EXPLORE_CATEGORIES, HEALTH_TOPICS, isSample, visibleHealthConsiderations } from '../services/explore/catalog.js'
+import { nutrientRows } from '../utils/nutritionInsights.js'
 import { typeLabel } from '../utils/exploreFilters.js'
 import { formatDate, formatGrams, formatKcal } from '../utils/format.js'
 import { isSaved, toggleSaved } from '../services/explore/saved.js'
@@ -26,14 +28,14 @@ const back = computed(() => ({ path: '/explore', query: route.query }))
 const isRecipe = computed(() => item.value?.type === 'recipe')
 const snack = computed(() => item.value?.snack ?? null)
 
-const whole = new Intl.NumberFormat('en-AU', { maximumFractionDigits: 0 })
-const mg = (n) => (n == null ? null : `${whole.format(n)} mg`)
 const g = (n) => (n == null ? null : `${formatGrams(n)} g`)
 const kcal = (n) => (n == null ? null : `${formatKcal(n)} kcal`)
 
 const showPackage = computed(() => Boolean(snack.value?.perPackage))
 // Full nutrition facts. Protein and energy per serving are already in the overview tiles, so they
 // are repeated only when the label also gives per-package values (§10.3); never multiplied here.
+// Other nutrients appear when known; sodium, potassium and phosphorus always (Not available when
+// unknown). The label gives no per-package value for them, so that column says Not available.
 const rows = computed(() => {
     const i = item.value
     if (!i) return []
@@ -44,13 +46,10 @@ const rows = computed(() => {
             { label: 'Energy', serving: kcal(i.energyKcal), pack: kcal(pkg.energyKcal) },
         ]
         : []
-    return [
-        ...main,
-        { label: 'Sodium', serving: mg(i.nutrients?.sodiumMg), pack: null },
-        { label: 'Potassium', serving: mg(i.nutrients?.potassiumMg), pack: null },
-        { label: 'Phosphorus', serving: mg(i.nutrients?.phosphorusMg), pack: null },
-    ]
+    return [...main, ...nutrientRows(i).map((r) => ({ label: r.label, serving: r.value, pack: null }))]
 })
+const nutritionSection = ref(null)
+const health = computed(() => (item.value ? visibleHealthConsiderations(item.value) : []))
 
 // visible summary: ingredient names only (quantities and notes are in the full list)
 const MAIN_SHOWN = 6
@@ -125,6 +124,9 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                     </div>
                 </dl>
 
+                <!-- C. nutrition insights (UX-REC-TAGS-001): facts only, no risk labels -->
+                <NutritionInsights :item="item" @more="nutritionSection?.openAndFocus()" />
+
                 <p :class="['status', `status--${status.tone}`]">
                     <i :class="['pi', status.icon]" aria-hidden="true"></i>
                     <span>{{ status.text }}</span>
@@ -152,10 +154,6 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                     <h2 id="explore-ingredients" class="more__title">Ingredients &amp; allergens</h2>
                     <dl class="summary">
                         <div><dt>Main ingredients</dt><dd>{{ mainIngredients }}</dd></div>
-                        <div v-if="snack">
-                            <dt>Declared allergens</dt>
-                            <dd>{{ snack.allergenLabel || 'No allergen statement is recorded for this product.' }}</dd>
-                        </div>
                     </dl>
                     <p class="check-line">
                         Check the ingredients against your dietary needs.
@@ -190,7 +188,7 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                 </DisclosureSection>
 
                 <!-- C. full nutrition facts -->
-                <DisclosureSection class="more__block" :title="snack ? 'Full nutrition label' : 'Full nutrition facts'" hint="Sodium, potassium, phosphorus">
+                <DisclosureSection ref="nutritionSection" class="more__block" :title="snack ? 'Full nutrition label' : 'Full nutrition facts'" :hint="`${rows.length} nutrients`">
                     <table class="facts-table">
                         <caption class="sr-only">Nutrition per serving{{ showPackage ? ' and per package' : '' }}</caption>
                         <thead>
@@ -206,6 +204,19 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                     </table>
                     <p v-if="!showPackage" class="muted">Protein and energy per serving are shown at the top.<template v-if="snack"> Per-package values are not listed for this product.</template></p>
                 </DisclosureSection>
+
+                <!-- Health Considerations (UX-REC-TAGS-001 P1): only reviewed, published, sourced statements; none yet -->
+                <section v-if="health.length" class="more__block" aria-labelledby="explore-health">
+                    <h2 id="explore-health" class="more__title">Health considerations</h2>
+                    <div v-for="h in health" :key="h.topic" class="health">
+                        <h3 class="sub-title">{{ HEALTH_TOPICS[h.topic] }}</h3>
+                        <p>{{ h.statement }}</p>
+                        <p class="muted">
+                            <a :href="h.source.url" target="_blank" rel="noopener noreferrer">{{ h.source.label }}</a>
+                            · Reviewed by {{ h.review.reviewer }} on {{ formatDate(h.review.date) }}
+                        </p>
+                    </div>
+                </section>
 
                 <!-- D. sources and product details -->
                 <DisclosureSection class="more__block" :title="snack ? 'Sources and product details' : 'Sources and review'">
