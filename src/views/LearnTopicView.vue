@@ -3,15 +3,21 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import ModuleIcon from '../components/learn/ModuleIcon.vue'
+import LearningComicIntro from '../components/learn/LearningComicIntro.vue'
 import { learnArticles, findTopic, isDraftPreview } from '../services/learn/index.js'
+import { topicComic } from '../content/learn/topicComics.js'
 
 /**
  * One Learning module (D-147). Lists the articles people can open in this module; a module with
  * none says plainly that it is still being prepared, so every card on the Hub leads somewhere.
+ * A topic with an introduction comic (UX-COMIC-002, D-149) shows it between the title and the
+ * articles, with "Explore articles" jumping straight to the list.
  */
 const route = useRoute()
 const topic = computed(() => findTopic(String(route.params.key)))
 const articles = computed(() => learnArticles.filter((a) => a.topic === topic.value?.key))
+const intro = computed(() => (topic.value ? topicComic(topic.value.key) : null))
+const listTarget = computed(() => (articles.value.length ? 'topic-articles' : 'topic-pending'))
 </script>
 
 <template>
@@ -35,7 +41,12 @@ const articles = computed(() => learnArticles.filter((a) => a.topic === topic.va
                 </div>
             </header>
 
-            <ul v-if="articles.length" class="articles" aria-labelledby="topic-title">
+            <LearningComicIntro v-if="intro" :comic="intro.comic" :images="intro.images" :target-id="listTarget"
+                action-label="Explore articles" :action-phones-only="false" />
+
+            <section v-if="articles.length" class="list" aria-labelledby="topic-articles">
+                <h2 id="topic-articles" class="list__title" tabindex="-1">Articles</h2>
+                <ul class="articles">
                 <li v-for="a in articles" :key="a.id">
                     <RouterLink class="article-card glass" :to="`/learning/${a.id}`">
                         <span class="article-card__meta">{{ a.readingMinutes }} min read</span>
@@ -45,10 +56,11 @@ const articles = computed(() => learnArticles.filter((a) => a.topic === topic.va
                         <span class="article-card__go">Read article <i class="pi pi-arrow-right" aria-hidden="true"></i></span>
                     </RouterLink>
                 </li>
-            </ul>
+                </ul>
+            </section>
 
             <section v-else class="panel glass" aria-labelledby="topic-pending">
-                <h2 id="topic-pending">This topic is being prepared</h2>
+                <h2 id="topic-pending" tabindex="-1">This topic is being prepared</h2>
                 <p>Articles for this topic will appear here after review.</p>
                 <p class="panel__note">For advice about your own diet, your care team is the best place to ask.</p>
                 <RouterLink class="secondary" to="/learning">Explore other topics</RouterLink>
@@ -98,6 +110,29 @@ const articles = computed(() => learnArticles.filter((a) => a.topic === topic.va
 .topic__summary {
     margin: 0.25rem 0 0;
     color: var(--rp-text);
+}
+
+.list {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.list__title {
+    margin: 0;
+    font-size: 1.25rem;
+    scroll-margin-top: 7rem;
+}
+
+.list__title:focus,
+.panel h2:focus {
+    outline: none;
+}
+
+.list__title:focus-visible,
+.panel h2:focus-visible {
+    outline: 3px solid var(--rp-lavender-strong);
+    outline-offset: 4px;
+    border-radius: 4px;
 }
 
 .articles {

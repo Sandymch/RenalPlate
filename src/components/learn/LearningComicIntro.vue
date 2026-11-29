@@ -2,21 +2,29 @@
 import { computed, useId } from 'vue'
 
 /**
- * Introductory comic (UX-COMIC-001, D-146, layout D-147): a short, optional, three-panel
- * invitation to learn. Each panel's words are real text under its picture (styled as a speech
- * bubble), never painted into the image. A panel without artwork shows a labelled "Artwork pending"
- * slot. Nothing here is required: a "Skip introduction" link (shown when it gets keyboard focus)
- * and, on phones, a "Browse topics" button jump to the content below.
+ * Static three-panel comic introduction, shared by the Learning Hub (UX-COMIC-001, D-146/147) and
+ * the topic pages (UX-COMIC-002, D-149). Content-driven: the manifest supplies the panels, so one
+ * layout serves every comic.
+ *
+ * Each panel's words are real text under its picture (a speech bubble), never painted into the
+ * image. A panel without artwork shows a labelled "Artwork pending" slot. Nothing here is required:
+ * "Skip introduction" (shown when it gets keyboard focus) and the action link jump to the content
+ * below. A comic still waiting for clinical review carries a "Draft — Pending Clinical Review" label.
  *
  * Props:
- *   comic     the manifest: { comicId, intro, panels: [{ id, caption, file, alt }] }
- *   images    { fileName: url } for the manifest's files (import.meta.glob from the comic folder)
- *   targetId  id of the element to move to (it should accept focus: tabindex="-1")
+ *   comic        manifest: { id|comicId, intro?, reviewStatus?, supportingNote?,
+ *                panels: [{ id, dialogue|caption, file|imageSrc, alt }] }
+ *   images       { fileName: url } for the manifest's files (import.meta.glob from the comic folder)
+ *   targetId     id of the element to move to (it should accept focus: tabindex="-1")
+ *   actionLabel  the visible jump link ("Browse topics", "Explore articles")
+ *   actionPhonesOnly  show the action link only on phones, where the panels stack
  */
 const props = defineProps({
     comic: { type: Object, required: true },
     images: { type: Object, default: () => ({}) },
     targetId: { type: String, required: true },
+    actionLabel: { type: String, default: 'Browse topics' },
+    actionPhonesOnly: { type: Boolean, default: true },
 })
 
 const uid = useId()
@@ -24,8 +32,12 @@ const titleId = `comic-title-${uid}`
 const TINTS = ['#ece5f8', '#fbf0cf', '#e3f0dc'] // lavender, butter, mint washes for empty slots
 
 const panels = computed(() =>
-    (props.comic.panels ?? []).map((p, i) => ({ ...p, src: p.file ? (props.images[p.file] ?? null) : null, tint: TINTS[i % TINTS.length] })),
+    (props.comic.panels ?? []).map((p, i) => {
+        const file = p.file ?? p.imageSrc ?? null
+        return { ...p, text: p.dialogue ?? p.caption, src: file ? (props.images[file] ?? null) : null, tint: TINTS[i % TINTS.length] }
+    }),
 )
+const draft = computed(() => ['draft', 'pending_clinical_review'].includes(props.comic.reviewStatus))
 
 function goToTarget(event) {
     const target = document.getElementById(props.targetId)
@@ -39,8 +51,9 @@ function goToTarget(event) {
 
 <template>
     <section class="comic" :aria-labelledby="titleId">
-        <h2 :id="titleId" class="sr-only">{{ comic.intro }}</h2>
+        <h2 :id="titleId" class="sr-only">{{ comic.intro ?? 'Comic introduction' }}</h2>
         <a class="comic__skip" :href="`#${targetId}`" @click="goToTarget">Skip introduction</a>
+        <p v-if="draft" class="comic__status"><span class="draft-badge">Draft — Pending Clinical Review</span></p>
 
         <ol class="comic__panels">
             <li v-for="(p, i) in panels" :key="p.id" class="panel">
@@ -53,12 +66,17 @@ function goToTarget(event) {
                     </div>
                     <span v-if="!p.src" class="panel__number" aria-hidden="true">{{ i + 1 }}</span>
                 </div>
-                <p class="panel__caption">{{ p.caption }}</p>
+                <p class="panel__caption">{{ p.text }}</p>
             </li>
         </ol>
 
-        <a class="primary comic__browse" :href="`#${targetId}`" @click="goToTarget">
-            Browse topics
+        <p v-if="comic.supportingNote" class="comic__note">
+            <i class="pi pi-info-circle" aria-hidden="true"></i>
+            <span>{{ comic.supportingNote }}</span>
+        </p>
+
+        <a class="primary comic__browse" :class="{ 'comic__browse--always': !actionPhonesOnly }" :href="`#${targetId}`" @click="goToTarget">
+            {{ actionLabel }}
             <i class="pi pi-arrow-down" aria-hidden="true"></i>
         </a>
     </section>
@@ -209,9 +227,43 @@ function goToTarget(event) {
     border-bottom-color: var(--comic-cream);
 }
 
-/* on wider screens the topics are close by; the button is for phones, where the panels stack */
+.comic__status {
+    margin: 0;
+}
+
+.draft-badge {
+    display: inline-block;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    color: var(--caution-ink);
+    background: var(--caution-bg);
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+.comic__note {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 0.9375rem;
+}
+
+.comic__note .pi {
+    margin-top: 0.2rem;
+    color: var(--rp-lavender-strong);
+}
+
+/* on the Hub the topics are close by on wide screens, so its button is for phones, where the panels stack */
 .comic__browse {
     display: none;
+}
+
+.comic__browse--always {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    justify-self: start;
 }
 
 .comic__browse:focus-visible,
@@ -273,6 +325,10 @@ function goToTarget(event) {
         align-items: center;
         justify-content: center;
         gap: 0.5rem;
+    }
+
+    .comic__browse--always {
+        justify-self: stretch;
     }
 }
 </style>
