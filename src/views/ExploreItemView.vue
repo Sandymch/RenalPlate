@@ -99,7 +99,8 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                 <span><strong>Sample content.</strong> An example for trying out Explore, not verified food information.</span>
             </p>
 
-            <!-- A. overview: always visible -->
+            <div class="layout">
+            <!-- A. overview: always visible; left column on desktop, first in reading order -->
             <section class="overview glass" aria-labelledby="explore-item-title">
                 <p class="eyebrow">{{ typeLabel(item.type) }} · {{ EXPLORE_CATEGORIES[item.category] }}</p>
                 <h1 id="explore-item-title">{{ item.title }}</h1>
@@ -145,34 +146,41 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                     </button>
                 </div>
                 <p :class="['actions__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}</p>
-                <p class="actions__note">Saving doesn't add anything to your Food Log. Add to Food Log lets you check the date, amount and nutrition first.</p>
+                <p class="actions__note">Saving doesn't add anything to your Food Log.</p>
             </section>
 
+            <!-- B to D. details: right column on desktop, after the overview everywhere else (UX-REC-LAYOUT-002) -->
             <div class="more glass">
-                <!-- B. ingredients and allergens: summary visible, statements folded -->
+                <!-- B. ingredients: a recipe's list with quantities is primary content, so it is always shown;
+                     a packaged snack shows its main ingredients and folds the full label away -->
                 <section class="more__block" aria-labelledby="explore-ingredients">
-                    <h2 id="explore-ingredients" class="more__title">Ingredients &amp; allergens</h2>
-                    <dl class="summary">
+                    <h2 id="explore-ingredients" class="more__title">{{ isRecipe ? 'Ingredients' : 'Ingredients & allergens' }}</h2>
+                    <ul v-if="isRecipe" class="ingredients">
+                        <li v-for="(ing, k) in item.ingredients" :key="k">
+                            {{ ingredientText(ing) }}
+                            <span v-if="ing.note" class="ingredients__note">{{ ing.note }}</span>
+                        </li>
+                    </ul>
+                    <dl v-else class="summary">
                         <div><dt>Main ingredients</dt><dd>{{ mainIngredients }}</dd></div>
                     </dl>
+                    <p v-if="item.ingredientNote" class="muted">{{ item.ingredientNote }}</p>
                     <p class="check-line">
                         Check the ingredients against your dietary needs.
                         <RouterLink :to="{ path: '/nutrition-goals', query: { tab: 'dietary' } }">View Dietary Needs</RouterLink>
                     </p>
-                    <DisclosureSection title="Full ingredients and allergen details" :level="3">
-                        <ul class="ingredients">
-                            <li v-for="(ing, k) in item.ingredients" :key="k">
-                                {{ ingredientText(ing) }}
-                                <span v-if="ing.note" class="ingredients__note">{{ ing.note }}</span>
-                            </li>
-                        </ul>
-                        <p v-if="snack?.ingredientsLabel"><span class="label">As printed on the package:</span> {{ snack.ingredientsLabel }}</p>
-                        <p v-if="item.ingredientNote">{{ item.ingredientNote }}</p>
-                        <div v-if="snack">
-                            <h4 class="sub-title">Manufacturer allergen statement</h4>
-                            <p>{{ snack.allergenLabel || 'No allergen statement is recorded for this product.' }}</p>
-                            <p class="muted">This is what the manufacturer declares. It does not rule out cross-contact.</p>
-                        </div>
+                    <DisclosureSection :title="snack ? 'Full label and allergen details' : 'About allergens and dietary needs'" :level="3">
+                        <template v-if="snack">
+                            <ul class="ingredients">
+                                <li v-for="(ing, k) in item.ingredients" :key="k">{{ ingredientText(ing) }}</li>
+                            </ul>
+                            <p v-if="snack.ingredientsLabel"><span class="label">As printed on the package:</span> {{ snack.ingredientsLabel }}</p>
+                            <div>
+                                <h4 class="sub-title">Manufacturer allergen statement</h4>
+                                <p>{{ snack.allergenLabel || 'No allergen statement is recorded for this product.' }}</p>
+                                <p class="muted">This is what the manufacturer declares. It does not rule out cross-contact.</p>
+                            </div>
+                        </template>
                         <div>
                             <h4 class="sub-title">Your dietary needs</h4>
                             <p>Review the listed ingredients alongside your recorded allergies, foods to avoid and any advice from your care team.</p>
@@ -181,11 +189,13 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                     </DisclosureSection>
                 </section>
 
-                <DisclosureSection v-if="isRecipe" class="more__block" title="Preparation" :hint="`${item.recipe.steps.length} ${item.recipe.steps.length === 1 ? 'step' : 'steps'}`">
+                <!-- recipe preparation: primary content, always shown -->
+                <section v-if="isRecipe" class="more__block" aria-labelledby="explore-steps">
+                    <h2 id="explore-steps" class="more__title">Preparation</h2>
                     <ol class="steps">
                         <li v-for="(step, k) in item.recipe.steps" :key="k">{{ step }}</li>
                     </ol>
-                </DisclosureSection>
+                </section>
 
                 <!-- C. full nutrition facts -->
                 <DisclosureSection ref="nutritionSection" class="more__block" :title="snack ? 'Full nutrition label' : 'Full nutrition facts'" :hint="`${rows.length} nutrients`">
@@ -202,7 +212,7 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                             </tr>
                         </tbody>
                     </table>
-                    <p v-if="!showPackage" class="muted">Protein and energy per serving are shown at the top.<template v-if="snack"> Per-package values are not listed for this product.</template></p>
+                    <p v-if="snack && !showPackage" class="muted">Per-package values are not listed for this product.</p>
                 </DisclosureSection>
 
                 <!-- Health Considerations (UX-REC-TAGS-001 P1): only reviewed, published, sourced statements; none yet -->
@@ -266,6 +276,7 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                     </dl>
                 </DisclosureSection>
             </div>
+            </div>
         </article>
     </ScreenLayout>
 </template>
@@ -297,6 +308,30 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
     display: grid;
     gap: 0.875rem;
     max-width: 46rem;
+}
+
+/* UX-REC-LAYOUT-002: one column (overview, then details) until both columns stay readable,
+   then about 40/60 within a readable maximum width. Nothing is sticky. */
+.layout {
+    display: grid;
+    align-items: start;
+    gap: 0.875rem;
+    min-width: 0;
+}
+
+@media (min-width: 960px) {
+    .detail {
+        max-width: 72rem;
+    }
+
+    .sample-note {
+        max-width: 46rem;
+    }
+
+    .layout {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 1.25rem;
+    }
 }
 
 .detail p {
@@ -369,10 +404,8 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
 }
 
 .tile dd {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 0.375rem;
+    display: grid;
+    gap: 0;
     margin: 0;
 }
 
@@ -547,6 +580,7 @@ section.more__block[aria-labelledby] {
 
 .facts-table {
     width: 100%;
+    max-width: 34rem;
     border-collapse: collapse;
 }
 
