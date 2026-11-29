@@ -6,11 +6,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from google.api_core.exceptions import GoogleAPICallError, RetryError
+from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from auth import get_current_user
 from firebase_client import db
-from goal_schemas import ConfirmGoalRequest
+from dietary_schemas import MAX_REQUEST_BYTES, SaveDietaryNeedsRequest
+from goal_schemas import ConfirmGoalRequest, validate_document_id
+from services.dietary_service import save_dietary_needs
 
 from services.goal_service import (
     GoalServiceError,
@@ -26,7 +29,7 @@ if origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["POST"],
+        allow_methods=["POST", "PUT"],
         allow_headers=["Authorization", "Content-Type"],
     )
 
@@ -100,3 +103,30 @@ def create_goal_plan(
     plan, replayed = confirm_goal_plan(db, uid, body)
     response.status_code = 200 if replayed else 201
     return {"data": plan, "meta": {"replayed": replayed}}
+
+
+async def read_dietary_needs(request: Request) -> SaveDietaryNeedsRequest:
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_REQUEST_BYTES:
+            raise GoalServiceError(413, "REQUEST_TOO_LARGE", "Dietary needs exceed the request size limit.")
+        body.extend(chunk)
+    try:
+        return SaveDietaryNeedsRequest.model_validate_json(body)
+    except ValidationError as error:
+        raise RequestValidationError(error.errors()) from None
+
+
+@app.put("/dietary-needs")
+def put_dietary_needs(
+    user: Annotated[dict, Depends(get_current_user)],
+    body: Annotated[SaveDietaryNeedsRequest, Depends(read_dietary_needs)],
+):
+    uid = user.get("uid")
+    try:
+        if not isinstance(uid, str) or not uid:
+            raise ValueError()
+        validate_document_id(uid)
+    except ValueError:
+        raise GoalServiceError(401, "UNAUTHORIZED", "Sign in to continue.") from None
+    return save_dietary_needs(db, uid, body)

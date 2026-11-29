@@ -120,4 +120,29 @@ async function initializeFoodRecordApi() {
 export const foodRecordApi = await initializeFoodRecordApi()
 export const foodRecords = foodRecordApi ?? mockApi
 
+async function initializeDietaryNeedsApi() {
+    const mode = import.meta.env.VITE_DIETARY_NEEDS_MODE ?? 'mock'
+    if (dataMode === 'demo' || mode === 'mock') return null
+    if (mode !== 'firestore' || !auth.available) {
+        throw new Error('Firestore dietary needs require VITE_AUTH_MODE=firebase.')
+    }
+    const configuredUrl = import.meta.env.VITE_API_BASE_URL?.trim()
+    let baseUrl
+    try {
+        const url = new URL(configuredUrl)
+        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+            throw new TypeError('Invalid API URL.')
+        }
+        baseUrl = url.href.replace(/\/+$/, '')
+    } catch {
+        throw new Error('Firestore dietary needs require a valid HTTP(S) VITE_API_BASE_URL for saving.')
+    }
+    const { createFirestoreDietaryNeedsApi } = await import('./firestoreDietaryNeedsApi.js')
+    const { putDietaryNeeds: save } = createHttpApi({ baseUrl })
+    return createFirestoreDietaryNeedsApi({ auth, save })
+}
+
+export const dietaryNeedsApi = await initializeDietaryNeedsApi()
+export const dietaryNeeds = dietaryNeedsApi ?? mockApi
+
 export { ApiError } from './errors.js'

@@ -208,6 +208,12 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
+    match /users/{uid}/settings/dietaryNeeds {
+      allow get: if isOwner(uid);
+      // FastAPI performs authenticated, fully validated writes using the Admin SDK.
+      allow list, create, update, delete: if false;
+    }
+
     function foodId(value) {
       return value is string && value.matches('^[A-Za-z0-9_-]{1,64}$');
     }

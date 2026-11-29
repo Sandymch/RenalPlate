@@ -18,7 +18,8 @@ import {
     validateDietaryNeeds,
 } from '../utils/goalValidation.js'
 import { createId as defaultCreateId } from '../utils/id.js'
-import { localToday } from '../utils/dates.js'
+import { readMockDietaryNeeds } from '../utils/dietaryNeeds.js'
+import { browserTimeZone, localToday, todayInTimeZone } from '../utils/dates.js'
 import { V1_KEY, SCHEMA_VERSION, emptyStore, migrateV1ToV2 } from './migrateV1.js'
 import { ApiError, validationFailed, notFound, conflict, unavailable } from './errors.js'
 import { validateFoodRecord } from '../utils/foodValidation.js'
@@ -49,6 +50,9 @@ export function createMockApi({
     const today = () => localToday(now()) // local calendar day, not the UTC day (D-073)
     const meta = () => ({ schemaVersion: SCHEMA_VERSION, rulesVersion: FORMULA_VERSION, computedBy: 'client' })
     const respond = (data) => ({ data: clone(data), meta: meta() })
+    const dietaryResponse = ({ version, ...data }) => ({
+        data: clone(data), meta: { ...meta(), uid: null, dietaryNeedsVersion: version ?? 0 },
+    })
 
     async function call(handler) {
         if (latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, latencyMs))
@@ -255,23 +259,29 @@ export function createMockApi({
             return respond(store.profile)
         }),
 
-        getDietaryNeeds: () => call(() => respond(load().dietaryNeeds)),
+        getDietaryNeeds: () => call(() => dietaryResponse(readMockDietaryNeeds(load().dietaryNeeds))),
 
-        putDietaryNeeds: (body) => call(() => {
-            const { value, errors } = validateDietaryNeeds(body, { allowedCodes: ALLERGEN_CODES, today: today() })
+        putDietaryNeeds: (body, { timeZone = browserTimeZone() } = {}) => call(() => {
+            let dietaryToday
+            try {
+                dietaryToday = todayInTimeZone(timeZone, now())
+            } catch {
+                throw validationFailed(null, 'A supported time zone is required.')
+            }
+            const { value, errors } = validateDietaryNeeds(body, { allowedCodes: ALLERGEN_CODES, today: dietaryToday })
             if (hasErrors(errors)) throw validationFailed(errors)
             const store = load()
             const stamp = nowIso()
-            const previous = new Map(store.dietaryNeeds.restrictions.map((r) => [r.id, r]))
+            const previous = new Map(readMockDietaryNeeds(store.dietaryNeeds).restrictions.map((r) => [r.id, r]))
             const restrictions = value.restrictions.map((r) => {
                 const existing = r.id ? previous.get(r.id) : null
                 return existing
                     ? { ...existing, ...r, updatedAt: stamp }
                     : { ...r, id: createId(), createdAt: stamp, updatedAt: stamp }
             })
-            store.dietaryNeeds = { ...value, restrictions, updatedAt: stamp }
+            store.dietaryNeeds = { ...value, restrictions, updatedAt: stamp, version: (store.dietaryNeeds?.version ?? 0) + 1 }
             save(store)
-            return respond(store.dietaryNeeds)
+            return dietaryResponse(store.dietaryNeeds)
         }),
 
         getAllergenCategories: () => call(() => respond(ALLERGEN_CATEGORIES)),

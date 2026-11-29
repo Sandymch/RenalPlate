@@ -143,6 +143,25 @@ class CareTeamSourceRef(GoalInputBase):
     careTeamRecommendationId: DocumentId
 
 
+def validate_iana_timezone(value: str) -> str:
+    try:
+        ZoneInfo("UTC")
+    except ZoneInfoNotFoundError:
+        raise PydanticCustomError("timezone_unavailable", "Time zone data is unavailable.") from None
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError("Provide a supported IANA time zone.") from None
+    return value
+
+
+def validate_request_uuid(value: str) -> str:
+    try:
+        return str(UUID(value))
+    except ValueError:
+        raise ValueError("Provide a valid UUID for requestId.") from None
+
+
 class ConfirmGoalRequest(GoalInputBase):
     requestId: str = Field(min_length=36, max_length=36)
     sourceType: Literal["calculated", "care_team", "custom"]
@@ -152,17 +171,7 @@ class ConfirmGoalRequest(GoalInputBase):
     @field_validator("timeZone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        try:
-            ZoneInfo("UTC")
-        except ZoneInfoNotFoundError:
-            raise PydanticCustomError("timezone_unavailable", "Time zone data is unavailable.") from None
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError("Provide a supported IANA time zone.") from None
-        return value
+        return validate_iana_timezone(value) if value is not None else None
 
     # Required; null means there is no active plan.
     expectedActivePlanId: DocumentId | None
@@ -178,12 +187,7 @@ class ConfirmGoalRequest(GoalInputBase):
     @field_validator("requestId")
     @classmethod
     def validate_request_id(cls, value: str) -> str:
-        try:
-            return str(UUID(value))
-        except ValueError:
-            raise ValueError(
-                "Provide a valid UUID for requestId."
-            ) from None
+        return validate_request_uuid(value)
 
     @model_validator(mode="after")
     def validate_source_requirements(self) -> Self:
