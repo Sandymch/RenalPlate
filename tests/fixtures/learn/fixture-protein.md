@@ -2,7 +2,7 @@
 id: fixture-protein
 title: Fixture article about protein
 summary: A test fixture for the Learn layout. Not health information.
-topic: understanding-nutrition
+topic: understanding-nutrients
 status: published
 updated: 2026-11-29
 sources:

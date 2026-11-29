@@ -2,7 +2,7 @@
 id: reading-nutrition-labels
 title: Reading a nutrition label
 summary: Three steps for reading a packaged food's nutrition label, and how serving size changes the numbers.
-topic: everyday-food-choices
+topic: everyday-food-decisions
 status: draft
 updated: 2026-11-29
 sources:

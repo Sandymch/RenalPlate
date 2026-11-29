@@ -2,7 +2,7 @@
 id: understanding-protein
 title: Understanding protein
 summary: Why protein matters with CKD, and why the right amount differs from person to person.
-topic: understanding-nutrition
+topic: understanding-nutrients
 status: draft
 updated: 2026-11-29
 sources:

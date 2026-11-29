@@ -1,16 +1,21 @@
 <script setup>
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
-import { learnArticles, topicGroups } from '../services/learn/index.js'
+import { learnArticles, topicGroups, isDraftPreview } from '../services/learn/index.js'
+import { HUB_QUESTIONS } from '../content/learn/hub.js'
 
 /**
- * Learn (DH-SPEC-002 §5.1, §5.2, §5.10; D-144). A small library of reviewed articles. Only
- * published articles appear, grouped by topic, and a topic with no article is not shown. With no
- * published article the page says the collection is being prepared, in every mode: unreviewed
- * health information is never shown to fill the page.
+ * Learning Hub (LEARN-HUB-001, D-145; builds on DH-SPEC-002 §5 and D-144).
+ *
+ * First, questions people ask: a question opens its article when that article can be opened in
+ * this build, otherwise it is marked Planned and is not a link. Below, the six knowledge modules,
+ * each with one sentence on what it covers and the articles it has. Free browsing only: no
+ * quizzes, scores or required order. Articles shown here are published, or (internal preview
+ * builds only) drafts clearly labelled as waiting for clinical review.
  */
-const groups = topicGroups(learnArticles)
-// one topic only: a heading per group would add nothing, so the label stays on the cards
-const showHeadings = groups.length > 1
+const byId = new Map(learnArticles.map((a) => [a.id, a]))
+const questions = HUB_QUESTIONS.map((q) => ({ ...q, article: q.articleId ? (byId.get(q.articleId) ?? null) : null }))
+const modules = topicGroups(learnArticles)
+const anyArticle = learnArticles.length > 0
 </script>
 
 <template>
@@ -21,38 +26,45 @@ const showHeadings = groups.length > 1
                 <p class="learn__intro">Explore short, practical information about food, nutrition and everyday choices when living with CKD.</p>
             </header>
 
-            <section v-if="!groups.length" class="learn__pending glass" aria-labelledby="learn-pending">
-                <span class="icon-tile" aria-hidden="true"><i class="pi pi-book"></i></span>
-                <h2 id="learn-pending">Learning resources are being prepared</h2>
-                <p>We're preparing a small collection of source-backed articles. They'll appear here after review.</p>
-                <p class="learn__note">For advice about your own diet, your care team is the best place to ask.</p>
-                <div class="learn__actions">
-                    <RouterLink class="primary" to="/home">Go to Home</RouterLink>
-                    <RouterLink class="secondary" to="/meal-records">Open Food Log</RouterLink>
-                </div>
+            <section class="learn__section" aria-labelledby="learn-questions">
+                <h2 id="learn-questions" class="learn__section-title">Start with a question</h2>
+                <ul class="questions">
+                    <li v-for="q in questions" :key="q.text">
+                        <RouterLink v-if="q.article" class="question glass question--open" :to="`/learning/${q.article.id}`">
+                            <span class="question__text">{{ q.text }}</span>
+                            <span v-if="isDraftPreview(q.article)" class="tag tag--demo">Draft · Pending clinical review</span>
+                            <span class="question__go">Read article <i class="pi pi-arrow-right" aria-hidden="true"></i></span>
+                        </RouterLink>
+                        <div v-else class="question question--planned">
+                            <span class="question__text">{{ q.text }}</span>
+                            <span class="tag tag--planned">Planned</span>
+                        </div>
+                    </li>
+                </ul>
+                <p v-if="!anyArticle" class="learn__note">
+                    Articles appear here after review. For advice about your own diet, your care team is the best place to ask.
+                </p>
             </section>
 
-            <template v-else>
-                <section v-for="g in groups" :key="g.key" class="learn__group" :aria-labelledby="showHeadings ? `topic-${g.key}` : undefined" :aria-label="showHeadings ? undefined : 'Articles'">
-                    <h2 v-if="showHeadings" :id="`topic-${g.key}`" class="learn__group-title">{{ g.label }}</h2>
-                    <ul class="learn__grid">
-                        <li v-for="a in g.articles" :key="a.id">
-                            <article class="card glass" :aria-labelledby="`card-${a.id}`">
-                                <p class="card__meta">
-                                    <span v-if="!showHeadings">{{ g.label }} · </span>{{ a.readingMinutes }} min read
-                                </p>
-                                <h3 :id="`card-${a.id}`" class="card__title">{{ a.title }}</h3>
-                                <p class="card__summary">{{ a.summary }}</p>
-                                <RouterLink class="card__link" :to="`/learning/${a.id}`" :aria-label="`Read article: ${a.title}`">
-                                    Read article
-                                    <i class="pi pi-arrow-right" aria-hidden="true"></i>
-                                </RouterLink>
-                            </article>
-                        </li>
-                    </ul>
-                </section>
-                <p class="learn__note">General information only. For advice about your own diet, ask your care team.</p>
-            </template>
+            <section class="learn__section" aria-labelledby="learn-modules">
+                <h2 id="learn-modules" class="learn__section-title">Explore by topic</h2>
+                <ul class="modules">
+                    <li v-for="(m, i) in modules" :key="m.key" class="module glass">
+                        <p class="module__number" aria-hidden="true">{{ i + 1 }}</p>
+                        <h3 class="module__title">{{ m.label }}</h3>
+                        <p class="module__summary">{{ m.summary }}</p>
+                        <ul v-if="m.articles.length" class="module__articles">
+                            <li v-for="a in m.articles" :key="a.id">
+                                <RouterLink :to="`/learning/${a.id}`">{{ a.title }}</RouterLink>
+                                <span v-if="isDraftPreview(a)" class="tag tag--demo">Draft</span>
+                            </li>
+                        </ul>
+                        <p v-else class="module__planned"><span class="tag tag--planned">Planned</span></p>
+                    </li>
+                </ul>
+            </section>
+
+            <p v-if="anyArticle" class="learn__note">General information only. For advice about your own diet, ask your care team.</p>
         </div>
     </ScreenLayout>
 </template>
@@ -60,7 +72,7 @@ const showHeadings = groups.length > 1
 <style scoped>
 .learn {
     display: grid;
-    gap: 1.5rem;
+    gap: 1.75rem;
 }
 
 .learn__head {
@@ -78,22 +90,14 @@ const showHeadings = groups.length > 1
     color: var(--rp-text);
 }
 
-.learn__pending {
+.learn__section {
     display: grid;
-    justify-items: start;
-    gap: 0.75rem;
-    max-width: 44rem;
-    padding: clamp(1.25rem, 3vw, 2rem);
+    gap: 0.875rem;
 }
 
-.learn__pending h2 {
+.learn__section-title {
     margin: 0;
-    font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
-}
-
-.learn__pending p {
-    max-width: 38rem;
-    margin: 0;
+    font-size: 1.1875rem;
 }
 
 .learn__note {
@@ -102,76 +106,135 @@ const showHeadings = groups.length > 1
     font-size: 0.9375rem;
 }
 
-.learn__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 0.5rem;
-}
-
-.learn__group {
-    display: grid;
-    gap: 0.75rem;
-}
-
-.learn__group-title {
-    margin: 0;
-    font-size: 1.125rem;
-}
-
-.learn__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-    gap: 1rem;
+.questions,
+.modules,
+.module__articles {
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.learn__grid > li {
+.questions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.875rem;
+}
+
+.questions > li {
     display: grid;
 }
 
-.card {
+.question {
     display: grid;
-    grid-template-rows: auto auto 1fr auto;
-    gap: 0.5rem;
-    min-width: 0;
+    align-content: start;
+    gap: 0.625rem;
+    min-height: 100%;
     padding: 1.125rem 1.25rem;
+    border-radius: 18px;
+    text-decoration: none;
 }
 
-.card__meta {
-    margin: 0;
-    color: var(--rp-muted);
-    font-size: 0.8125rem;
-    font-weight: 600;
-}
-
-.card__title {
-    margin: 0;
+.question__text {
+    color: var(--rp-ink);
     font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
     overflow-wrap: anywhere;
 }
 
-.card__summary {
-    margin: 0;
-    color: var(--rp-text);
+.question--open {
+    color: inherit;
+    border: 1px solid rgb(106 82 158 / 30%);
 }
 
-.card__link {
+.question--open:hover .question__text {
+    color: var(--rp-lavender-strong);
+}
+
+.question--open:focus-visible {
+    outline: 3px solid var(--rp-lavender-strong);
+    outline-offset: 2px;
+}
+
+.question__go {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    justify-self: start;
-    margin-top: 0.25rem;
+    margin-top: auto;
     color: var(--rp-lavender-strong);
     font-weight: 650;
 }
 
-@media (max-width: 480px) {
-    .learn__actions > * {
-        flex: 1 1 100%;
-        justify-content: center;
-    }
+.question--planned {
+    border: 1px dashed rgb(52 45 92 / 24%);
+    background: rgb(255 255 255 / 40%);
+}
+
+.question--planned .question__text {
+    color: var(--rp-text);
+}
+
+.question .tag,
+.module .tag {
+    justify-self: start;
+}
+
+.tag--planned {
+    color: var(--rp-text);
+    background: rgb(52 45 92 / 8%);
+}
+
+.modules {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 0.875rem;
+}
+
+.module {
+    display: grid;
+    align-content: start;
+    gap: 0.375rem;
+    padding: 1.125rem 1.25rem;
+}
+
+.module__number {
+    margin: 0;
+    color: var(--rp-lavender);
+    font-size: 0.8125rem;
+    font-weight: 750;
+}
+
+.module__title {
+    margin: 0;
+    font-size: 1.0625rem;
+    overflow-wrap: anywhere;
+}
+
+.module__summary {
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 0.9375rem;
+}
+
+.module__articles {
+    display: grid;
+    gap: 0.375rem;
+    margin-top: 0.375rem;
+}
+
+.module__articles li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+}
+
+.module__articles a {
+    color: var(--rp-lavender-strong);
+    font-weight: 650;
+}
+
+.module__planned {
+    margin: 0.375rem 0 0;
 }
 </style>

@@ -2,7 +2,7 @@
 id: how-reference-values-work
 title: How RenalPlate's reference values work
 summary: What the numbers in RenalPlate mean, and why your care team's goals come first.
-topic: getting-started
+topic: records-and-goals
 status: draft
 updated: 2026-11-29
 sources:

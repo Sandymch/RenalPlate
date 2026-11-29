@@ -13,12 +13,18 @@ import { parseMarkdown, plainText } from './markdown.js'
 
 export const STATUSES = Object.freeze(['draft', 'pending-review', 'approved', 'published'])
 
-/** Topic labels in display order (DH-SPEC-002 §5.1). Only topics with a published article are shown. */
+/** The six knowledge modules of the Learning Hub, in display order (LEARN-HUB-001, D-145). */
 export const TOPICS = Object.freeze([
-    Object.freeze({ key: 'getting-started', label: 'Getting started' }),
-    Object.freeze({ key: 'understanding-nutrition', label: 'Understanding nutrition' }),
-    Object.freeze({ key: 'everyday-food-choices', label: 'Everyday food choices' }),
+    Object.freeze({ key: 'getting-to-know-ckd', label: 'Getting to Know CKD', summary: 'Understand common kidney tests and why food advice can vary.' }),
+    Object.freeze({ key: 'understanding-nutrients', label: 'Understanding Nutrients', summary: 'Learn what protein, energy and other nutrients mean.' }),
+    Object.freeze({ key: 'food-portions-exchanges', label: 'Food Portions & Exchanges', summary: 'Compare reference servings, food weights and nutrient estimates.' }),
+    Object.freeze({ key: 'everyday-food-decisions', label: 'Everyday Food Decisions', summary: 'Explore food labels and familiar Taiwanese meals.' }),
+    Object.freeze({ key: 'records-and-goals', label: 'Understanding My Records & Goals', summary: 'Make sense of recorded totals and where goals come from.' }),
+    Object.freeze({ key: 'living-with-care-plan', label: 'Living With Your Care Plan', summary: 'Prepare questions for your care team.' }),
 ])
+
+/** Food illustrations a serving card may use (components/learn/FoodIllustration.vue). */
+export const ILLUSTRATIONS = Object.freeze(['egg', 'traditional-tofu', 'soft-tofu', 'fish-fillet', 'chicken-breast'])
 const TOPIC_KEYS = TOPICS.map((t) => t.key)
 
 // wording that would read as a promise about someone's health; articles explain, they don't approve foods
@@ -58,8 +64,8 @@ export function readArticle(source, fileId = null) {
     }
 }
 
-/** What stops this article being published. Empty array = it may be shown. */
-export function publicationProblems(article) {
+/** Problems with the content itself, whatever its review state (preview articles must pass these too). */
+export function contentProblems(article) {
     const a = article ?? {}
     const problems = [...(a._readProblems ?? [])]
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(a.id ?? '')) problems.push('id: lower-case words joined by "-"')
@@ -68,42 +74,74 @@ export function publicationProblems(article) {
     if (!isText(a.summary)) problems.push('summary')
     if (!TOPIC_KEYS.includes(a.topic)) problems.push(`topic: one of ${TOPIC_KEYS.join(', ')}`)
     if (!STATUSES.includes(a.status)) problems.push(`status: one of ${STATUSES.join(', ')}`)
-    else if (a.status !== 'published') problems.push(`status is ${a.status}`)
     if (!isDate(a.updated)) problems.push('updated: YYYY-MM-DD')
     if (!a.sources?.length) problems.push('sources: at least one')
     a.sources?.forEach((s, n) => {
         if (!isText(s?.organisation) || !isText(s?.title)) problems.push(`source ${n + 1}: organisation and title`)
         if (!isRealUrl(s?.url)) problems.push(`source ${n + 1}: a real http(s) link (no placeholder)`)
-        if (s?.verified !== true) problems.push(`source ${n + 1}: verified must be true (someone opened and checked it)`)
         if (s?.published != null && !isDate(s.published)) problems.push(`source ${n + 1}: published must be YYYY-MM-DD or blank`)
     })
-    if (!reviewDone(a.review?.editorial)) problems.push('review.editorial: status done with a date')
-    if (!reviewDone(a.review?.clinical)) problems.push('review.clinical: status done with a date')
     if (a.review?.clinical?.disclose === true && !isText(a.review?.clinical?.designation)) problems.push('review.clinical: designation is needed to disclose it')
     if (a.blocks?.[0]?.type !== 'h2' || a.blocks[0].text.toLowerCase() !== 'quick answer') problems.push('body: start with "## Quick answer"')
+    if (a.cards != null) {
+        if (!Array.isArray(a.cards) || !a.cards.length) problems.push('cards: a list, or leave it out')
+        else
+            a.cards.forEach((c, n) => {
+                for (const f of ['name', 'weight', 'protein', 'energy', 'basis', 'source'])
+                    if (!isText(c?.[f])) problems.push(`card ${n + 1}: ${f}`)
+                if (!ILLUSTRATIONS.includes(c?.illustration)) problems.push(`card ${n + 1}: illustration one of ${ILLUSTRATIONS.join(', ')}`)
+                if (c?.sourceUrl != null && !isRealUrl(c.sourceUrl)) problems.push(`card ${n + 1}: sourceUrl must be a real http(s) link`)
+            })
+    }
     const claim = (a._text ?? '').match(CLAIMS)
     if (claim) problems.push(`wording: remove "${claim[0]}"`)
     return problems
 }
 
+/** What stops this article being published. Empty array = it may be shown to everyone. */
+export function publicationProblems(article) {
+    const a = article ?? {}
+    const problems = contentProblems(a)
+    if (STATUSES.includes(a.status) && a.status !== 'published') problems.push(`status is ${a.status}`)
+    a.sources?.forEach((s, n) => {
+        if (s?.verified !== true) problems.push(`source ${n + 1}: verified must be true (someone opened and checked it)`)
+    })
+    if (!reviewDone(a.review?.editorial)) problems.push('review.editorial: status done with a date')
+    if (!reviewDone(a.review?.clinical)) problems.push('review.clinical: status done with a date')
+    return problems
+}
+
 export const isPublished = (article) => publicationProblems(article).length === 0
 
-/** Published articles, newest topic order then title. Duplicated ids are all left out. */
-export function publishedArticles(articles) {
-    const ok = articles.filter(isPublished)
+/**
+ * Internal preview (D-145): an article marked `preview: true` and waiting for review may be shown,
+ * clearly labelled "Draft — Pending Clinical Review", only in builds that turn preview on (the
+ * local dev server, or VITE_LEARN_PREVIEW=true). Its content must still be complete and sourced.
+ */
+export const isPreviewable = (article) =>
+    article?.preview === true && article?.status === 'pending-review' && contentProblems(article).length === 0
+
+export const isDraftPreview = (article) => !isPublished(article)
+
+/** Articles people can open: published ones, plus preview articles when preview is on. Duplicated ids are all left out. */
+export function visibleArticles(articles, { preview = false } = {}) {
+    const ok = articles.filter((a) => isPublished(a) || (preview && isPreviewable(a)))
     const ids = ok.map((a) => a.id)
     return ok
         .filter((a) => ids.indexOf(a.id) === ids.lastIndexOf(a.id))
         .sort((x, y) => TOPIC_KEYS.indexOf(x.topic) - TOPIC_KEYS.indexOf(y.topic) || x.title.localeCompare(y.title))
 }
 
-/** Topic sections that actually have articles (no empty sections, DH-SPEC-002 §5.1). */
-export function topicGroups(published) {
-    return TOPICS.map((t) => ({ ...t, articles: published.filter((a) => a.topic === t.key) })).filter((g) => g.articles.length)
+export const publishedArticles = (articles) => visibleArticles(articles)
+
+/** All six modules, each with the articles people can open in it (LEARN-HUB-001). */
+export function topicGroups(visible) {
+    return TOPICS.map((t) => ({ ...t, articles: visible.filter((a) => a.topic === t.key) }))
 }
 
-/** The published article for a reminder, or null (never a broken link, §5.8). */
-export function articleForReminder(published, rule) {
+/** The published article for a reminder, or null (never a broken link, §5.8). Preview articles are never linked. */
+export function articleForReminder(visible, rule) {
+    const published = visible.filter(isPublished)
     if (!rule) return null
     const byId = rule.learnArticleId ? published.find((a) => a.id === rule.learnArticleId) : null
     return byId ?? published.find((a) => a.relatedReminderIds.includes(rule.id)) ?? null

@@ -2,7 +2,7 @@
 id: sodium-and-salt
 title: Sodium and salt
 summary: How salt and sodium relate to kidneys and blood pressure, and where hidden sodium comes from.
-topic: understanding-nutrition
+topic: understanding-nutrients
 status: draft
 updated: 2026-11-29
 sources:

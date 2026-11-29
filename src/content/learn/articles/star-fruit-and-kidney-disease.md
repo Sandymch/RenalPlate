@@ -2,7 +2,7 @@
 id: star-fruit-and-kidney-disease
 title: Star fruit and kidney disease
 summary: Why star fruit is a known concern for people with reduced kidney function.
-topic: everyday-food-choices
+topic: everyday-food-decisions
 status: draft
 updated: 2026-11-29
 sources:

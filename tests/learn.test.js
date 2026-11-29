@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { parseFrontmatter, splitFrontmatter, FrontmatterError } from '../src/services/learn/frontmatter.js'
 import { parseMarkdown, parseInline } from '../src/services/learn/markdown.js'
-import { readArticle, publicationProblems, isPublished, publishedArticles, topicGroups, articleForReminder, reviewLines } from '../src/services/learn/catalog.js'
+import { readArticle, publicationProblems, contentProblems, isPublished, isPreviewable, publishedArticles, visibleArticles, topicGroups, articleForReminder, reviewLines, TOPICS } from '../src/services/learn/catalog.js'
+import { HUB_QUESTIONS } from '../src/content/learn/hub.js'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const fixture = (name) => readArticle(read(`./fixtures/learn/${name}.md`), name)
@@ -30,13 +31,15 @@ test('Markdown subset keeps HTML as text and only links http(s)', () => {
     assert.deepEqual(parseInline('<script>'), [{ type: 'text', value: '<script>' }])
 })
 
-test('the fixtures publish; topics only appear when they have articles', () => {
+test('the fixtures publish; all six modules are listed with their own articles (LEARN-HUB-001)', () => {
     const a = fixture('fixture-protein')
     const b = fixture('fixture-labels')
     assert.deepEqual(publicationProblems(a), [])
     assert.deepEqual(publicationProblems(b), [])
     const groups = topicGroups(publishedArticles([a, b]))
-    assert.deepEqual(groups.map((g) => g.key), ['understanding-nutrition', 'everyday-food-choices'])
+    assert.deepEqual(groups.map((g) => g.label), ['Getting to Know CKD', 'Understanding Nutrients', 'Food Portions & Exchanges', 'Everyday Food Decisions', 'Understanding My Records & Goals', 'Living With Your Care Plan'])
+    assert.deepEqual(groups.map((g) => g.articles.map((x) => x.id)), [[], ['fixture-protein'], [], ['fixture-labels'], [], []])
+    assert.ok(TOPICS.every((t) => t.summary.endsWith('.')))
     assert.equal(a.readingMinutes, 1)
 })
 
@@ -69,17 +72,45 @@ test('reminders link only to published articles (§5.8)', () => {
     assert.equal(articleForReminder([], { id: 'sample-layout-1' }), null)
 })
 
+const bundled = () => readdirSync(ARTICLES).filter((f) => f.endsWith('.md')).map((f) => readArticle(readFileSync(new URL(f, ARTICLES), 'utf8'), f.replace(/\.md$/, '')))
+
 test('bundled article files are readable, and none is published before review', () => {
-    const files = readdirSync(ARTICLES).filter((f) => f.endsWith('.md'))
-    assert.ok(files.length >= 3)
-    for (const f of files) {
-        const a = readArticle(readFileSync(new URL(f, ARTICLES), 'utf8'), f.replace(/\.md$/, ''))
-        assert.deepEqual(a._readProblems, [], f)
-        assert.equal(a.id, f.replace(/\.md$/, ''), f)
-        assert.ok(['draft', 'pending-review'].includes(a.status), `${f} is ${a.status}`)
-        assert.equal(isPublished(a), false, f)
-        assert.ok(a.sources.every((s) => s.verified === false), `${f}: sources are verified by a person, not by the draft`)
+    const all = bundled()
+    assert.ok(all.length >= 3)
+    for (const a of all) {
+        assert.deepEqual(a._readProblems, [], a.fileId)
+        assert.equal(a.id, a.fileId)
+        assert.ok(['draft', 'pending-review'].includes(a.status), `${a.fileId} is ${a.status}`)
+        assert.equal(isPublished(a), false, a.fileId)
+        assert.ok(a.sources.every((s) => s.verified === false), `${a.fileId}: sources are verified by a person, not by the draft`)
     }
+    assert.deepEqual(visibleArticles(all), [], 'nothing is visible without preview')
+})
+
+test('internal preview: only the protein serving article, and only in a preview build (D-145)', () => {
+    const all = bundled()
+    assert.deepEqual(visibleArticles(all, { preview: true }).map((a) => a.id), ['protein-food-serving'])
+    const p = all.find((a) => a.id === 'protein-food-serving')
+    assert.deepEqual(contentProblems(p), [])
+    assert.equal(p.topic, 'food-portions-exchanges')
+    assert.ok(p.blocks[1].inlines[0].value.startsWith('Taiwan’s food exchange table uses about 7 g of protein'))
+    // the five cards exactly as specified (LEARN-HUB-001 table)
+    assert.deepEqual(p.cards.map((c) => [c.name, c.weight, c.protein, c.energy]), [
+        ['Egg', '55 g', 'About 7 g', 'About 75 kcal'],
+        ['Traditional tofu', '80 g', 'About 7 g', 'About 75 kcal'],
+        ['Soft tofu', '140 g', 'About 7 g', 'About 75 kcal'],
+        ['Milkfish', '35 g', 'About 7 g', 'About 75 kcal'],
+        ['Skinless chicken breast', '30 g', 'About 7 g', 'About 55 kcal'],
+    ])
+    assert.deepEqual(p.cards.map((c) => c.sourceUrl.split('#')[1]), ['page=5', 'page=5', 'page=5', 'page=5', 'page=3'])
+    // a preview article never feeds a reminder link, and is not previewable when incomplete or not marked
+    assert.equal(articleForReminder([p], { id: 'x', learnArticleId: 'protein-food-serving' }), null)
+    assert.equal(isPreviewable({ ...p, preview: false }), false)
+    assert.equal(isPreviewable({ ...p, status: 'draft' }), false)
+    assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], weight: '' }] }), false)
+    assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], illustration: 'cake' }] }), false)
+    // hub: the protein question points at it, the other two are planned
+    assert.deepEqual(HUB_QUESTIONS.map((q) => q.articleId), ['protein-food-serving', null, null])
 })
 
 test('a link whose address has brackets is read whole', () => {

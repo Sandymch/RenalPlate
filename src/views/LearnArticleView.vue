@@ -48,6 +48,11 @@ const article = computed(() => findArticle(String(route.params.id)))
     padding: clamp(1.125rem, 3vw, 2rem);
 }
 
+/* wide enough for the serving cards to sit side by side */
+.page {
+    max-width: 72rem;
+}
+
 .missing {
     display: grid;
     justify-items: start;

@@ -1,7 +1,8 @@
 <script setup>
 import { computed } from 'vue'
 import MarkdownBody from './MarkdownBody.vue'
-import { TOPICS, reviewLines } from '../../services/learn/index.js'
+import ServingCards from './ServingCards.vue'
+import { TOPICS, reviewLines, isDraftPreview } from '../../services/learn/index.js'
 import { formatDate } from '../../utils/format.js'
 
 /**
@@ -18,17 +19,30 @@ const props = defineProps({
 const topic = computed(() => TOPICS.find((t) => t.key === props.article.topic)?.label)
 const reviews = computed(() => reviewLines(props.article))
 const sub = computed(() => `h${props.level + 1}`)
+const draft = computed(() => isDraftPreview(props.article))
+
+// order: Quick answer, then the serving cards (if any), then the rest (LEARN-HUB-001)
+const split = computed(() => {
+    const blocks = props.article.blocks ?? []
+    const next = blocks.findIndex((b, i) => i > 0 && b.type === 'h2')
+    return next < 0 ? [blocks, []] : [blocks.slice(0, next), blocks.slice(next)]
+})
 </script>
 
 <template>
     <div class="article">
         <header class="article__head">
             <p class="eyebrow">{{ topic }} · {{ article.readingMinutes }} min read</p>
-            <component :is="`h${level}`" :id="titleId" class="article__title">{{ article.title }}</component>
+            <div class="article__title-row">
+                <component :is="`h${level}`" :id="titleId" class="article__title">{{ article.title }}</component>
+                <span v-if="draft" class="draft-badge">Draft — Pending Clinical Review</span>
+            </div>
             <p class="article__summary">{{ article.summary }}</p>
         </header>
 
-        <MarkdownBody :blocks="article.blocks" :heading-level="level + 1" />
+        <MarkdownBody :blocks="split[0]" :heading-level="level + 1" />
+        <ServingCards v-if="article.cards?.length" :cards="article.cards" :note="article.cardsNote ?? ''" :heading-level="level + 1" />
+        <MarkdownBody v-if="split[1].length" :blocks="split[1]" :heading-level="level + 1" />
 
         <p class="article__applies">
             <i class="pi pi-info-circle" aria-hidden="true"></i>
@@ -36,7 +50,7 @@ const sub = computed(() => `h${props.level + 1}`)
         </p>
 
         <section class="article__meta" :aria-labelledby="`${titleId}-sources`">
-            <component :is="sub" :id="`${titleId}-sources`" class="article__meta-title">Sources</component>
+            <component :is="sub" :id="`${titleId}-sources`" class="article__meta-title">Trusted Sources</component>
             <ul class="sources">
                 <li v-for="(s, n) in article.sources" :key="n">
                     <a :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}<span class="sr-only"> (opens in a new tab)</span></a>
@@ -78,6 +92,22 @@ const sub = computed(() => `h${props.level + 1}`)
     color: var(--rp-muted);
     font-size: 0.875rem;
     font-weight: 600;
+}
+
+.article__title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+}
+
+.draft-badge {
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    color: var(--caution-ink);
+    background: var(--caution-bg);
+    font-size: 0.8125rem;
+    font-weight: 700;
 }
 
 .article__title {

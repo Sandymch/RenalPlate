@@ -1,16 +1,20 @@
 /**
  * Learn articles bundled with the app: every Markdown file in src/content/learn/articles is read,
  * and only the ones that pass the publication rules are offered (DH-SPEC-002 §5.6). Drafts and
- * articles waiting for review are bundled as files but never shown, in any mode.
+ * articles waiting for review are bundled as files but never shown, except articles marked for the
+ * internal preview in a preview build (D-145), which carry a "Draft — Pending Clinical Review" label.
  */
-import { readArticle, publishedArticles } from './catalog.js'
+import { readArticle, visibleArticles } from './catalog.js'
 
 const files = import.meta.glob('../../content/learn/articles/*.md', { query: '?raw', import: 'default', eager: true })
 
 export const allArticles = Object.entries(files).map(([path, source]) => readArticle(source, path.split('/').pop().replace(/\.md$/, '')))
 
-export const learnArticles = Object.freeze(publishedArticles(allArticles))
+// internal preview (D-145): the local dev server, or a build made with VITE_LEARN_PREVIEW=true
+export const learnPreview = import.meta.env.DEV || import.meta.env.VITE_LEARN_PREVIEW === 'true'
+
+export const learnArticles = Object.freeze(visibleArticles(allArticles, { preview: learnPreview }))
 
 export const findArticle = (id) => learnArticles.find((a) => a.id === id) ?? null
 
-export { topicGroups, articleForReminder, reviewLines, TOPICS } from './catalog.js'
+export { topicGroups, articleForReminder, reviewLines, isDraftPreview, TOPICS } from './catalog.js'

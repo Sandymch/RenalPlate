@@ -2,7 +2,7 @@
 id: fixture-labels
 title: Fixture article about labels
 summary: A second fixture in another topic.
-topic: everyday-food-choices
+topic: everyday-food-decisions
 status: published
 updated: 2026-11-28
 sources:

@@ -11,8 +11,10 @@ Every file is bundled, but **only articles that pass the publication rules appea
 id: understanding-protein          # = file name; lower-case words joined by "-"
 title: Understanding protein
 summary: One sentence for the card.
-topic: understanding-nutrition     # getting-started | understanding-nutrition | everyday-food-choices
+topic: understanding-nutrients     # getting-to-know-ckd | understanding-nutrients | food-portions-exchanges |
+                                   # everyday-food-decisions | records-and-goals | living-with-care-plan
 status: draft                      # draft | pending-review | approved | published
+preview: false                     # true + pending-review: shown in the internal preview only (D-145)
 updated: 2026-11-29                # last content change, YYYY-MM-DD
 sources:
   - organisation: National Institute of Diabetes and Digestive and Kidney Diseases (NIDDK)
@@ -32,8 +34,28 @@ review:
     designation: null              # how the reviewer may be named, e.g. "the RenalPlate clinical reviewer"
     disclose: false                # show the clinical review line only when the team agrees
 relatedReminderIds: []             # reminder rule ids that should show "Learn more"
+# optional serving cards, shown right after "Quick answer" (see protein-food-serving.md)
+cardsNote: Illustrations are for reference.
+cards:
+  - name: Egg
+    illustration: egg              # egg | traditional-tofu | soft-tofu | fish-fillet | chicken-breast
+    weight: 55 g
+    protein: About 7 g
+    energy: About 75 kcal
+    basis: Edible portion, weighed before cooking
+    source: HPA Food Exchange Table, p. 5
+    sourceUrl: https://…#page=5    # optional
 ---
 ```
+
+## Internal preview (D-145)
+
+An article with `preview: true` and `status: pending-review` appears, labelled
+"Draft — Pending Clinical Review", only on the local dev server (`npm run dev`) or in a build made
+with `VITE_LEARN_PREVIEW=true`. Normal builds never show it. Its content must still pass every
+check except the review and `verified` fields. Preview articles never get a "Learn more" link.
+Note: every article file is bundled into the app, so draft text is in the built files even when
+it isn't shown. Don't put anything in a draft you wouldn't want seen.
 
 ## Body
 
