@@ -1,0 +1,51 @@
+{
+  "id": "COMIC-TOPIC-04",
+  "topicId": "everyday-food-decisions",
+  "handoff": "UX-COMIC-002 v0.1 §3 story plan",
+  "version": "0.0-placeholder",
+  "reviewStatus": "draft",
+  "copyStatus": "placeholder dialogue drafted by Claude from the §3 story plan (30 Nov); final dialogue to come from GPT, then product-owner approval; clinical review for any factual claim",
+  "linkedArticle": null,
+  "intro": "Everyday food decisions",
+  "supportingNote": "Comparing information helps you decide. It doesn't make one food right for everyone.",
+  "sourceIds": [],
+  "artworkStatus": "pending: final images come from the RenalPlate illustration workflow; the app shows labelled placeholders until then",
+  "panels": [
+    {
+      "id": "COMIC-TOPIC-04-P1",
+      "title": "A familiar question",
+      "scene": "Cat sees two packaged foods in a shop.",
+      "dialogue": "These two snacks look similar. How can I compare them?",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    },
+    {
+      "id": "COMIC-TOPIC-04-P2",
+      "title": "A discovery",
+      "scene": "Cat notices serving size and the basis of a nutrition label.",
+      "dialogue": "Check the serving size first. The numbers on a label depend on it.",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    },
+    {
+      "id": "COMIC-TOPIC-04-P3",
+      "title": "Explore together",
+      "scene": "Cat explores how to compare information when eating out or shopping.",
+      "dialogue": "Let's look at labels and familiar meals, when shopping or eating out.",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    }
+  ]
+}

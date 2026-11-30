@@ -149,11 +149,25 @@ test('Topic 03 comic manifest (UX-COMIC-002 pilot): dialogue as text, no artwork
     ])
     assert.equal(m.supportingNote, 'Reference exchanges help compare foods. They are not your personal daily nutrition goal.')
     assert.deepEqual(m.sourceIds, ['TW13', 'TW14', 'TW15', 'CR2-01', 'CR2-02', 'CR2-03', 'CR2-04'])
-    // no stand-in artwork: every panel waits for the illustration workflow
-    assert.ok(m.panels.every((p) => p.imageSrc === null && p.reviewStatus === 'artwork pending'))
+    // template art from Lenina (30 Nov): three files, each recorded with provenance, rights and a description
     const files = readdirSync(new URL('../src/assets/learning/comics/topic-03/', import.meta.url))
-    assert.deepEqual(files.filter((f) => !/\.(json|md)$/.test(f)), [])
-    // only the pilot exists
-    const comics = readdirSync(new URL('../src/assets/learning/comics/', import.meta.url)).filter((d) => d.startsWith('topic-'))
-    assert.deepEqual(comics, ['topic-03'])
+    assert.deepEqual(files.filter((f) => f.endsWith('.webp')).sort(), ['panel-01.webp', 'panel-02.webp', 'panel-03.webp'])
+    assert.deepEqual(m.panels.map((p) => p.imageSrc), ['panel-01.webp', 'panel-02.webp', 'panel-03.webp'])
+    assert.ok(m.panels.every((p) => p.provenance && p.rights && p.alt.length > 20 && p.reviewStatus.includes('approval pending')))
+})
+
+test('every topic has a comic manifest; only Topic 03 has (template) artwork; none approved (UX-COMIC-002, D-150, D-151)', () => {
+    const dirs = readdirSync(new URL('../src/assets/learning/comics/', import.meta.url)).filter((d) => d.startsWith('topic-')).sort()
+    assert.deepEqual(dirs, ['topic-01', 'topic-02', 'topic-03', 'topic-04', 'topic-05', 'topic-06'])
+    const ms = dirs.map((d) => JSON.parse(read(`../src/assets/learning/comics/${d}/manifest.json`)))
+    assert.deepEqual(ms.map((m) => m.topicId), TOPICS.map((t) => t.key), 'one comic per topic, in module order')
+    for (const m of ms) {
+        assert.equal(m.panels.length, 3, m.id)
+        assert.ok(m.panels.every((p, i) => p.id === `${m.id}-P${i + 1}` && p.dialogue), m.id)
+        if (m.id !== 'COMIC-TOPIC-03') assert.ok(m.panels.every((p) => p.imageSrc === null), `${m.id}: no artwork yet`)
+        assert.notEqual(m.reviewStatus, 'approved', m.id)
+        assert.ok(!/\d/.test(m.panels.map((p) => p.dialogue).join(' ')), `${m.id}: no numbers in dialogue`)
+        assert.ok(!/safe food|bad food|must eat|must avoid/i.test(JSON.stringify(m.panels.map((p) => p.dialogue)) + m.supportingNote), m.id)
+    }
+    assert.ok(ms.filter((m) => m.id !== 'COMIC-TOPIC-03').every((m) => m.copyStatus.startsWith('placeholder dialogue')), 'placeholder copy is marked as such')
 })

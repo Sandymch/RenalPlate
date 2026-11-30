@@ -57,8 +57,8 @@ function goToTarget(event) {
 
         <ol class="comic__panels">
             <li v-for="(p, i) in panels" :key="p.id" class="panel">
-                <div class="panel__art" :class="{ 'panel__art--empty': !p.src }" :style="p.src ? null : { background: p.tint }">
-                    <img v-if="p.src" :src="p.src" :alt="p.alt ?? ''" width="360" height="360" decoding="async" />
+                <div class="panel__art" :class="p.src ? 'panel__art--image' : 'panel__art--empty'" :style="p.src ? null : { background: p.tint }">
+                    <img v-if="p.src" :src="p.src" :alt="p.alt ?? ''" decoding="async" />
                     <div v-else class="panel__slot" aria-hidden="true">
                         <i class="pi pi-image"></i>
                         <span>Artwork pending</span>
@@ -142,11 +142,17 @@ function goToTarget(event) {
     border-radius: 18px;
 }
 
+/* artwork carries its own frame: show the whole picture, never crop or round off its outline */
+.panel__art--image {
+    overflow: visible;
+    border-radius: 0;
+}
+
 .panel__art img {
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
 }
 
 .panel__art--empty {
@@ -288,6 +294,10 @@ function goToTarget(event) {
     .panel__art {
         aspect-ratio: 1 / 1;
         border-radius: 14px;
+    }
+
+    .panel__art--image {
+        border-radius: 0;
     }
 
     .panel__caption {

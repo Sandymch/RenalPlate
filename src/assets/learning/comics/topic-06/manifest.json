@@ -1,0 +1,51 @@
+{
+  "id": "COMIC-TOPIC-06",
+  "topicId": "living-with-care-plan",
+  "handoff": "UX-COMIC-002 v0.1 §3 story plan",
+  "version": "0.0-placeholder",
+  "reviewStatus": "draft",
+  "copyStatus": "placeholder dialogue drafted by Claude from the §3 story plan (30 Nov); final dialogue to come from GPT, then product-owner approval; clinical review needed",
+  "linkedArticle": null,
+  "intro": "Living with your care plan",
+  "supportingNote": "RenalPlate supports conversations with your care team. It doesn't replace their advice.",
+  "sourceIds": [],
+  "artworkStatus": "pending: final images come from the RenalPlate illustration workflow; the app shows labelled placeholders until then",
+  "panels": [
+    {
+      "id": "COMIC-TOPIC-06-P1",
+      "title": "A familiar question",
+      "scene": "Cat gathers meal notes before an appointment.",
+      "dialogue": "My appointment is next week. What should I bring?",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    },
+    {
+      "id": "COMIC-TOPIC-06-P2",
+      "title": "A discovery",
+      "scene": "Cat identifies useful questions and where advice came from.",
+      "dialogue": "Your food notes, and where your information came from, can help you ask good questions.",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    },
+    {
+      "id": "COMIC-TOPIC-06-P3",
+      "title": "Ready together",
+      "scene": "Cat feels ready to discuss information with the care team.",
+      "dialogue": "Now I feel ready to talk it through with my care team.",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    }
+  ]
+}

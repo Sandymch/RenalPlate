@@ -7,44 +7,52 @@
   "linkedArticle": "protein-food-serving (EDU-PORTION-001)",
   "intro": "Why food portions matter",
   "supportingNote": "Reference exchanges help compare foods. They are not your personal daily nutrition goal.",
-  "sourceIds": ["TW13", "TW14", "TW15", "CR2-01", "CR2-02", "CR2-03", "CR2-04"],
-  "artworkStatus": "pending: final images come from the RenalPlate illustration workflow; the app shows labelled placeholders until then",
+  "sourceIds": [
+    "TW13",
+    "TW14",
+    "TW15",
+    "CR2-01",
+    "CR2-02",
+    "CR2-03",
+    "CR2-04"
+  ],
+  "artworkStatus": "template art supplied by Lenina on 30 Nov 2026 (one three-panel strip, cut into panels by Claude with the full outlines kept); final approval pending",
   "panels": [
     {
       "id": "COMIC-TOPIC-03-P1",
       "title": "A question",
       "scene": "Black cat at a table with a chicken egg and two types of tofu, curious. No exact or measured portion sizes implied.",
       "dialogue": "These foods look different. What does ‘one serving’ actually mean?",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
+      "imageSrc": "panel-01.webp",
+      "alt": "A black cat looks puzzled at a fried egg, a block of tofu and a piece of fish, each on its own plate.",
+      "version": "template-2026-11-30",
+      "provenance": "From the three-panel template image Lenina shared on 30 Nov 2026 (RenalPlate illustration workflow); cut along the gutters with a 6 px margin so the outline is whole, background outside the frame made transparent, all three padded to 733 × 623.",
+      "rights": "RenalPlate project artwork; confirm before public release",
+      "reviewStatus": "template art; product owner approval pending"
     },
     {
       "id": "COMIC-TOPIC-03-P2",
       "title": "A discovery",
       "scene": "The two kidney companions beside unlabelled symbols for a food exchange, a kitchen scale and nutrient information. No numbers on the art.",
       "dialogue": "A reference serving, a food's weight, and its protein amount are different things.",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
+      "imageSrc": "panel-02.webp",
+      "alt": "The two kidney characters point to a clipboard with three pictures: a covered serving dish, a kitchen scale and a flexed arm.",
+      "version": "template-2026-11-30",
+      "provenance": "From the three-panel template image Lenina shared on 30 Nov 2026 (RenalPlate illustration workflow); cut along the gutters with a 6 px margin so the outline is whole, background outside the frame made transparent, all three padded to 733 × 623.",
+      "rights": "RenalPlate project artwork; confirm before public release",
+      "reviewStatus": "template art; product owner approval pending"
     },
     {
       "id": "COMIC-TOPIC-03-P3",
       "title": "Explore together",
       "scene": "Cat looking at a set of simple food cards, curious and relaxed. No character prescribes a meal or poses as a clinician.",
       "dialogue": "Let's see how everyday foods compare, one card at a time!",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
+      "imageSrc": "panel-03.webp",
+      "alt": "The black cat smiles happily at the egg, the tofu and the fish.",
+      "version": "template-2026-11-30",
+      "provenance": "From the three-panel template image Lenina shared on 30 Nov 2026 (RenalPlate illustration workflow); cut along the gutters with a 6 px margin so the outline is whole, background outside the frame made transparent, all three padded to 733 × 623.",
+      "rights": "RenalPlate project artwork; confirm before public release",
+      "reviewStatus": "template art; product owner approval pending"
     }
   ]
 }

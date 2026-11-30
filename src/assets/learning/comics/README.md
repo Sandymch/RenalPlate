@@ -1,10 +1,17 @@
-# COMIC-TOPIC-03 · Food Portions & Exchanges topic comic (UX-COMIC-002 pilot)
+# Topic introduction comics (UX-COMIC-002)
+
+One folder per topic: `topic-01` to `topic-06`, each with a `manifest.json` and, when ready, its
+`panel-01/02/03.webp`. Topic 03 (Food Portions & Exchanges) is the pilot with approved-in-principle
+dialogue; topics 01, 02, 04, 05 and 06 carry placeholder dialogue drafted from the §3 story plan
+(`copyStatus` in each manifest) until GPT supplies the final scripts.
+
+## COMIC-TOPIC-03 · Food Portions & Exchanges (pilot)
 
 Final images come from the RenalPlate illustration workflow. Until then the topic page shows
 labelled "Artwork pending" slots. Don't use concept mockups, screenshot crops or other generated
 art here without approval.
 
-To add the artwork: save `panel-01.webp`, `panel-02.webp`, `panel-03.webp` in this folder (no words
+To add the artwork: save `panel-01.webp`, `panel-02.webp`, `panel-03.webp` in the topic's folder (no words
 or numbers painted in, about 1200 px wide, 8:7), then in `manifest.json` set each panel's
 `imageSrc` to its file name and fill `alt` (or keep `""` if the dialogue already says everything),
 `version`, `provenance`, `rights` and `reviewStatus`.

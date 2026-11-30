@@ -1,0 +1,51 @@
+{
+  "id": "COMIC-TOPIC-02",
+  "topicId": "understanding-nutrients",
+  "handoff": "UX-COMIC-002 v0.1 §3 story plan",
+  "version": "0.0-placeholder",
+  "reviewStatus": "draft",
+  "copyStatus": "placeholder dialogue drafted by Claude from the §3 story plan (30 Nov); final dialogue to come from GPT, then product-owner approval; clinical review for any factual claim",
+  "linkedArticle": null,
+  "intro": "Why nutrients matter",
+  "supportingNote": "How much of each nutrient you need is personal. Your care team can tell you what applies to you.",
+  "sourceIds": [],
+  "artworkStatus": "pending: final images come from the RenalPlate illustration workflow; the app shows labelled placeholders until then",
+  "panels": [
+    {
+      "id": "COMIC-TOPIC-02-P1",
+      "title": "A familiar question",
+      "scene": "Cat looks at a familiar meal and wonders what its numbers mean.",
+      "dialogue": "My meal has numbers for protein, energy and more. What do they all mean?",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    },
+    {
+      "id": "COMIC-TOPIC-02-P2",
+      "title": "A discovery",
+      "scene": "Characters highlight protein, energy and other nutrients without ranking foods.",
+      "dialogue": "Each nutrient does a different job. None of them makes a food good or bad.",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    },
+    {
+      "id": "COMIC-TOPIC-02-P3",
+      "title": "Explore together",
+      "scene": "Cat opens the nutrient articles to learn more.",
+      "dialogue": "Let's find out why these numbers are recorded, and why needs differ.",
+      "imageSrc": null,
+      "alt": "",
+      "version": null,
+      "provenance": null,
+      "rights": null,
+      "reviewStatus": "artwork pending"
+    }
+  ]
+}
