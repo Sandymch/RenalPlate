@@ -12,8 +12,12 @@ import { computed, useId } from 'vue'
  * below. A comic still waiting for clinical review carries a "Draft — Pending Clinical Review" label.
  *
  * Props:
- *   comic        manifest: { id|comicId, intro?, reviewStatus?, supportingNote?,
- *                panels: [{ id, dialogue|caption, file|imageSrc, alt }] }
+ *   comic        manifest: { id|comicId, intro?, reviewStatus?, supportingNote?, artSize?: [w, h],
+ *                panels: [{ id, dialogue|caption, file|imageSrc, alt, labels? }] }
+ *                `labels` put words on the picture as page text: [{ title, detail, top, left, width,
+ *                height }] in % of the picture (needs `artSize`, so the box matches the picture
+ *                exactly). Where the picture is too small to read them, they are listed under the
+ *                panel's words instead.
  *   images       { fileName: url } for the manifest's files (import.meta.glob from the comic folder)
  *   targetId     id of the element to move to (it should accept focus: tabindex="-1")
  *   actionLabel  the visible jump link ("Browse topics", "Explore articles")
@@ -37,6 +41,8 @@ const panels = computed(() =>
         return { ...p, text: p.dialogue ?? p.caption, src: file ? (props.images[file] ?? null) : null, tint: TINTS[i % TINTS.length] }
     }),
 )
+const artRatio = computed(() => (Array.isArray(props.comic.artSize) ? `${props.comic.artSize[0]} / ${props.comic.artSize[1]}` : null))
+const boxStyle = (l) => ({ top: `${l.top}%`, left: `${l.left}%`, width: `${l.width}%`, height: `${l.height}%` })
 const draft = computed(() => ['draft', 'pending_clinical_review'].includes(props.comic.reviewStatus))
 
 function goToTarget(event) {
@@ -57,16 +63,30 @@ function goToTarget(event) {
 
         <ol class="comic__panels">
             <li v-for="(p, i) in panels" :key="p.id" class="panel">
-                <div class="panel__art" :class="p.src ? 'panel__art--image' : 'panel__art--empty'" :style="p.src ? null : { background: p.tint }">
+                <div class="panel__art" :class="p.src ? ['panel__art--image', { 'panel__art--natural': artRatio }] : 'panel__art--empty'"
+                    :style="p.src ? null : { background: p.tint, aspectRatio: artRatio ?? undefined }">
                     <img v-if="p.src" :src="p.src" :alt="p.alt ?? ''" decoding="async" />
-                    <div v-else class="panel__slot" aria-hidden="true">
+                    <ul v-if="p.src && artRatio && p.labels?.length" class="art-labels">
+                        <li v-for="l in p.labels" :key="l.title" :style="boxStyle(l)">
+                            <strong>{{ l.title }}</strong>
+                            <span>{{ l.detail }}</span>
+                        </li>
+                    </ul>
+                    <div v-if="!p.src" class="panel__slot" aria-hidden="true">
                         <i class="pi pi-image"></i>
                         <span>Artwork pending</span>
                         <span class="panel__id">{{ p.id }}</span>
                     </div>
                     <span v-if="!p.src" class="panel__number" aria-hidden="true">{{ i + 1 }}</span>
                 </div>
-                <p class="panel__caption">{{ p.text }}</p>
+                <div class="panel__words">
+                    <p class="panel__caption">{{ p.text }}</p>
+                    <ul v-if="p.labels?.length" class="panel__labels">
+                        <li v-for="l in p.labels" :key="l.title">
+                            <strong>{{ l.title }}</strong> {{ l.detail }}
+                        </li>
+                    </ul>
+                </div>
             </li>
         </ol>
 
@@ -129,14 +149,88 @@ function goToTarget(event) {
 }
 
 .panel {
-    display: grid;
-    grid-template-rows: auto 1fr;
+    display: flex;
+    flex-direction: column;
     gap: 0.625rem;
     min-width: 0;
 }
 
 .panel__art {
+    flex: none;
+}
+
+.panel__words {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+/* words placed on the picture (page text, scaled with the picture) */
+.art-labels {
+    container-type: inline-size; /* label text scales with the picture */
+    display: none;
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.art-labels li {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.1em;
+    color: #2b2756;
+    line-height: 1.15;
+}
+
+.art-labels strong {
+    font-size: 4cqi;
+    font-weight: 800;
+}
+
+.art-labels span {
+    font-size: 3.2cqi;
+    font-weight: 550;
+}
+
+/* the same words as a short list, for when the picture is too small to read them */
+.panel__labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.panel__labels li {
+    padding: 0.2rem 0.6rem;
+    border: 1px solid rgb(41 39 38 / 18%);
+    border-radius: 999px;
+    color: var(--comic-ink);
+    background: rgb(255 255 255 / 80%);
+    font-size: 0.8125rem;
+}
+
+/* three panels side by side are wide enough (about 300 px each) to read words on the picture */
+@media (min-width: 1100px) {
+    .art-labels {
+        display: block;
+    }
+
+    .panel__labels {
+        display: none;
+    }
+}
+
+.panel__art {
     position: relative;
+    min-width: 0;
+    min-height: 0; /* keep the 8:7 box even though the picture inside is not clipped */
     overflow: hidden;
     aspect-ratio: 8 / 7;
     border-radius: 18px;
@@ -146,6 +240,16 @@ function goToTarget(event) {
 .panel__art--image {
     overflow: visible;
     border-radius: 0;
+}
+
+/* pictures of one known size (artSize): the box is exactly the picture, so words can sit on it */
+.panel__art--natural {
+    aspect-ratio: auto;
+    align-self: start;
+}
+
+.panel__art.panel__art--natural img {
+    height: auto;
 }
 
 .panel__art img {
@@ -285,8 +389,8 @@ function goToTarget(event) {
     }
 
     .panel {
+        display: grid;
         grid-template-columns: 6.75rem minmax(0, 1fr);
-        grid-template-rows: none;
         align-items: center;
         gap: 0.875rem;
     }
@@ -299,6 +403,11 @@ function goToTarget(event) {
     .panel__art--image {
         border-radius: 0;
     }
+
+    .panel__art--natural {
+        aspect-ratio: auto;
+    }
+
 
     .panel__caption {
         margin: 0;

@@ -36,11 +36,37 @@
       "scene": "The two kidney companions beside unlabelled symbols for a food exchange, a kitchen scale and nutrient information. No numbers on the art.",
       "dialogue": "A reference serving, a food's weight, and its protein amount are different things.",
       "imageSrc": "panel-02.webp",
-      "alt": "The two kidney characters point to a clipboard with three pictures: a covered serving dish, a kitchen scale and a flexed arm.",
+      "alt": "The two kidney characters point to a clipboard with three rows: a serving dish, a kitchen scale and a flexed arm.",
       "version": "template-2026-11-30",
       "provenance": "From the three-panel template image Lenina shared on 30 Nov 2026 (RenalPlate illustration workflow); cut along the gutters with a 6 px margin so the outline is whole, background outside the frame made transparent, all three padded to 733 × 623.",
       "rights": "RenalPlate project artwork; confirm before public release",
-      "reviewStatus": "template art; product owner approval pending"
+      "reviewStatus": "template art; product owner approval pending",
+      "labels": [
+        {
+          "title": "Serving",
+          "detail": "(reference)",
+          "top": 22.5,
+          "height": 18,
+          "left": 67.6,
+          "width": 24.9
+        },
+        {
+          "title": "Food weight",
+          "detail": "(edible amount)",
+          "top": 43.7,
+          "height": 19,
+          "left": 67.6,
+          "width": 24.9
+        },
+        {
+          "title": "Protein",
+          "detail": "(grams)",
+          "top": 64.9,
+          "height": 19.3,
+          "left": 69.8,
+          "width": 22.7
+        }
+      ]
     },
     {
       "id": "COMIC-TOPIC-03-P3",
@@ -54,5 +80,9 @@
       "rights": "RenalPlate project artwork; confirm before public release",
       "reviewStatus": "template art; product owner approval pending"
     }
+  ],
+  "artSize": [
+    733,
+    623
   ]
 }
