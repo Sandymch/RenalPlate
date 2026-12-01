@@ -1,51 +1,29 @@
 {
   "id": "COMIC-TOPIC-05",
   "topicId": "records-and-goals",
-  "handoff": "UX-COMIC-002 v0.1 §3 story plan",
-  "version": "0.0-placeholder",
-  "reviewStatus": "draft",
-  "copyStatus": "placeholder dialogue drafted by Claude from the §3 story plan (30 Nov); final dialogue to come from GPT, then product-owner approval; clinical review for any factual claim",
-  "linkedArticle": null,
-  "intro": "Understanding records and goals",
-  "supportingNote": "A missing value means not recorded, not zero. A reference value isn't a care-team goal.",
-  "sourceIds": [],
-  "artworkStatus": "pending: final images come from the RenalPlate illustration workflow; the app shows labelled placeholders until then",
-  "panels": [
-    {
-      "id": "COMIC-TOPIC-05-P1",
-      "title": "A familiar question",
-      "scene": "Cat sees an incomplete Food Log day.",
-      "dialogue": "Some of my meals aren't recorded yet. Did I do it wrong?",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
-    },
-    {
-      "id": "COMIC-TOPIC-05-P2",
-      "title": "A discovery",
-      "scene": "Cat learns recorded totals, missing values and goal sources are distinct.",
-      "dialogue": "What you recorded, what you actually ate, and where your goal came from are different things.",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
-    },
-    {
-      "id": "COMIC-TOPIC-05-P3",
-      "title": "Explore together",
-      "scene": "Cat explores how to understand records without guilt.",
-      "dialogue": "Let's see what your records can tell you, without any guilt.",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
-    }
-  ]
+  "handoff": "Six Topic Comics · Direct Original-Image Replacement v1.1 (30 Nov)",
+  "version": "1.1",
+  "reviewStatus": "pending_clinical_review",
+  "display": "image",
+  "image": {
+    "file": "topic_05_records_and_goals.png",
+    "size": [
+      1774,
+      592
+    ],
+    "alt": "Three comic panels: the black cat looks worried at a Food Log with one item not ticked; the kidney characters think about a full bowl and an outlined, unrecorded bowl; the cat smiles holding a My Goals checklist.",
+    "provenance": "Generated PNG supplied by Lenina on 30 Nov 2026 (RenalPlate GPT illustration workflow); used as-is apart from the edit noted.",
+    "edit": "Used as supplied.",
+    "rights": "RenalPlate project artwork; confirm before public release"
+  },
+  "transcript": {
+    "heading": "Understanding My Records & Goals",
+    "subtitle": "Make sense of your food records and nutrition goals.",
+    "words": [
+      "Food Log",
+      "My Goals"
+    ],
+    "note": "Missing records do not mean zero intake. Calculated references and care-team recommendations have different meanings."
+  },
+  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved."
 }

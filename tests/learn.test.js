@@ -136,38 +136,35 @@ test('intro comic manifest: three panels, words as text, artwork recorded (UX-CO
     assert.ok(!m.panels.some((p) => /safe|recommend|should eat|target/i.test(p.caption)), 'no medical claims in captions')
 })
 
-test('Topic 03 comic manifest (UX-COMIC-002 pilot): dialogue as text, no artwork yet, review pending', () => {
-    const m = JSON.parse(read('../src/assets/learning/comics/topic-03/manifest.json'))
-    assert.equal(m.id, 'COMIC-TOPIC-03')
-    assert.equal(m.topicId, 'food-portions-exchanges')
-    assert.ok(TOPICS.some((t) => t.key === m.topicId))
-    assert.equal(m.reviewStatus, 'pending_clinical_review')
-    assert.deepEqual(m.panels.map((p) => p.dialogue), [
-        'These foods look different. What does ‘one serving’ actually mean?',
-        "A reference serving, a food's weight, and its protein amount are different things.",
-        "Let's see how everyday foods compare, one card at a time!",
-    ])
-    assert.equal(m.supportingNote, 'Reference exchanges help compare foods. They are not your personal daily nutrition goal.')
-    assert.deepEqual(m.sourceIds, ['TW13', 'TW14', 'TW15', 'CR2-01', 'CR2-02', 'CR2-03', 'CR2-04'])
-    // template art from Lenina (30 Nov): three files, each recorded with provenance, rights and a description
-    const files = readdirSync(new URL('../src/assets/learning/comics/topic-03/', import.meta.url))
-    assert.deepEqual(files.filter((f) => f.endsWith('.webp')).sort(), ['panel-01.webp', 'panel-02.webp', 'panel-03.webp'])
-    assert.deepEqual(m.panels.map((p) => p.imageSrc), ['panel-01.webp', 'panel-02.webp', 'panel-03.webp'])
-    assert.ok(m.panels.every((p) => p.provenance && p.rights && p.alt.length > 20 && p.reviewStatus.includes('approval pending')))
-})
+const COMIC_IMAGES = {
+    'topic-01': ['getting-to-know-ckd', 'topic_01_getting_to_know_ckd.png'],
+    'topic-02': ['understanding-nutrients', 'topic_02_understanding_nutrients.png'],
+    'topic-03': ['food-portions-exchanges', 'topic_03_food_portions_exchanges.png'],
+    'topic-04': ['everyday-food-decisions', 'topic_04_everyday_food_decisions.png'],
+    'topic-05': ['records-and-goals', 'topic_05_records_and_goals.png'],
+    'topic-06': ['living-with-care-plan', 'topic_06_living_with_care_plan.png'],
+}
 
-test('every topic has a comic manifest; only Topic 03 has (template) artwork; none approved (UX-COMIC-002, D-150, D-151)', () => {
-    const dirs = readdirSync(new URL('../src/assets/learning/comics/', import.meta.url)).filter((d) => d.startsWith('topic-')).sort()
-    assert.deepEqual(dirs, ['topic-01', 'topic-02', 'topic-03', 'topic-04', 'topic-05', 'topic-06'])
-    const ms = dirs.map((d) => JSON.parse(read(`../src/assets/learning/comics/${d}/manifest.json`)))
-    assert.deepEqual(ms.map((m) => m.topicId), TOPICS.map((t) => t.key), 'one comic per topic, in module order')
-    for (const m of ms) {
-        assert.equal(m.panels.length, 3, m.id)
-        assert.ok(m.panels.every((p, i) => p.id === `${m.id}-P${i + 1}` && p.dialogue), m.id)
-        if (m.id !== 'COMIC-TOPIC-03') assert.ok(m.panels.every((p) => p.imageSrc === null), `${m.id}: no artwork yet`)
-        assert.notEqual(m.reviewStatus, 'approved', m.id)
-        assert.ok(!/\d/.test(m.panels.map((p) => p.dialogue).join(' ')), `${m.id}: no numbers in dialogue`)
-        assert.ok(!/safe food|bad food|must eat|must avoid/i.test(JSON.stringify(m.panels.map((p) => p.dialogue)) + m.supportingNote), m.id)
+test('each topic shows its own complete comic picture, with a transcript; none approved (Image Replacement v1.1, D-153)', () => {
+    const base = new URL('../src/assets/learning/comics/', import.meta.url)
+    const dirs = readdirSync(base).filter((d) => d.startsWith('topic-')).sort()
+    assert.deepEqual(dirs, Object.keys(COMIC_IMAGES))
+    for (const d of dirs) {
+        const m = JSON.parse(read(`../src/assets/learning/comics/${d}/manifest.json`))
+        const [topic, file] = COMIC_IMAGES[d]
+        assert.equal(m.topicId, topic, d)
+        assert.ok(TOPICS.some((t) => t.key === topic))
+        assert.equal(m.display, 'image', d)
+        assert.equal(m.image.file, file, `${d}: the supplied file name is kept`)
+        assert.ok(readdirSync(new URL(`${d}/`, base)).includes(file), `${d}: file present`)
+        assert.ok(m.image.alt.length > 40 && m.image.provenance && m.image.rights && m.image.edit, d)
+        assert.equal(m.image.size.length, 2)
+        assert.notEqual(m.reviewStatus, 'approved', d)
+        assert.ok(m.transcript.heading && m.transcript.subtitle && m.transcript.note, `${d}: transcript`)
+        assert.ok(!('panels' in m), `${d}: no separate panels or captions on top of the picture`)
     }
-    assert.ok(ms.filter((m) => m.id !== 'COMIC-TOPIC-03').every((m) => m.copyStatus.startsWith('placeholder dialogue')), 'placeholder copy is marked as such')
+    const t3 = JSON.parse(read('../src/assets/learning/comics/topic-03/manifest.json'))
+    assert.deepEqual(t3.labels.map((l) => `${l.title} ${l.detail}`), ['Serving (reference)', 'Food weight (edible amount)', 'Protein (grams)'])
+    assert.deepEqual(t3.transcript.words, ['Serving (reference)', 'Food weight (edible amount)', 'Protein (grams)'])
+    assert.equal(t3.transcript.note, 'Reference servings help compare foods. They are not personal dietary targets. Your care team can help you understand what applies to you.')
 })

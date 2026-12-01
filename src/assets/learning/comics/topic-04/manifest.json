@@ -1,51 +1,28 @@
 {
   "id": "COMIC-TOPIC-04",
   "topicId": "everyday-food-decisions",
-  "handoff": "UX-COMIC-002 v0.1 §3 story plan",
-  "version": "0.0-placeholder",
-  "reviewStatus": "draft",
-  "copyStatus": "placeholder dialogue drafted by Claude from the §3 story plan (30 Nov); final dialogue to come from GPT, then product-owner approval; clinical review for any factual claim",
-  "linkedArticle": null,
-  "intro": "Everyday food decisions",
-  "supportingNote": "Comparing information helps you decide. It doesn't make one food right for everyone.",
-  "sourceIds": [],
-  "artworkStatus": "pending: final images come from the RenalPlate illustration workflow; the app shows labelled placeholders until then",
-  "panels": [
-    {
-      "id": "COMIC-TOPIC-04-P1",
-      "title": "A familiar question",
-      "scene": "Cat sees two packaged foods in a shop.",
-      "dialogue": "These two snacks look similar. How can I compare them?",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
-    },
-    {
-      "id": "COMIC-TOPIC-04-P2",
-      "title": "A discovery",
-      "scene": "Cat notices serving size and the basis of a nutrition label.",
-      "dialogue": "Check the serving size first. The numbers on a label depend on it.",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
-    },
-    {
-      "id": "COMIC-TOPIC-04-P3",
-      "title": "Explore together",
-      "scene": "Cat explores how to compare information when eating out or shopping.",
-      "dialogue": "Let's look at labels and familiar meals, when shopping or eating out.",
-      "imageSrc": null,
-      "alt": "",
-      "version": null,
-      "provenance": null,
-      "rights": null,
-      "reviewStatus": "artwork pending"
-    }
-  ]
+  "handoff": "Six Topic Comics · Direct Original-Image Replacement v1.1 (30 Nov)",
+  "version": "1.1",
+  "reviewStatus": "pending_clinical_review",
+  "display": "image",
+  "image": {
+    "file": "topic_04_everyday_food_decisions.png",
+    "size": [
+      1774,
+      538
+    ],
+    "alt": "Three comic panels: the black cat compares two snack bags in a shop; the kidney characters point to a nutrition facts label; the cat smiles with a shopping basket.",
+    "provenance": "Generated PNG supplied by Lenina on 30 Nov 2026 (RenalPlate GPT illustration workflow); used as-is apart from the edit noted.",
+    "edit": "Top strip from the previous card cropped off (52 px) by Claude.",
+    "rights": "RenalPlate project artwork; confirm before public release"
+  },
+  "transcript": {
+    "heading": "Everyday Food Decisions",
+    "subtitle": "Use nutrition labels and familiar examples to make informed choices.",
+    "words": [
+      "Nutrition Facts"
+    ],
+    "note": "Comparing nutrition information helps you understand food choices. It does not determine whether a food is appropriate for everyone."
+  },
+  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved."
 }

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import ModuleIcon from '../components/learn/ModuleIcon.vue'
 import LearningComicIntro from '../components/learn/LearningComicIntro.vue'
+import LearningComicImage from '../components/learn/LearningComicImage.vue'
 import { learnArticles, findTopic, isDraftPreview } from '../services/learn/index.js'
 import { topicComic } from '../content/learn/topicComics.js'
 
@@ -17,6 +18,9 @@ const route = useRoute()
 const topic = computed(() => findTopic(String(route.params.key)))
 const articles = computed(() => learnArticles.filter((a) => a.topic === topic.value?.key))
 const intro = computed(() => (topic.value ? topicComic(topic.value.key) : null))
+// a complete comic picture carries the topic's title and subtitle itself (D-153), so the page's own
+// header stays for screen readers only, and nothing is shown twice
+const imageComic = computed(() => intro.value?.comic.display === 'image')
 const listTarget = computed(() => (articles.value.length ? 'topic-articles' : 'topic-pending'))
 </script>
 
@@ -33,7 +37,7 @@ const listTarget = computed(() => (articles.value.length ? 'topic-articles' : 't
         </section>
 
         <div v-else class="topic">
-            <header class="topic__head">
+            <header class="topic__head" :class="{ 'sr-only': imageComic }">
                 <span class="topic__icon" aria-hidden="true"><ModuleIcon :topic="topic.key" /></span>
                 <div>
                     <h1 id="topic-title" class="topic__title">{{ topic.label }}</h1>
@@ -41,7 +45,8 @@ const listTarget = computed(() => (articles.value.length ? 'topic-articles' : 't
                 </div>
             </header>
 
-            <LearningComicIntro v-if="intro" :comic="intro.comic" :images="intro.images" :target-id="listTarget"
+            <LearningComicImage v-if="intro && imageComic" :comic="intro.comic" :images="intro.images" :target-id="listTarget" />
+            <LearningComicIntro v-else-if="intro" :comic="intro.comic" :images="intro.images" :target-id="listTarget"
                 action-label="Explore articles" :action-phones-only="false" />
 
             <section v-if="articles.length" class="list" aria-labelledby="topic-articles">
