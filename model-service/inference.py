@@ -11,6 +11,10 @@ MODEL_ID = "Qwen/Qwen3-VL-4B-Instruct"
 MODEL_PATH = os.getenv("MODEL_PATH", MODEL_ID)
 PROMPT_PATH = Path(__file__).resolve().parent / "prompt.txt"
 
+class RecognizerBusy(Exception):
+    pass
+
+
 class MealRecognizer:
     def __init__(self):
         if not torch.cuda.is_available():
@@ -43,28 +47,29 @@ class MealRecognizer:
             image: Image.Image,
     ) -> tuple[RecognitionOutput, float]:
         # Only one inference runs at a time on this model instance.
-        with self.lock:
-            # Preprocess the image
-            image = ImageOps.exif_transpose(image).convert("RGB")
-            image.thumbnail((1024,1024))
+        if not self.lock.acquire(blocking=False):
+            raise RecognizerBusy()
+        try:
+            with ImageOps.exif_transpose(image) as oriented, oriented.convert("RGB") as prepared:
+                prepared.thumbnail((1024, 1024))
 
-            message = [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "image", "image": image},
-                        {"type": "text", "text": self.prompt},
-                    ],
-                }
-            ]
+                message = [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "image", "image": prepared},
+                            {"type": "text", "text": self.prompt},
+                        ],
+                    }
+                ]
 
-            inputs = self.processor.apply_chat_templtate(
-                message,
-                tokenize=True,
-                add_generation_prompt=True,
-                return_dict=True,
-                return_tensors="pt",
-            ).to(self.model.device)
+                inputs = self.processor.apply_chat_template(
+                    message,
+                    tokenize=True,
+                    add_generation_prompt=True,
+                    return_dict=True,
+                    return_tensors="pt",
+                ).to(self.model.device)
 
             torch.cuda.synchronize()
             started_at = time.perf_counter()
@@ -97,3 +102,5 @@ class MealRecognizer:
                 raise ValueError("Invalid photoIndex for a single photo.")
 
             return result, elapsed
+        finally:
+            self.lock.release()

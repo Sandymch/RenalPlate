@@ -10,6 +10,7 @@ import { canRetry, failureText } from '../../services/recognition/index.js'
 const props = defineProps({
     photos: { type: Array, required: true }, // [{ id, url }]
     statuses: { type: Object, required: true }, // photoId -> { state, kind?, count? }
+    live: { type: Boolean, default: false },
     running: { type: Boolean, default: false },
     compact: { type: Boolean, default: false },
 })
@@ -58,13 +59,14 @@ function stateText(status) {
                     {{ stateText(l.status) }}
                 </span>
                 <span v-if="l.status.state === 'failed'" class="analysis__why">{{ failureText(l.status.kind) }}</span>
-                <button v-if="l.status.state === 'failed' && canRetry(l.status.kind) && !running" class="secondary analysis__retry" type="button"
+                <button v-if="!running && ((l.status.state === 'failed' && canRetry(l.status.kind)) || (live && l.status.state === 'cancelled'))" class="secondary analysis__retry" type="button"
                     :aria-label="`Try photo ${l.number} again`" @click="emit('retry', l.photo.id)">Try again</button>
             </li>
         </ol>
 
         <div class="analysis__actions">
-            <button v-if="running" class="secondary" type="button" @click="emit('cancel')">Cancel analysis</button>
+            <p v-if="running && live" class="analysis__support">Stopping the wait may leave the current photo running on the server.</p>
+            <button v-if="running" class="secondary" type="button" @click="emit('cancel')">{{ live ? 'Stop waiting' : 'Cancel analysis' }}</button>
             <button v-if="allFailed" class="secondary" type="button" @click="emit('manual')">Enter food manually</button>
         </div>
     </section>
