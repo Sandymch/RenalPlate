@@ -20,10 +20,102 @@
     "heading": "Understanding My Records & Goals",
     "subtitle": "Make sense of your food records and nutrition goals.",
     "words": [
-      "Food Log",
-      "My Goals"
+      "Breakfast",
+      "Lunch",
+      "Dinner · not recorded",
+      "Calculated reference",
+      "Care-team goal",
+      "My questions"
     ],
     "note": "Missing records do not mean zero intake. Calculated references and care-team recommendations have different meanings."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved."
+  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "captions": [
+    "I didn't record my dinner. Did I do something wrong?",
+    "A meal that isn't recorded is unknown, not zero. Totals only show what was logged.",
+    "A calculated reference and a care-team goal come from different places, and mean different things."
+  ],
+  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; product-owner approval pending",
+  "labels": [
+    {
+      "title": "Breakfast",
+      "detail": "",
+      "top": 53.6,
+      "left": 24.15,
+      "width": 7.6,
+      "height": 6.4,
+      "size": 0.9,
+      "bg": "#fefefe"
+    },
+    {
+      "title": "Lunch",
+      "detail": "",
+      "top": 62.4,
+      "left": 24.15,
+      "width": 7.6,
+      "height": 6.4,
+      "size": 0.9,
+      "bg": "#fefefe"
+    },
+    {
+      "title": "Dinner · not recorded",
+      "detail": "",
+      "top": 70.9,
+      "left": 24.15,
+      "width": 7.6,
+      "height": 7.4,
+      "size": 0.8,
+      "bg": "#fefefe"
+    },
+    {
+      "title": "Calculated reference",
+      "detail": "",
+      "top": 54.1,
+      "left": 87.75,
+      "width": 6.85,
+      "height": 6.8,
+      "size": 0.8,
+      "bg": "#fef8ed"
+    },
+    {
+      "title": "Care-team goal",
+      "detail": "",
+      "top": 61.7,
+      "left": 87.75,
+      "width": 6.55,
+      "height": 6.8,
+      "size": 0.8,
+      "bg": "#fef8ed"
+    },
+    {
+      "title": "My questions",
+      "detail": "",
+      "top": 69.1,
+      "left": 87.75,
+      "width": 6.25,
+      "height": 6.8,
+      "size": 0.8,
+      "bg": "#fef7ea"
+    }
+  ],
+  "panelCrops": [
+    {
+      "x": 1.635,
+      "y": 27.872,
+      "w": 33.935,
+      "h": 55.068
+    },
+    {
+      "x": 35.626,
+      "y": 27.872,
+      "w": 32.751,
+      "h": 55.068
+    },
+    {
+      "x": 68.433,
+      "y": 27.872,
+      "w": 29.707,
+      "h": 55.068
+    }
+  ]
 }

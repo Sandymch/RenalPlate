@@ -34,7 +34,8 @@
       "top": 39.3,
       "height": 10.1,
       "left": 57.5,
-      "width": 7.0
+      "width": 7.0,
+      "tone": "lavender"
     },
     {
       "title": "Food weight",
@@ -42,7 +43,8 @@
       "top": 53.0,
       "height": 9.8,
       "left": 57.5,
-      "width": 7.0
+      "width": 7.0,
+      "tone": "lavender"
     },
     {
       "title": "Protein",
@@ -50,7 +52,8 @@
       "top": 67.0,
       "height": 9.4,
       "left": 57.5,
-      "width": 7.0
+      "width": 7.0,
+      "tone": "lavender"
     }
   ],
   "linkedArticle": "protein-food-serving (EDU-PORTION-001)",
@@ -62,5 +65,31 @@
     "CR2-02",
     "CR2-03",
     "CR2-04"
+  ],
+  "captions": [
+    "These foods look different. What does ‘one serving’ actually mean?",
+    "A reference serving, a food's weight, and its protein amount are different things.",
+    "Let's see how everyday foods compare, one card at a time!"
+  ],
+  "copyStatus": "panel 1 to 3 captions reuse the UX-COMIC-002 §4 dialogue",
+  "panelCrops": [
+    {
+      "x": 1.635,
+      "y": 25.465,
+      "w": 32.976,
+      "h": 60.223
+    },
+    {
+      "x": 34.611,
+      "y": 25.465,
+      "w": 33.258,
+      "h": 60.409
+    },
+    {
+      "x": 67.926,
+      "y": 25.465,
+      "w": 30.158,
+      "h": 60.223
+    }
   ]
 }

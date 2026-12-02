@@ -22,5 +22,31 @@
     "words": [],
     "note": "RenalPlate supports conversations with your care team. It does not replace personalised medical advice."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved."
+  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "captions": [
+    "My appointment is coming up. What should I bring?",
+    "Your meal notes and questions can help you and your care team talk things through.",
+    "I'm ready with my notes. My care team will advise what's right for me."
+  ],
+  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; product-owner approval pending",
+  "panelCrops": [
+    {
+      "x": 1.973,
+      "y": 24.021,
+      "w": 33.54,
+      "h": 58.185
+    },
+    {
+      "x": 35.569,
+      "y": 24.021,
+      "w": 35.738,
+      "h": 58.185
+    },
+    {
+      "x": 71.364,
+      "y": 24.021,
+      "w": 27.678,
+      "h": 58.185
+    }
+  ]
 }

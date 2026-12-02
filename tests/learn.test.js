@@ -162,6 +162,15 @@ test('each topic shows its own complete comic picture, with a transcript; none a
         assert.notEqual(m.reviewStatus, 'approved', d)
         assert.ok(m.transcript.heading && m.transcript.subtitle && m.transcript.note, `${d}: transcript`)
         assert.ok(!('panels' in m), `${d}: no separate panels or captions on top of the picture`)
+        // one story line per panel under the picture (D-154), no numbers
+        assert.equal(m.captions.length, 3, `${d}: three captions`)
+        assert.ok(m.captions.every((c) => typeof c === 'string' && c.length > 20 && !/\d/.test(c)), d)
+        assert.ok(!/safe food|bad food|must eat|must avoid|kidney[- ]friendly/i.test(m.captions.join(' ')), d)
+        // filled-in words: inside the picture, listed in the transcript
+        for (const l of m.labels ?? []) {
+            assert.ok(l.top >= 0 && l.left >= 0 && l.top + l.height <= 100 && l.left + l.width <= 100, `${d}: ${l.title} inside the picture`)
+        }
+        assert.equal((m.transcript.words ?? []).length, (m.labels ?? []).length || m.transcript.words.length, d)
     }
     const t3 = JSON.parse(read('../src/assets/learning/comics/topic-03/manifest.json'))
     assert.deepEqual(t3.labels.map((l) => `${l.title} ${l.detail}`), ['Serving (reference)', 'Food weight (edible amount)', 'Protein (grams)'])

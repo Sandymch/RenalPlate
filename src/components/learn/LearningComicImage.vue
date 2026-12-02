@@ -7,8 +7,15 @@ import { computed, nextTick, ref, useId } from 'vue'
  * The picture already carries its own heading, three panels and note, so nothing in it is repeated
  * on the page. What the page adds:
  *   - the "Draft — Pending Clinical Review" status as live text, while the comic isn't approved
- *   - optional `labels`: words placed on the picture as page text (Topic 03's clipboard), shown on
- *     the picture when it is wide enough to read them, and always in the enlarged view
+ *   - optional `labels`: words filled into blank areas of the picture as page text (clipboards,
+ *     checklists, labels), shown on the picture when it is wide enough to read them, and always in
+ *     the enlarged view; each may set `tone` (paper | lavender) or `bg` (colour sampled from the
+ *     picture), `rotate` (deg) and `size` (scale)
+ *   - optional `captions`: one story line per panel under the picture, styled like the Hub comic
+ *   - optional `panelCrops` ([{x, y, w, h}] in %): the picture's own title, subtitle and note are
+ *     shown as text, the picture itself only as its three panels: one strip on wider screens
+ *     (D-156), one panel at a time on phones with each caption under it (D-155). Each crop sits a
+ *     little outside the panel's drawn frame, so no outline is cut.
  *   - "View full size": a dialog with the original at its own size (scrolls on small screens),
  *     closed with its button or Escape, focus returned to the opener
  *   - a "Text in this picture" transcript, written from the picture itself
@@ -30,7 +37,31 @@ const t = computed(() => props.comic.transcript ?? {})
 const labels = computed(() => props.comic.labels ?? [])
 const draft = computed(() => ['draft', 'pending_clinical_review'].includes(props.comic.reviewStatus))
 const ratio = computed(() => (Array.isArray(image.value.size) ? `${image.value.size[0]} / ${image.value.size[1]}` : 'auto'))
-const boxStyle = (l) => ({ top: `${l.top}%`, left: `${l.left}%`, width: `${l.width}%`, height: `${l.height}%` })
+const captions = computed(() => props.comic.captions ?? [])
+const crops = computed(() => props.comic.panelCrops ?? [])
+// desktop (D-156): just the three panels, as one strip; the picture's title and note become text
+const banded = computed(() => crops.value.length === 3)
+const band = computed(() => {
+    const cs = crops.value
+    if (!cs.length) return null
+    const x = Math.min(...cs.map((c) => c.x))
+    const y = Math.min(...cs.map((c) => c.y))
+    return { x, y, w: Math.max(...cs.map((c) => c.x + c.w)) - x, h: Math.max(...cs.map((c) => c.y + c.h)) - y }
+})
+// captions line up under their panels: one column per panel, in proportion to its width
+const bandColumns = computed(() => crops.value.map((c) => `minmax(0, ${c.w}fr)`).join(' '))
+// a window onto one panel: the whole picture is scaled up and shifted so only that panel shows
+const cropBox = (c) => ({ aspectRatio: `${c.w * (image.value.size?.[0] ?? 1)} / ${c.h * (image.value.size?.[1] ?? 1)}` })
+const cropInner = (c) => ({ width: `${(100 / c.w) * 100}%`, left: `${(-c.x / c.w) * 100}%`, top: `${(-c.y / c.h) * 100}%` })
+const boxStyle = (l) => ({
+    top: `${l.top}%`,
+    left: `${l.left}%`,
+    width: `${l.width}%`,
+    height: `${l.height}%`,
+    transform: l.rotate ? `rotate(${l.rotate}deg)` : undefined,
+    background: l.bg ?? undefined, // the paper colour sampled from the picture, so the box blends in
+    '--label-scale': l.size ?? 1,
+})
 
 const dialog = ref(null)
 const opener = ref(null)
@@ -66,19 +97,75 @@ function goToTarget(event) {
         <a class="comic-image__skip" :href="`#${targetId}`" @click="goToTarget">Skip introduction</a>
         <p v-if="draft" class="comic-image__status"><span class="draft-badge">Draft — Pending Clinical Review</span></p>
 
-        <div v-if="src" class="comic-image__frame" :style="{ aspectRatio: ratio }">
-            <img :src="src" :alt="image.alt ?? ''" decoding="async" />
-            <ul v-if="labels.length" class="pic-labels">
-                <li v-for="l in labels" :key="l.title" :style="boxStyle(l)">
-                    <strong>{{ l.title }}</strong>
-                    <span>{{ l.detail }}</span>
+        <!-- with panel crops: the picture's own title and note are shown as text, the picture as its three panels only -->
+        <p v-if="banded" class="comic-head" aria-hidden="true">
+            <strong>{{ t.heading }}</strong>
+            <span v-if="t.subtitle">{{ t.subtitle }}</span>
+        </p>
+
+        <template v-if="src && banded">
+            <div class="comic-band" :style="cropBox(band)">
+                <div class="comic-band__inner" :style="cropInner(band)">
+                    <img :src="src" :alt="image.alt ?? ''" decoding="async" />
+                    <ul v-if="labels.length" class="pic-labels pic-labels--always">
+                        <li v-for="l in labels" :key="l.title" :class="`tone-${l.tone ?? 'paper'}`" :style="boxStyle(l)">
+                            <strong>{{ l.title }}</strong>
+                            <span v-if="l.detail">{{ l.detail }}</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <ol v-if="captions.length" class="comic-image__captions comic-image__captions--wide" :style="{ gridTemplateColumns: bandColumns }">
+                <li v-for="(c, i) in captions" :key="i">
+                    <p class="caption__text">{{ c }}</p>
                 </li>
-            </ul>
-        </div>
+            </ol>
+        </template>
+        <template v-else-if="src">
+            <div class="comic-image__frame" :style="{ aspectRatio: ratio }">
+                <img :src="src" :alt="image.alt ?? ''" decoding="async" />
+                <ul v-if="labels.length" class="pic-labels">
+                    <li v-for="l in labels" :key="l.title" :class="`tone-${l.tone ?? 'paper'}`" :style="boxStyle(l)">
+                        <strong>{{ l.title }}</strong>
+                        <span v-if="l.detail">{{ l.detail }}</span>
+                    </li>
+                </ul>
+            </div>
+            <ol v-if="captions.length" class="comic-image__captions">
+                <li v-for="(c, i) in captions" :key="i">
+                    <p class="caption__text">{{ c }}</p>
+                </li>
+            </ol>
+        </template>
         <div v-else class="comic-image__missing" role="img" :aria-label="image.alt">
             <i class="pi pi-image" aria-hidden="true"></i>
             <span>Artwork pending · {{ comic.id }}</span>
         </div>
+
+        <!-- phones: one panel at a time, its words right under it -->
+        <div v-if="src && banded" class="comic-strips">
+            <ol class="comic-strips__list">
+                <li v-for="(c, i) in crops" :key="i" class="strip">
+                    <div class="strip__crop" :style="cropBox(c)">
+                        <div class="strip__inner" :style="cropInner(c)">
+                            <img :src="src" alt="" decoding="async" />
+                            <ul v-if="labels.length" class="pic-labels pic-labels--always strip__labels">
+                                <li v-for="l in labels" :key="l.title" :class="`tone-${l.tone ?? 'paper'}`" :style="boxStyle(l)">
+                                    <strong>{{ l.title }}</strong>
+                                    <span v-if="l.detail">{{ l.detail }}</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                    <p v-if="captions[i]" class="caption__text strip__caption">{{ captions[i] }}</p>
+                </li>
+            </ol>
+        </div>
+
+        <p v-if="banded && t.note" class="comic-note">
+            <i class="pi pi-info-circle" aria-hidden="true"></i>
+            <span>{{ t.note }}</span>
+        </p>
 
         <div class="comic-image__tools">
             <button v-if="src" ref="opener" class="secondary comic-image__open" type="button" @click="openFull">
@@ -111,12 +198,23 @@ function goToTarget(event) {
             </div>
             <p class="comic-full__hint">Swipe sideways to see all three panels.</p>
             <div class="comic-full__body">
-                <div class="comic-image__frame comic-full__frame" :style="{ aspectRatio: ratio }">
+                <div v-if="banded" class="comic-band comic-full__frame" :style="cropBox(band)">
+                    <div class="comic-band__inner" :style="cropInner(band)">
+                        <img :src="src" :alt="image.alt ?? ''" decoding="async" />
+                        <ul v-if="labels.length" class="pic-labels pic-labels--always" aria-hidden="true">
+                            <li v-for="l in labels" :key="l.title" :class="`tone-${l.tone ?? 'paper'}`" :style="boxStyle(l)">
+                                <strong>{{ l.title }}</strong>
+                                <span v-if="l.detail">{{ l.detail }}</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                <div v-else class="comic-image__frame comic-full__frame" :style="{ aspectRatio: ratio }">
                     <img :src="src" :alt="image.alt ?? ''" decoding="async" />
                     <ul v-if="labels.length" class="pic-labels pic-labels--always" aria-hidden="true">
-                        <li v-for="l in labels" :key="l.title" :style="boxStyle(l)">
+                        <li v-for="l in labels" :key="l.title" :class="`tone-${l.tone ?? 'paper'}`" :style="boxStyle(l)">
                             <strong>{{ l.title }}</strong>
-                            <span>{{ l.detail }}</span>
+                            <span v-if="l.detail">{{ l.detail }}</span>
                         </li>
                     </ul>
                 </div>
@@ -203,18 +301,27 @@ function goToTarget(event) {
     padding: 0 0.35cqi;
     border-radius: 0.6cqi;
     color: #2b2756;
+    line-height: 1.12;
+    white-space: normal;
+    overflow-wrap: break-word;
+    transform-origin: left center;
+}
+
+.pic-labels .tone-paper {
+    background: rgb(255 254 250);
+}
+
+.pic-labels .tone-lavender {
     background: rgb(233 227 247);
-    line-height: 1.1;
-    white-space: nowrap;
 }
 
 .pic-labels strong {
-    font-size: 1cqi;
+    font-size: calc(1cqi * var(--label-scale, 1));
     font-weight: 800;
 }
 
 .pic-labels span {
-    font-size: 0.82cqi;
+    font-size: calc(0.82cqi * var(--label-scale, 1));
     font-weight: 550;
 }
 
@@ -225,8 +332,185 @@ function goToTarget(event) {
     }
 }
 
+/* the full-size view and the phone panels always show them */
 .pic-labels--always {
     display: block;
+}
+
+/* one story line per panel, under the picture, as speech bubbles: the same look as the Hub comic */
+.comic-image__captions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(0.75rem, 1.6vw, 1rem);
+    margin: 0;
+    padding: 0 1.5%;
+    list-style: none;
+}
+
+.comic-image__captions li {
+    display: grid;
+}
+
+.caption__text {
+    position: relative;
+    margin: 0.375rem 0 0;
+    padding: 0.75rem 1rem;
+    border: 2px solid #292726;
+    border-radius: 18px;
+    color: #292726;
+    background: #fffaf0;
+    font-size: 0.96875rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.caption__text::before,
+.caption__text::after {
+    content: '';
+    position: absolute;
+    left: 1.75rem;
+    border-style: solid;
+    border-color: transparent;
+}
+
+.caption__text::before {
+    top: -0.75rem;
+    border-width: 0 0.625rem 0.75rem;
+    border-bottom-color: #292726;
+}
+
+.caption__text::after {
+    top: -0.5rem;
+    left: calc(1.75rem + 2px);
+    border-width: 0 calc(0.625rem - 2px) calc(0.75rem - 2px);
+    border-bottom-color: #fffaf0;
+}
+
+/* the picture's title and note as text (pictures with panel crops) */
+.comic-head {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    color: #2b2756;
+}
+
+.comic-head strong {
+    font-size: clamp(1.3rem, 1.15rem + 0.6vw, 1.6rem);
+    line-height: 1.2;
+}
+
+.comic-head span {
+    color: var(--rp-text);
+    font-size: 0.9375rem;
+}
+
+.comic-note {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.75rem 0.875rem;
+    border-radius: 14px;
+    color: #2b2756;
+    background: rgb(233 227 247 / 70%);
+    font-size: 0.9375rem;
+    font-weight: 550;
+}
+
+.comic-note .pi {
+    margin-top: 0.2rem;
+    color: var(--rp-lavender-strong);
+}
+
+/* the three panels as one strip: a window onto the picture, a little outside the outer frames */
+.comic-band {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+}
+
+.comic-band__inner {
+    container: comic-pic / inline-size;
+    position: absolute;
+}
+
+.comic-band__inner img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.comic-image__captions--wide {
+    padding: 0;
+}
+
+/* phone view (hidden on wider screens) */
+.comic-strips {
+    display: none;
+}
+
+.comic-strips__head {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    color: #2b2756;
+}
+
+.comic-strips__head strong {
+    font-size: 1.3rem;
+    line-height: 1.2;
+}
+
+.comic-strips__head span {
+    color: var(--rp-text);
+    font-size: 0.9375rem;
+}
+
+.comic-strips__list {
+    display: grid;
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.strip {
+    display: grid;
+    gap: 0.5rem;
+}
+
+/* the window shows exactly one panel plus the small margin around its frame */
+.strip__crop {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+}
+
+.strip__inner {
+    container: comic-strip / inline-size;
+    position: absolute;
+}
+
+.strip__inner img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.comic-strips__note {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.75rem 0.875rem;
+    border-radius: 14px;
+    color: #2b2756;
+    background: rgb(233 227 247 / 70%);
+    font-size: 0.9375rem;
+    font-weight: 550;
+}
+
+.comic-strips__note .pi {
+    margin-top: 0.2rem;
+    color: var(--rp-lavender-strong);
 }
 
 .comic-image__missing {
@@ -364,6 +648,34 @@ function goToTarget(event) {
     width: max(100%, 1100px); /* readable text; scrolls sideways on small screens */
     max-width: 1774px;
     margin: 0 auto;
+}
+
+@media (max-width: 760px) {
+    .comic-image__captions {
+        grid-template-columns: 1fr;
+        padding: 0;
+    }
+
+}
+
+/* below 1000 px the strip is too small to read the words on it: one panel at a time instead (D-156) */
+@media (max-width: 1000px) {
+    .comic-band:not(.comic-full__frame),
+    .comic-image__captions--wide {
+        display: none;
+    }
+
+    .comic-strips {
+        display: grid;
+        gap: 1rem;
+    }
+}
+
+/* on tablets the single panels need not fill the whole width */
+@media (min-width: 761px) and (max-width: 1000px) {
+    .comic-strips__list {
+        max-width: 40rem;
+    }
 }
 
 @media (max-width: 640px) {

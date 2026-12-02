@@ -20,10 +20,105 @@
     "heading": "Getting to Know CKD",
     "subtitle": "Understand what CKD is and why it matters for your health.",
     "words": [
-      "Test Report",
-      "Questions ?"
+      "eGFR",
+      "Urine albumin",
+      "Creatinine",
+      "What do my results mean?",
+      "Should I change what I eat?",
+      "When is my next test?"
     ],
     "note": "RenalPlate explains general kidney health concepts. It cannot interpret your personal test results."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved."
+  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "captions": [
+    "My test report is full of words I don't know. What do they all mean?",
+    "Learning the common terms helps. Only your care team can explain what your own results mean.",
+    "I'll write my questions down and bring them to my next appointment."
+  ],
+  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; product-owner approval pending; clinical teammate to check the test names",
+  "labels": [
+    {
+      "title": "eGFR",
+      "detail": "",
+      "top": 66.3,
+      "left": 23.2,
+      "width": 5.9,
+      "height": 5.6,
+      "rotate": 4,
+      "size": 0.95,
+      "bg": "#fcfcfd"
+    },
+    {
+      "title": "Urine albumin",
+      "detail": "",
+      "top": 72.9,
+      "left": 23.2,
+      "width": 5.6,
+      "height": 5.6,
+      "rotate": 4,
+      "size": 0.95,
+      "bg": "#fdfdfd"
+    },
+    {
+      "title": "Creatinine",
+      "detail": "",
+      "top": 80.5,
+      "left": 23.2,
+      "width": 6.1,
+      "height": 5.6,
+      "rotate": 4,
+      "size": 0.95,
+      "bg": "#fcfcfd"
+    },
+    {
+      "title": "What do my results mean?",
+      "detail": "",
+      "top": 54.1,
+      "left": 86.65,
+      "width": 8.35,
+      "height": 7.6,
+      "size": 0.8,
+      "bg": "#fdf9f1"
+    },
+    {
+      "title": "Should I change what I eat?",
+      "detail": "",
+      "top": 63.4,
+      "left": 86.65,
+      "width": 8.15,
+      "height": 7.6,
+      "size": 0.8,
+      "bg": "#fef9f1"
+    },
+    {
+      "title": "When is my next test?",
+      "detail": "",
+      "top": 72.6,
+      "left": 86.65,
+      "width": 8.05,
+      "height": 7.6,
+      "size": 0.8,
+      "bg": "#fdf8f0"
+    }
+  ],
+  "panelCrops": [
+    {
+      "x": 1.635,
+      "y": 24.324,
+      "w": 33.427,
+      "h": 65.541
+    },
+    {
+      "x": 35.118,
+      "y": 24.324,
+      "w": 31.962,
+      "h": 65.709
+    },
+    {
+      "x": 67.08,
+      "y": 24.324,
+      "w": 30.891,
+      "h": 65.541
+    }
+  ]
 }

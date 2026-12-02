@@ -20,9 +20,86 @@
     "heading": "Everyday Food Decisions",
     "subtitle": "Use nutrition labels and familiar examples to make informed choices.",
     "words": [
-      "Nutrition Facts"
+      "Serving size",
+      "Servings per pack",
+      "Energy",
+      "Protein",
+      "Sodium"
     ],
     "note": "Comparing nutrition information helps you understand food choices. It does not determine whether a food is appropriate for everyone."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved."
+  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "captions": [
+    "These two snacks look alike. How can I tell them apart?",
+    "Start with the serving size. Every number on the label depends on it.",
+    "Comparing labels helps me understand my choices when I shop."
+  ],
+  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; product-owner approval pending",
+  "labels": [
+    {
+      "title": "Serving size",
+      "detail": "",
+      "top": 44.9,
+      "left": 50.95,
+      "width": 13.0,
+      "height": 5.2,
+      "bg": "#fdfdfd"
+    },
+    {
+      "title": "Servings per pack",
+      "detail": "",
+      "top": 50.8,
+      "left": 50.95,
+      "width": 13.0,
+      "height": 5.2,
+      "bg": "#fdfdfd"
+    },
+    {
+      "title": "Energy",
+      "detail": "",
+      "top": 57.4,
+      "left": 50.95,
+      "width": 13.0,
+      "height": 5.2,
+      "bg": "#fefdfe"
+    },
+    {
+      "title": "Protein",
+      "detail": "",
+      "top": 63.6,
+      "left": 53.95,
+      "width": 10.0,
+      "height": 5.2,
+      "bg": "#fefefe"
+    },
+    {
+      "title": "Sodium",
+      "detail": "",
+      "top": 69.6,
+      "left": 53.95,
+      "width": 10.0,
+      "height": 5.2,
+      "bg": "#fefdfe"
+    }
+  ],
+  "panelCrops": [
+    {
+      "x": 1.973,
+      "y": 25.465,
+      "w": 33.315,
+      "h": 60.223
+    },
+    {
+      "x": 35.344,
+      "y": 25.465,
+      "w": 32.525,
+      "h": 60.409
+    },
+    {
+      "x": 67.926,
+      "y": 25.465,
+      "w": 31.116,
+      "h": 60.223
+    }
+  ]
 }
