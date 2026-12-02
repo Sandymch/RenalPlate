@@ -4,6 +4,8 @@
   "placement": "Learning Hub landing page, between the page heading and \"Explore by topic\"",
   "artworkStatus": "interim concept art supplied by Lenina (29 Nov 2026); production artwork, provenance and rights to be confirmed",
   "captionStatus": "speech text from Lenina's mockup 2 (29 Nov); product owner approval pending",
+  "reviewStatus": "pending",
+  "reviewNote": "Shown only in preview builds until Lenina approves the comic and the artwork rights are confirmed; then set reviewStatus to \"approved\" (D-159).",
   "clinicalBoundary": "General, non-prescriptive invitation to learn. No food safety claims, no shared restriction for all CKD, no personal targets, characters are not clinicians. Anything more needs evidence linkage and clinical review.",
   "intro": "Everyday food, clearer understanding.",
   "panels": [

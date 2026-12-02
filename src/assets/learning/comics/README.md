@@ -19,4 +19,5 @@ or numbers painted in, about 1200 px wide, 8:7), then in `manifest.json` set eac
 The dialogue and the note under the comic are page text from `manifest.json`. Wording changes need
 product-owner approval; anything that states a clinical fact needs clinical review (CR2-01 to
 CR2-04, sources TW13 to TW15). The comic shows only on preview builds until `reviewStatus` is
-`approved` (same rule as the articles, D-145).
+`approved` (same rule as the articles, D-145); until then a normal build ships neither its pictures
+nor its text, only its id and status (D-160). The Hub comic (`intro/`) follows the same rule (D-159).

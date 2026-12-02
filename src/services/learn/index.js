@@ -1,8 +1,9 @@
 /**
- * Learn articles bundled with the app: every Markdown file in src/content/learn/articles is read,
- * and only the ones that pass the publication rules are offered (DH-SPEC-002 §5.6). Drafts and
- * articles waiting for review are bundled as files but never shown, except articles marked for the
- * internal preview in a preview build (D-145), which carry a "Draft — Pending Clinical Review" label.
+ * Learn articles: every Markdown file in src/content/learn/articles is read, and only the ones that
+ * pass the publication rules are offered (DH-SPEC-002 §5.6). Drafts and articles waiting for review
+ * are never shown, except articles marked for the internal preview in a preview build (D-145), which
+ * carry a "Draft — Pending Clinical Review" label. A normal build doesn't ship their text at all:
+ * vite-plugins/learnContentGate.js replaces each unpublished file with a stub (D-160).
  */
 import { readArticle, visibleArticles } from './catalog.js'
 
