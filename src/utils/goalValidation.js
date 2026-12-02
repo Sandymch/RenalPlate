@@ -118,7 +118,7 @@ export function validateCustomGoal(input = {}) {
     })
 }
 
-const ALLERGY_STATUSES = ['unknown', 'none_known', 'specified']
+const ALLERGY_STATUSES = ['unanswered', 'unknown', 'none_known', 'specified']
 
 const RESTRICTION_TYPES = ['limit', 'avoid']
 const RESTRICTION_SOURCES = ['care_team', 'other']
@@ -129,22 +129,34 @@ const RESTRICTION_SOURCES = ['care_team', 'other']
  */
 export function validateRestrictions(list = [], { today } = {}) {
     const errors = {}
+    const ids = new Set()
     const value = list.map((row, i) => {
         const key = (field) => `restriction-${i}-${field}`
-        const item = parseText(row?.item, LIMITS.label)
+        const id = row?.id ?? null
+        if (id !== null) {
+            if (typeof id !== 'string' || !id || ids.has(id)) errors[key('id')] = 'Reload the saved restrictions.'
+            ids.add(id)
+        }
+        if (row?.confirmed !== undefined && typeof row.confirmed !== 'boolean') {
+            errors[key('confirmed')] = 'Use a valid confirmation value.'
+        }
+        const item = parseText(typeof row?.item === 'string' ? row.item : null, LIMITS.label)
         if (!item.value) errors[key('item')] = 'Enter what is restricted.'
         else if (item.error) errors[key('item')] = item.error
         if (!RESTRICTION_TYPES.includes(row?.type)) errors[key('type')] = 'Select a type.'
         const threshold = parseNumber(row?.threshold, { ...LIMITS.threshold, optional: true })
-        if (threshold.error) errors[key('threshold')] = threshold.error
+        if (row?.threshold != null && typeof row.threshold !== 'number' && typeof row.threshold !== 'string') {
+            errors[key('threshold')] = 'Enter a valid amount.'
+        } else if (threshold.error) errors[key('threshold')] = threshold.error
         const unit = parseText(row?.unit, LIMITS.unit)
-        if (unit.error) errors[key('unit')] = unit.error
+        if (row?.unit != null && typeof row.unit !== 'string') errors[key('unit')] = 'Enter a valid unit.'
+        else if (unit.error) errors[key('unit')] = unit.error
         else if (threshold.value !== null && !unit.value) errors[key('unit')] = 'Enter a unit for the amount.'
         if (!RESTRICTION_SOURCES.includes(row?.source)) errors[key('source')] = 'Select who confirmed it.'
         const date = parseDate(row?.effectiveDate, { today, label: 'the date' })
-        if (date.error) errors[key('effectiveDate')] = date.error
+        if (typeof row?.effectiveDate !== 'string' || date.error) errors[key('effectiveDate')] = date.error ?? 'Enter a date as YYYY-MM-DD.'
         return {
-            id: row?.id ?? null,
+            id,
             item: item.value,
             type: row?.type,
             threshold: threshold.value,
@@ -158,12 +170,11 @@ export function validateRestrictions(list = [], { today } = {}) {
     return { value, errors }
 }
 
-/** D-015, D-042, D-043. `allowedCodes` = allergen category codes (plus 'other'). */
+/** D-015, D-042, D-043. Rebuild each saved entry from supported fields. */
 export function validateDietaryNeeds(input = {}, { allowedCodes = [], today } = {}) {
     const errors = {}
-    const allergies = input.allergies ?? { status: 'unknown', items: [] }
+    const allergies = input?.allergies ?? { status: 'unanswered', items: [] }
     const items = Array.isArray(allergies.items) ? allergies.items : []
-
     if (!ALLERGY_STATUSES.includes(allergies.status)) errors.allergies = 'Select an option.'
     else if (allergies.status === 'specified' && items.length === 0) {
         errors.allergies = 'Add at least one allergy, or choose another option.'
@@ -171,20 +182,28 @@ export function validateDietaryNeeds(input = {}, { allowedCodes = [], today } = 
         errors.allergies = 'Remove the listed allergies, or choose "I have food allergies".'
     }
 
-    const checkItems = (list, field) => {
-        for (const item of list) {
-            const label = String(item?.label ?? '').trim()
-            if (!label) errors[field] = 'Each item needs a name.'
-            else if (label.length > LIMITS.label) errors[field] = `Use ${LIMITS.label} characters or fewer.`
-            else if (!item.custom && !allowedCodes.includes(item.code)) errors[field] = 'Select a listed item or add your own.'
-        }
+    function labelFor(item, field) {
+        const label = typeof item?.label === 'string' ? item.label.trim() : ''
+        if (!label) errors[field] = 'Each item needs a name.'
+        else if (label.length > LIMITS.label) errors[field] = `Use ${LIMITS.label} characters or fewer.`
+        return label
     }
-    checkItems(items, 'allergies')
-    const avoidFoods = Array.isArray(input.avoidFoods) ? input.avoidFoods : []
-    checkItems(avoidFoods.map((food) => ({ ...food, custom: true })), 'avoidFoods')
-
-    const restrictions = validateRestrictions(Array.isArray(input.restrictions) ? input.restrictions : [], { today })
+    const allergens = items.map((item) => {
+        const label = labelFor(item, 'allergies')
+        const { code, custom } = item ?? {}
+        const hasCustom = item != null && Object.hasOwn(item, 'custom')
+        if ((hasCustom && typeof custom !== 'boolean') ||
+            (custom === true ? code !== 'other' : !allowedCodes.includes(code) || code === 'other')) {
+            errors.allergies = 'Select a listed item or add your own.'
+        }
+        return { code, label, ...(custom === undefined ? {} : { custom }) }
+    })
+    const avoidFoods = (Array.isArray(input?.avoidFoods) ? input.avoidFoods : [])
+        .map((food) => ({ label: labelFor(food, 'avoidFoods') }))
+    const restrictions = validateRestrictions(Array.isArray(input?.restrictions) ? input.restrictions : [], { today })
     Object.assign(errors, restrictions.errors)
-
-    return { value: { allergies: { status: allergies.status, items }, avoidFoods, restrictions: restrictions.value }, errors }
+    for (const [key, value] of [['allergies', allergies.items], ['avoidFoods', input?.avoidFoods], ['restrictions', input?.restrictions]]) {
+        if (value !== undefined && !Array.isArray(value)) errors[key] = 'Provide a valid list.'
+    }
+    return { value: { allergies: { status: allergies.status, items: allergens }, avoidFoods, restrictions: restrictions.value }, errors }
 }

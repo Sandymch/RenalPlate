@@ -23,7 +23,7 @@ export function setupItems({ profile, healthContext, dietaryNeeds, activePlanId 
         const { answered, total } = sectionCounts(key, answers)
         if (answered < total) open.add('health')
     }
-    if (!dietaryNeeds?.updatedAt) open.add('dietary')
+    if (!dietaryNeeds?.updatedAt || dietaryNeeds.allergies?.status === 'unanswered') open.add('dietary')
     if (!activePlanId) open.add('goal')
     return SETUP_ITEMS.filter((item) => open.has(item.key))
 }

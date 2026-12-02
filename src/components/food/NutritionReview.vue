@@ -20,6 +20,7 @@ const props = defineProps({
     records: { type: Array, required: true }, // saved records (all dates involved)
     plan: { type: Object, default: null },
     dietaryNeeds: { type: Object, default: null },
+    dietaryNeedsUnavailable: { type: Boolean, default: false },
     editingId: { type: String, default: null },
     reminderRules: { type: Array, default: () => [] }, // teammate's reviewed rules; sample in mock and demo
     allowSampleRules: { type: Boolean, default: false },
@@ -112,11 +113,14 @@ const articleDialog = ref(null)
 
 // ---- ingredient and allergy information (DH-SPEC-002 §4.9): what is recorded, never a check ----
 const recorded = computed(() => {
+    if (props.dietaryNeedsUnavailable) return ['Dietary needs could not be loaded right now.']
     const needs = props.dietaryNeeds
     const out = []
     const allergies = needs?.allergies
-    if (!allergies || allergies.status === 'unknown') {
+    if (!allergies || allergies.status === 'unanswered') {
         out.push('Your allergy status is not recorded yet. You can add it in My Nutrition, under Dietary Needs.')
+    } else if (allergies.status === 'unknown') {
+        out.push('You recorded that you are not sure whether you have food allergies.')
     } else if (allergies.status === 'specified') {
         out.push(`You have recorded ${plural(allergies.items.length, 'food allergy', 'food allergies')} in Dietary Needs.`)
     } else {
@@ -125,7 +129,7 @@ const recorded = computed(() => {
     const avoid = needs?.avoidFoods?.length ?? 0
     if (avoid) out.push(`You have recorded ${plural(avoid, 'food to avoid', 'foods to avoid')}.`)
     const restrictions = needs?.restrictions?.length ?? 0
-    if (restrictions) out.push(`You have recorded ${plural(restrictions, 'care team dietary restriction')}.`)
+    if (restrictions) out.push(`You have recorded ${plural(restrictions, 'dietary restriction')}.`)
     return out
 })
 

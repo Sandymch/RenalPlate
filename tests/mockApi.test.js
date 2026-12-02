@@ -37,7 +37,7 @@ test('allergen categories: 11 items (D-043)', async () => {
 
 test('dietary needs: three allergy states; unknown by default', async () => {
     const api = newApi()
-    assert.equal((await api.getDietaryNeeds()).data.allergies.status, 'unknown')
+    assert.equal((await api.getDietaryNeeds()).data.allergies.status, 'unanswered')
     await api.putDietaryNeeds({ allergies: { status: 'specified', items: [{ code: 'peanuts', label: 'Peanuts' }] }, avoidFoods: [{ label: 'Bitter melon' }] })
     assert.equal((await api.getDietaryNeeds()).data.allergies.items[0].code, 'peanuts')
     await rejects(api.putDietaryNeeds({ allergies: { status: 'specified', items: [] } }), 'VALIDATION_FAILED')

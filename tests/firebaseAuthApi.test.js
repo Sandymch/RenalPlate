@@ -118,3 +118,18 @@ test('captured goal session checks Auth identity across asynchronous token acqui
     assert.equal(session.isCurrent(), false)
     api.dispose()
 })
+
+test('dietary session observation invalidates a same-UID session and ignores profile updates', async () => {
+    const { api, select } = fixture()
+    const calls = []
+    const stop = api.subscribeToSession((uid) => calls.push(uid))
+    select({ uid: 'a', displayName: 'First' })
+    const previous = api.captureSession('a')
+    await api.setDisplayName('Updated', 'a')
+    assert.equal(previous.isCurrent(), true)
+    select({ uid: 'a', displayName: 'Next session' })
+    assert.equal(previous.isCurrent(), false)
+    assert.deepEqual(calls, [null, 'a', 'a'])
+    stop()
+    api.dispose()
+})

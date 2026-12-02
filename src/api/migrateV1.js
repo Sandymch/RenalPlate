@@ -6,6 +6,8 @@
  * from v2 but left untouched in v1; the active goal stays active (D-039).
  */
 
+import { emptyDietaryNeeds } from '../utils/dietaryNeeds.js'
+
 export const V1_KEY = 'renalplate:nutrition-goals:v1'
 export const SCHEMA_VERSION = 2
 
@@ -20,12 +22,7 @@ export function emptyStore() {
             heightCm: null, weightKg: null, age: null, sex: null,
             ckdStage: null, dialysis: null, otherConditions: null, updatedAt: null,
         },
-        dietaryNeeds: {
-            allergies: { status: 'unknown', items: [] },
-            avoidFoods: [],
-            restrictions: [],
-            updatedAt: null,
-        },
+        dietaryNeeds: emptyDietaryNeeds(),
         careTeamRecommendations: [],
         customGoal: null,
         goalPlans: [],

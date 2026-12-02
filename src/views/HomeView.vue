@@ -7,7 +7,7 @@ import TodaySnapshot from '../components/home/TodaySnapshot.vue'
 import RecentFoods from '../components/home/RecentFoods.vue'
 import CurrentGoals from '../components/home/CurrentGoals.vue'
 import SetupCard from '../components/home/SetupCard.vue'
-import { api, goals, goalApi, profileApi, foodRecords, foodRecordApi, ApiError, storage, dataMode, dataInBrowser } from '../api/index.js'
+import { api, auth, dietaryNeeds, dietaryNeedsApi, goals, goalApi, profileApi, foodRecords, foodRecordApi, ApiError, storage, dataMode, dataInBrowser } from '../api/index.js'
 import { loadHealthContext } from '../prototype/healthContext.js'
 import { loadOnboarding, updateOnboarding } from '../prototype/localProfile.js'
 import { setupItems } from '../utils/setupProgress.js'
@@ -44,13 +44,13 @@ async function load(scope = profileScope) {
     today.value = localToday()
     const isCurrent = () => !scope || scope.isCurrent()
     try {
-        if ((foodRecordApi || profileApi) && !scope?.uid) {
+        if ((foodRecordApi || profileApi || dietaryNeedsApi) && !scope?.uid) {
             loadError.value = 'Log in to view your health details.'
             return
         }
         const daily = foodRecords.listFoodRecords(foodRecordApi ? { date: today.value } : undefined)
         const recent = foodRecordApi ? foodRecords.listFoodRecords({ recentItems: 3 }) : daily
-        const readSummary = Promise.all([daily, goals.listGoalPlans(), api.getDietaryNeeds(), recent])
+        const readSummary = Promise.all([daily, goals.listGoalPlans(), dietaryNeeds.getDietaryNeeds(scope?.dietaryBinding).catch(() => null), recent])
         const [p, summary] = await Promise.all([
             (profileApi ?? api).getProfile(),
             profileApi ? readSummary.catch(() => null) : readSummary,
@@ -64,7 +64,7 @@ async function load(scope = profileScope) {
         plan.value = g?.data.items.find((x) => x.id === activePlanId) ?? null
         const healthContext = profileHealthContext(profileApi, p.data, loadHealthContext)
         setup.value = setupItems({ profile: p.data, healthContext, dietaryNeeds: d?.data, activePlanId })
-            .filter((item) => (summary || item.key === 'health') && (item.key !== 'goal' || (goalApi || (dataInBrowser && canSaveGoals(profileApi)))))
+            .filter((item) => (summary || item.key === 'health') && (item.key !== 'dietary' || d) && (item.key !== 'goal' || (goalApi || (dataInBrowser && canSaveGoals(profileApi)))))
         healthUpdatedAt.value = p.data?.updatedAt ?? null
     } catch (error) {
         if (isCurrent()) loadError.value = error instanceof ApiError ? error.message : 'Your Home summary could not be loaded.'
@@ -73,19 +73,36 @@ async function load(scope = profileScope) {
     }
 }
 
+function loadForScope(scope) {
+    profileScope = scope
+    records.value = []
+    recentRecords.value = []
+    plan.value = null
+    setup.value = []
+    healthUpdatedAt.value = null
+    void load(scope)
+}
+
 onMounted(() => {
-    if (!foodRecordApi && !profileApi) return load()
-    stopWatchingProfile = watchProfileUser(foodRecordApi ?? profileApi, (scope) => {
-        profileScope = scope
-        records.value = []
-        recentRecords.value = []
-        plan.value = null
-        setup.value = []
-        healthUpdatedAt.value = null
-        void load(scope)
-    })
+    if (dietaryNeedsApi) {
+        stopWatchingProfile = auth.subscribeToSession((uid) => {
+            const session = uid ? auth.captureSession(uid) : null
+            const scope = {
+                uid, dietaryBinding: { expectedUid: uid, session },
+                isCurrent: () => profileScope === scope && (!session || session.isCurrent()),
+            }
+            loadForScope(scope)
+        })
+    } else if (foodRecordApi || profileApi) {
+        stopWatchingProfile = watchProfileUser(foodRecordApi ?? profileApi, loadForScope)
+    } else {
+        void load()
+    }
 })
-onUnmounted(() => stopWatchingProfile?.())
+onUnmounted(() => {
+    profileScope = null
+    stopWatchingProfile?.()
+})
 
 // Make RenalPlate yours (DH-ACC-002 §13): personal mode only, until dismissed
 const setup = ref([])
