@@ -87,14 +87,38 @@ test('bundled article files are readable, and none is published before review', 
     assert.deepEqual(visibleArticles(all), [], 'nothing is visible without preview')
 })
 
-test('internal preview: only the protein serving article, and only in a preview build (D-145)', () => {
+// the six-topic article pack (D-158): three articles per topic, in the pack's order
+const PACK = {
+    'getting-to-know-ckd': ['RP01', 'RP02', 'EDU-CKD-001'],
+    'understanding-nutrients': ['RP03', 'RP04', 'RP09'],
+    'food-portions-exchanges': ['EDU-PORTION-001', 'EDU-PORTION-002', 'EDU-PORTION-003'],
+    'everyday-food-decisions': ['RP07', 'EDU-FOOD-001', 'RP08'],
+    'records-and-goals': ['RP05', 'RP06', 'EDU-LOG-001'],
+    'living-with-care-plan': ['RP10', 'EDU-CARE-001', 'EDU-CARE-002'],
+}
+
+test('internal preview: the 18 pack articles, three per topic in order, only in a preview build (D-145, D-158)', () => {
     const all = bundled()
-    assert.deepEqual(visibleArticles(all, { preview: true }).map((a) => a.id), ['protein-food-serving'])
+    const visible = visibleArticles(all, { preview: true })
+    assert.deepEqual(topicGroups(visible).map((g) => g.articles.map((a) => a.ref)), Object.values(PACK))
+    for (const a of visible) {
+        assert.deepEqual(contentProblems(a), [], a.id)
+        assert.equal(a.status, 'pending-review', a.id)
+        assert.ok(isPreviewable(a), a.id)
+        assert.deepEqual(a.blocks.filter((b) => b.type === 'h2').map((b) => b.text), ['Quick Answer', 'Understand More'], `${a.id}: the pack's two sections`)
+        // the card preview is the start of the quick answer
+        assert.ok(a.blocks[1].inlines[0].value.startsWith(a.summary), `${a.id}: summary is the quick answer's first sentence`)
+        // every article shows either the serving cards or two small drawings with a sentence
+        assert.ok(a.cards?.length || (a.sketch?.length === 2 && a.sketchCaption), `${a.id}: illustration`)
+        assert.ok(a.sources.length >= 1 && a.sources.every((s) => s.verified === false))
+    }
+    // the older outlines stay unpublished drafts
+    assert.deepEqual(all.filter((a) => !a.ref).map((a) => a.status).filter((s) => s !== 'draft'), [])
+
     const p = all.find((a) => a.id === 'protein-food-serving')
-    assert.deepEqual(contentProblems(p), [])
-    assert.equal(p.topic, 'food-portions-exchanges')
-    assert.ok(p.blocks[1].inlines[0].value.startsWith('Taiwan’s food exchange table uses about 7 g of protein'))
-    // the five cards exactly as specified (LEARN-HUB-001 table)
+    assert.equal(p.ref, 'EDU-PORTION-001')
+    assert.ok(p.blocks[1].inlines[0].value.startsWith('Taiwan’s exchange table estimates about 7 g of protein'))
+    // the five cards exactly as specified (LEARN-HUB-001 table, unchanged in the pack)
     assert.deepEqual(p.cards.map((c) => [c.name, c.weight, c.protein, c.energy]), [
         ['Egg', '55 g', 'About 7 g', 'About 75 kcal'],
         ['Traditional tofu', '80 g', 'About 7 g', 'About 75 kcal'],
@@ -109,6 +133,25 @@ test('internal preview: only the protein serving article, and only in a preview 
     assert.equal(isPreviewable({ ...p, status: 'draft' }), false)
     assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], weight: '' }] }), false)
     assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], illustration: 'cake' }] }), false)
+})
+
+test('pack fields: ref, order, drawings and internal briefs are checked (D-158)', () => {
+    const a = bundled().find((x) => x.id === 'recorded-totals')
+    assert.deepEqual(contentProblems(a), [])
+    // an internal brief has no public link; every other source still needs one
+    assert.ok(a.sources.every((s) => s.internal === true && s.url === undefined))
+    assert.ok(contentProblems({ ...a, sources: [{ ...a.sources[0], internal: false }] }).some((x) => x.includes('real http(s) link')))
+    assert.ok(contentProblems({ ...a, sources: [{ ...a.sources[0], url: 'https://example.org/x' }] }).some((x) => x.includes('placeholder')))
+    assert.ok(contentProblems({ ...a, sources: [{ ...a.sources[0], updated: '2026' }] }).some((x) => x.startsWith('source 1: updated')))
+    assert.ok(contentProblems({ ...a, ref: 'rp05' }).some((x) => x.startsWith('ref')))
+    assert.ok(contentProblems({ ...a, order: '0' }).some((x) => x.startsWith('order')))
+    assert.ok(contentProblems({ ...a, sketch: ['note'] }).some((x) => x.startsWith('sketch:')))
+    assert.ok(contentProblems({ ...a, sketch: ['note', 'cake'] }).some((x) => x.startsWith('sketch:')))
+    assert.ok(contentProblems({ ...a, sketchCaption: '' }).some((x) => x.startsWith('sketchCaption')))
+    // order decides the place within a topic; the same ref twice is left out
+    const b = { ...a, id: 'b', fileId: 'b', ref: 'RP99', order: '1', title: 'Z' }
+    assert.deepEqual(visibleArticles([{ ...a, order: '2' }, b], { preview: true }).map((x) => x.id), ['b', 'recorded-totals'])
+    assert.deepEqual(visibleArticles([a, { ...b, ref: 'RP05' }], { preview: true }), [])
 })
 
 test('a link whose address has brackets is read whole', () => {

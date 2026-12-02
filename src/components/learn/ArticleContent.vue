@@ -2,11 +2,13 @@
 import { computed } from 'vue'
 import MarkdownBody from './MarkdownBody.vue'
 import ServingCards from './ServingCards.vue'
+import ArticleSketch from './ArticleSketch.vue'
 import { TOPICS, reviewLines, isDraftPreview } from '../../services/learn/index.js'
 import { formatDate } from '../../utils/format.js'
 
 /**
- * One Learn article (DH-SPEC-002 §5.3 to §5.5): title, summary, body, sources, review records.
+ * One Learn article (DH-SPEC-002 §5.3 to §5.5): title, body, sources, review records. The summary is
+ * the preview on cards (the quick answer's first sentence, D-158), so it isn't repeated here.
  * Used by the article page and by the dialog that opens from Food Review, so both read the same.
  * Shows only what the article file records: no source, date or review is ever filled in here.
  */
@@ -21,7 +23,7 @@ const reviews = computed(() => reviewLines(props.article))
 const sub = computed(() => `h${props.level + 1}`)
 const draft = computed(() => isDraftPreview(props.article))
 
-// order: Quick answer, then the serving cards (if any), then the rest (LEARN-HUB-001)
+// order: Quick answer, then the serving cards or the small drawings (if any), then the rest (LEARN-HUB-001, D-158)
 const split = computed(() => {
     const blocks = props.article.blocks ?? []
     const next = blocks.findIndex((b, i) => i > 0 && b.type === 'h2')
@@ -37,11 +39,11 @@ const split = computed(() => {
                 <component :is="`h${level}`" :id="titleId" class="article__title">{{ article.title }}</component>
                 <span v-if="draft" class="draft-badge">Draft — Pending Clinical Review</span>
             </div>
-            <p class="article__summary">{{ article.summary }}</p>
         </header>
 
         <MarkdownBody :blocks="split[0]" :heading-level="level + 1" />
         <ServingCards v-if="article.cards?.length" :cards="article.cards" :note="article.cardsNote ?? ''" :heading-level="level + 1" />
+        <ArticleSketch v-else-if="article.sketch?.length" :names="article.sketch" :caption="article.sketchCaption" :tone="article.sketchTone ?? 'sand'" />
         <MarkdownBody v-if="split[1].length" :blocks="split[1]" :heading-level="level + 1" />
 
         <p class="article__applies">
@@ -53,9 +55,10 @@ const split = computed(() => {
             <component :is="sub" :id="`${titleId}-sources`" class="article__meta-title">Trusted Sources</component>
             <ul class="sources">
                 <li v-for="(s, n) in article.sources" :key="n">
-                    <a :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}<span class="sr-only"> (opens in a new tab)</span></a>
+                    <a v-if="s.url" :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}<span class="sr-only"> (opens in a new tab)</span></a>
+                    <span v-else class="sources__title">{{ s.title }}</span>
                     <span class="sources__detail">
-                        {{ s.organisation }}<template v-if="s.section"> · {{ s.section }}</template><template v-if="s.published"> · {{ formatDate(s.published) }}</template>
+                        {{ s.organisation }}<template v-if="s.internal"> · internal product brief</template><template v-if="s.section"> · {{ s.section }}</template><template v-if="s.version"> · {{ s.version }}</template><template v-if="s.published"> · Published {{ formatDate(s.published) }}</template><template v-if="s.updated"> · Updated {{ formatDate(s.updated) }}</template>
                     </span>
                     <span v-if="s.note" class="sources__note">{{ s.note }}</span>
                 </li>
@@ -116,13 +119,6 @@ const split = computed(() => {
     overflow-wrap: anywhere;
 }
 
-.article__summary {
-    max-width: 42rem;
-    margin: 0;
-    color: var(--rp-text);
-    font-size: 1.0625rem;
-}
-
 .article__applies {
     display: flex;
     gap: 0.5rem;
@@ -168,6 +164,10 @@ const split = computed(() => {
     color: var(--rp-lavender-strong);
     font-weight: 600;
     overflow-wrap: anywhere;
+}
+
+.sources__title {
+    font-weight: 600;
 }
 
 .sources__detail,

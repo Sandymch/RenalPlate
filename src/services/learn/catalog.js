@@ -25,6 +25,9 @@ export const TOPICS = Object.freeze([
 
 /** Food illustrations a serving card may use (components/learn/FoodIllustration.vue). */
 export const ILLUSTRATIONS = Object.freeze(['egg', 'traditional-tofu', 'soft-tofu', 'fish-fillet', 'chicken-breast'])
+
+/** Small drawings an article may show after its quick answer, two at a time (components/learn/ArticleSketch.vue, D-158). */
+export const SKETCHES = Object.freeze(['kidney', 'report', 'plan', 'question', 'bento', 'bowl', 'egg', 'cup', 'tofu', 'scale', 'fish', 'pan', 'pack', 'sauce', 'note', 'bars', 'sun'])
 const TOPIC_KEYS = TOPICS.map((t) => t.key)
 
 // wording that would read as a promise about someone's health; articles explain, they don't approve foods
@@ -35,6 +38,10 @@ const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
 // a real, checkable address: http(s), and not a placeholder from the template
 const isRealUrl = (u) => typeof u === 'string' && /^https?:\/\/\S+$/.test(u) && !/\/\/(www\.)?example\.(org|com|net)\b/i.test(u)
 const reviewDone = (r) => r?.status === 'done' && isDate(r?.date)
+// the article pack's own id (RP01, EDU-CKD-001): the stable key the content team uses (D-158)
+const isRef = (r) => typeof r === 'string' && /^[A-Z0-9]+(-[A-Z0-9]+)*$/.test(r)
+// position within its topic: 1, 2, 3 …
+const orderOf = (a) => (/^[1-9]\d*$/.test(String(a?.order ?? '')) ? Number(a.order) : Infinity)
 
 /** Reads one article file. Never throws: a file that can't be read comes back with problems. */
 export function readArticle(source, fileId = null) {
@@ -75,11 +82,20 @@ export function contentProblems(article) {
     if (!TOPIC_KEYS.includes(a.topic)) problems.push(`topic: one of ${TOPIC_KEYS.join(', ')}`)
     if (!STATUSES.includes(a.status)) problems.push(`status: one of ${STATUSES.join(', ')}`)
     if (!isDate(a.updated)) problems.push('updated: YYYY-MM-DD')
+    if (a.ref != null && !isRef(a.ref)) problems.push('ref: the pack id in capitals, e.g. RP01 or EDU-CKD-001')
+    if (a.order != null && orderOf(a) === Infinity) problems.push('order: 1, 2, 3 …')
+    if (a.sketch != null) {
+        if (!Array.isArray(a.sketch) || a.sketch.length !== 2 || !a.sketch.every((k) => SKETCHES.includes(k)))
+            problems.push(`sketch: two of ${SKETCHES.join(', ')}`)
+        if (!isText(a.sketchCaption)) problems.push('sketchCaption: one sentence under the drawing')
+    }
     if (!a.sources?.length) problems.push('sources: at least one')
     a.sources?.forEach((s, n) => {
         if (!isText(s?.organisation) || !isText(s?.title)) problems.push(`source ${n + 1}: organisation and title`)
-        if (!isRealUrl(s?.url)) problems.push(`source ${n + 1}: a real http(s) link (no placeholder)`)
+        // an internal brief (internal: true) has no public address; every other source needs a real link
+        if (s?.internal === true ? s?.url != null && !isRealUrl(s.url) : !isRealUrl(s?.url)) problems.push(`source ${n + 1}: a real http(s) link (no placeholder)`)
         if (s?.published != null && !isDate(s.published)) problems.push(`source ${n + 1}: published must be YYYY-MM-DD or blank`)
+        if (s?.updated != null && !isDate(s.updated)) problems.push(`source ${n + 1}: updated must be YYYY-MM-DD or blank`)
     })
     if (a.review?.clinical?.disclose === true && !isText(a.review?.clinical?.designation)) problems.push('review.clinical: designation is needed to disclose it')
     if (a.blocks?.[0]?.type !== 'h2' || a.blocks[0].text.toLowerCase() !== 'quick answer') problems.push('body: start with "## Quick answer"')
@@ -123,13 +139,14 @@ export const isPreviewable = (article) =>
 
 export const isDraftPreview = (article) => !isPublished(article)
 
-/** Articles people can open: published ones, plus preview articles when preview is on. Duplicated ids are all left out. */
+/** Articles people can open: published ones, plus preview articles when preview is on, in topic order then `order`. Duplicated ids or refs are all left out. */
 export function visibleArticles(articles, { preview = false } = {}) {
     const ok = articles.filter((a) => isPublished(a) || (preview && isPreviewable(a)))
     const ids = ok.map((a) => a.id)
+    const refs = ok.map((a) => a.ref).filter(Boolean)
     return ok
-        .filter((a) => ids.indexOf(a.id) === ids.lastIndexOf(a.id))
-        .sort((x, y) => TOPIC_KEYS.indexOf(x.topic) - TOPIC_KEYS.indexOf(y.topic) || x.title.localeCompare(y.title))
+        .filter((a) => ids.indexOf(a.id) === ids.lastIndexOf(a.id) && (!a.ref || refs.indexOf(a.ref) === refs.lastIndexOf(a.ref)))
+        .sort((x, y) => TOPIC_KEYS.indexOf(x.topic) - TOPIC_KEYS.indexOf(y.topic) || orderOf(x) - orderOf(y) || x.title.localeCompare(y.title))
 }
 
 export const publishedArticles = (articles) => visibleArticles(articles)
