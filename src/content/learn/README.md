@@ -67,7 +67,7 @@ cards:
 ## Review notes
 
 Reviewer notes and source readability ratings are internal: they live in `REVIEW-NOTES.md`, which the
-app never reads, not in the article files (every article file is bundled into the app).
+app never reads, not in the article files (a preview build ships every article file whole, D-160).
 
 ## Internal preview (D-145)
 
