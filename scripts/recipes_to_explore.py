@@ -18,7 +18,7 @@ Usage:  pip install openpyxl
         [--require-calculation]   (refuse source-published nutrition; every recipe must be calculated)
 Exit code 1 when any row has format errors (so --check can be used before handing a file over).
 """
-import argparse, json, re, sys
+import argparse, json, math, re, sys
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
@@ -37,14 +37,18 @@ ORIGINS = ['team-authored', 'adapted-from', 'reference-only']
 BASES = ['calculated', 'source-published']
 BANNED = re.compile(r'kidney[- ]?(friendly|safe)|ckd[- ]?(approved|friendly|safe)|renal diet|\bsafe\b|recommended|suitable for|allergy[- ]?safe'
                     r'|healthy for you|good for your|\b(low|high)[- ](protein|sodium|salt|potassium|phosphorus|sugar|fat|carb)', re.I)
-# per-serving nutrient columns -> app field, rounding step, tolerance for the calculation check
+# per-serving nutrient columns -> app field, rounding step, tolerance for the calculation check.
+# Every nutrient is checked (D-159): a value stated for a calculated recipe must be backed by the
+# ingredient rows; otherwise it has to stay blank (unknown), and the recipe is rejected until then.
 NUTRIENTS = {
     'energy_kcal': ('energyKcal', '1', 1.0), 'protein_g': ('proteinG', '0.1', 0.15),
     'sodium_mg': ('sodiumMg', '1', 1.0), 'carbohydrate_g': ('carbohydratesG', '0.1', 0.15),
     'total_sugars_g': ('totalSugarsG', '0.1', 0.15), 'saturated_fat_g': ('saturatedFatG', '0.1', 0.15),
-    'added_sugars_g': ('addedSugarsG', '0.1', None), 'trans_fat_g': ('transFatG', '0.1', None),
-    'potassium_mg': ('potassiumMg', '1', None), 'phosphorus_mg': ('phosphorusMg', '1', None),
+    'added_sugars_g': ('addedSugarsG', '0.1', 0.15), 'trans_fat_g': ('transFatG', '0.1', 0.15),
+    'potassium_mg': ('potassiumMg', '1', 1.0), 'phosphorus_mg': ('phosphorusMg', '1', 1.0),
 }
+# recipe units whose grams can be checked against quantity_g in the calculation sheet
+GRAMS_PER_UNIT = {'g': 1.0, 'kg': 1000.0}
 REQUIRED_TEXT = ['recipe_id', 'english_name', 'category', 'serving_description', 'ingredients', 'steps',
                  'nutrition_basis', 'nutrition_method', 'recipe_origin', 'reuse_permission', 'evidence_status', 'research_date']
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -60,14 +64,15 @@ def text(v):
 
 
 def number(v):
-    """'' -> None (unknown). A real number -> float. Anything else (n/a, ~5, 5g) -> ValueError."""
+    """'' -> None (unknown). A real, finite number -> float. Anything else (n/a, ~5, 5g, nan, inf) -> ValueError."""
     if v is None or text(v) == '':
         return None
     if isinstance(v, bool):
         raise ValueError
-    if isinstance(v, (int, float)):
-        return float(v)
-    return float(text(v))  # raises on '~5', 'n/a', '5 g'
+    x = float(v) if isinstance(v, (int, float)) else float(text(v))  # raises on '~5', 'n/a', '5 g'
+    if not math.isfinite(x):  # float() accepts 'nan' and 'inf'; neither is a measurement (D-159)
+        raise ValueError
+    return x
 
 
 def rounded(x, step):
@@ -142,7 +147,18 @@ def parse_allergens(row, errors):
     return [k for k in keys if k in ALLERGENS]
 
 
-def check_calculation(rid, row, calc, errors, servings):
+def same_name(a):
+    return re.sub(r'\s+', ' ', str(a or '')).strip().casefold()
+
+
+def grams(v):
+    try:
+        return number(v)
+    except ValueError:
+        return None
+
+
+def check_calculation(rid, row, calc, errors, servings, ingredients):
     mine = [c for c in calc if text(c.get('recipe_id')) == rid]
     if not mine:
         errors.append('nutrition_basis is calculated but there are no "Ingredient calculation" rows for this recipe')
@@ -152,9 +168,34 @@ def check_calculation(rid, row, calc, errors, servings):
             errors.append(f'Ingredient calculation row {c["_row"]}: database_item_code or database_item_name is required')
         if text(c.get('raw_or_cooked')).lower() not in ('raw', 'cooked', 'as sold'):
             errors.append(f'Ingredient calculation row {c["_row"]}: raw_or_cooked must be raw, cooked or as sold')
+        g = grams(c.get('quantity_g'))
+        if g is None or g <= 0:
+            errors.append(f'Ingredient calculation row {c["_row"]}: quantity_g must be a number above 0 ({text(c.get("quantity_g"))!r})')
+        for col in NUTRIENTS:
+            v = grams(c.get(col))
+            if v is not None and v < 0:
+                errors.append(f'Ingredient calculation row {c["_row"]}: {col} cannot be negative')
+    # the calculation rows must be the recipe's own ingredients, one row each (D-159)
+    listed = sorted(same_name(i['name']) for i in ingredients)
+    rows = sorted(same_name(c.get('ingredient')) for c in mine)
+    if listed != rows:
+        missing = sorted(n for n in set(listed) if listed.count(n) > rows.count(n))
+        extra = sorted(n for n in set(rows) if rows.count(n) > listed.count(n))
+        errors.append('Ingredient calculation rows do not match the recipe ingredients'
+                      + (f'; not calculated: {", ".join(missing)}' if missing else '')
+                      + (f'; not in the recipe: {", ".join(extra)}' if extra else ''))
+    else:
+        # where the recipe gives a weight, the calculation must use that weight
+        for i in ingredients:
+            per = GRAMS_PER_UNIT.get(i['unit'].strip().lower())
+            q = grams(i['quantity'])
+            if per is None or q is None:
+                continue
+            for c in mine:
+                g = grams(c.get('quantity_g'))
+                if same_name(c.get('ingredient')) == same_name(i['name']) and g is not None and abs(g - q * per) > 0.01:
+                    errors.append(f'{i["name"]}: the recipe lists {q:g} {i["unit"]} but the calculation uses {g:g} g')
     for col, (_, step, tol) in NUTRIENTS.items():
-        if tol is None:
-            continue
         try:
             stated = number(row.get(col))
             parts = [number(c.get(col)) for c in mine]
@@ -164,7 +205,7 @@ def check_calculation(rid, row, calc, errors, servings):
         if stated is None:
             continue
         if any(p is None for p in parts):
-            errors.append(f'{col}: stated per serving, but some ingredient rows are blank for it')
+            errors.append(f'{col}: stated per serving, but the ingredient rows do not all give it; leave it blank (unknown) or add the values')
             continue
         expected = rounded(sum(parts) / servings, step)
         if abs(expected - stated) > tol + 1e-9:
@@ -214,7 +255,7 @@ def validate(row, calc, require_calculation):
         if not URL.match(text(row.get('nutrition_database_url'))):
             errors.append('nutrition_database_url (http/https) is required for calculated nutrition')
         if servings:
-            check_calculation(rid, row, calc, errors, servings)
+            check_calculation(rid, row, calc, errors, servings, parse_ingredients(row.get('ingredients') or '', []))
     if basis == 'source-published':
         if require_calculation:
             errors.append('this import requires calculated nutrition (source-published refused by --require-calculation)')

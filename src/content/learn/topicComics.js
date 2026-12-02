@@ -5,6 +5,7 @@
  * images), no layout code. Only Topic 03 exists while the pilot is reviewed.
  */
 import { learnPreview } from '../../services/learn/index.js'
+import { isComicShown } from './comicGate.js'
 
 const manifests = import.meta.glob('../../assets/learning/comics/topic-*/manifest.json', { eager: true, import: 'default' })
 const images = import.meta.glob('../../assets/learning/comics/topic-*/*.{png,jpg,jpeg,webp,svg}', { eager: true, import: 'default' })
@@ -16,7 +17,7 @@ export function topicComic(topicKey) {
     const entry = Object.entries(manifests).find(([, m]) => m.topicId === topicKey)
     if (!entry) return null
     const [path, comic] = entry
-    if (comic.reviewStatus !== 'approved' && !learnPreview) return null
+    if (!isComicShown(comic, { preview: learnPreview })) return null
     const folder = folderOf(path)
     const own = Object.fromEntries(
         Object.entries(images)

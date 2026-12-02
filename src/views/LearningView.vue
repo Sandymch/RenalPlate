@@ -4,7 +4,8 @@ import LearningComicIntro from '../components/learn/LearningComicIntro.vue'
 import ModuleIcon from '../components/learn/ModuleIcon.vue'
 import FoodIllustration from '../components/learn/FoodIllustration.vue'
 import introComic from '../assets/learning/comics/intro/manifest.json'
-import { TOPICS, findArticle, findTopic, isDraftPreview } from '../services/learn/index.js'
+import { TOPICS, findArticle, findTopic, isDraftPreview, learnPreview } from '../services/learn/index.js'
+import { isComicShown } from '../content/learn/comicGate.js'
 
 /**
  * Learning Hub (LEARN-HUB-001 D-145, comic UX-COMIC-001 D-146, layout from Lenina's mockup 2 D-147).
@@ -12,6 +13,9 @@ import { TOPICS, findArticle, findTopic, isDraftPreview } from '../services/lear
  * The page title and a short line, a three-panel comic introduction, then the six knowledge
  * modules. Every module opens its own page, which lists its articles or says the topic is still
  * being prepared. Free browsing only: no quizzes, scores or required order.
+ *
+ * The comic follows the same rule as the topic comics (D-159): normal builds show it only once its
+ * manifest is approved; preview builds show it as a draft.
  *
  * "Start here" (D-148): one featured article right after the comic, so a finished article is one
  * click away. Shown only when that article can be opened in this build (published, or the
@@ -22,6 +26,7 @@ const featured = findArticle(FEATURED_ID)
 const featuredTopic = featured ? findTopic(featured.topic) : null
 const featuredArt = featured?.cards?.[0]?.illustration ?? null
 const skipTarget = featured ? 'learn-start' : 'learn-modules'
+const showComic = isComicShown(introComic, { preview: learnPreview })
 const TILE = {
     'getting-to-know-ckd': '#fde8e4',
     'understanding-nutrients': '#e4f3e7',
@@ -47,7 +52,7 @@ const introImages = Object.fromEntries(
                 <p class="learn__intro">Simple, practical guides to help you make everyday food and nutrition choices with CKD, at your own pace.</p>
             </header>
 
-            <LearningComicIntro :comic="introComic" :images="introImages" :target-id="skipTarget" />
+            <LearningComicIntro v-if="showComic" :comic="introComic" :images="introImages" :target-id="skipTarget" />
 
             <section v-if="featured" class="learn__section" aria-labelledby="learn-start">
                 <h2 id="learn-start" class="learn__section-title" tabindex="-1">Start here</h2>

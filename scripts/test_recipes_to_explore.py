@@ -85,6 +85,55 @@ class RecipeImporter(unittest.TestCase):
             self.assertTrue(any('quantity | unit' in e for e in outcome(t, ingredients='300 g cabbage')['errors']))
             self.assertIsNone(outcome(t, allergens=None, allergen_check_note=None)['item']['allergens'])
 
+    def test_not_a_number_and_infinity_are_rejected(self):  # D-159, PR review P2
+        with tempfile.TemporaryDirectory() as t:
+            for bad in ('nan', 'NaN', 'inf', '-inf', 'Infinity', float('nan'), float('inf')):
+                r = outcome(t, energy_kcal=bad)
+                self.assertTrue(r['errors'], bad)
+                self.assertIsNone(r['item'], bad)
+            self.assertTrue(any('servings_produced' in e for e in outcome(t, servings_produced='inf')['errors']))
+            self.assertTrue(any('quantity must be a number above 0' in e for e in outcome(t, ingredients='nan | g | Cabbage |')['errors']))
+            rows = [(ROWS[0][0], 'nan', *ROWS[0][2:]), *ROWS[1:]]
+            self.assertTrue(any('quantity_g must be a number above 0' in e for e in imp.run(book(t, [BASE], calc=rows))[0]['errors']))
+
+    def test_calculation_rows_must_be_the_recipes_own_ingredients(self):  # D-159, PR review P2
+        with tempfile.TemporaryDirectory() as t:
+            # negative grams in the calculation sheet
+            neg = [(a, -g, *rest) for a, g, *rest in ROWS]
+            self.assertTrue(any('quantity_g must be a number above 0' in e for e in imp.run(book(t, [BASE], calc=neg))[0]['errors']))
+            # the recipe lists only salt, the sheet still has four ingredients
+            r = imp.run(book(t, [{**BASE, 'ingredients': '1 | g | Salt |'}]))[0]
+            self.assertTrue(any('not in the recipe: cabbage, canola oil, garlic' in e for e in r['errors']))
+            self.assertIsNone(r['item'])
+            # an ingredient missing from the sheet
+            r = imp.run(book(t, [BASE], calc=ROWS[:3]))[0]
+            self.assertTrue(any('not calculated: salt' in e for e in r['errors']))
+            # the weight in the recipe and the weight in the calculation must agree
+            r = outcome(t, ingredients='250 | g | Cabbage | cut\n6 | g | Garlic\n13 | g | Canola oil |\n1 | g | Salt |')
+            self.assertTrue(any('lists 250 g but the calculation uses 300 g' in e for e in r['errors']))
+            # names match regardless of case and spacing
+            self.assertEqual(outcome(t, ingredients='300 | g | cabbage | cut\n6 | g |  Garlic \n13 | g | Canola  oil |\n1 | g | SALT |')['errors'], [])
+            # a negative nutrient in a calculation row
+            bad = [(*ROWS[0][:5], -69, *ROWS[0][6:]), *ROWS[1:]]
+            self.assertTrue(any('energy_kcal cannot be negative' in e for e in imp.run(book(t, [BASE], calc=bad))[0]['errors']))
+
+    def test_every_stated_nutrient_needs_calculation_rows(self):  # D-159, PR review P2
+        global COLS
+        saved = COLS
+        COLS = COLS + ['potassium_mg', 'phosphorus_mg', 'added_sugars_g', 'trans_fat_g']
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                for col in ('potassium_mg', 'phosphorus_mg', 'added_sugars_g', 'trans_fat_g'):
+                    r = outcome(t, **{col: 50})
+                    self.assertTrue(any(e.startswith(f'{col}: stated per serving, but the ingredient rows do not all give it') for e in r['errors']), col)
+                    self.assertIsNone(r['item'], col)
+                # left blank, it stays unknown and the recipe still imports
+                r = outcome(t)
+                self.assertEqual(r['errors'], [])
+                self.assertNotIn('phosphorusMg', {k: v for k, v in r['item']['nutrients'].items() if v is not None})
+        finally:
+            COLS = saved
+
 
 if __name__ == '__main__':
     unittest.main()

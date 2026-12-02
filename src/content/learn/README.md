@@ -1,8 +1,9 @@
 # Learn articles (DH-SPEC-002 §5; D-144)
 
 One Markdown file per article in `articles/`, named after its `id` (`understanding-protein.md`).
-Every file is bundled, but **only articles that pass the publication rules appear in the app**
-(`src/services/learn/catalog.js`). Drafts and articles waiting for review never show, in any mode.
+**Only articles that pass the publication rules appear in the app** (`src/services/learn/catalog.js`).
+Drafts and articles waiting for review never show, in any mode, and a normal build doesn't even ship
+their text: only `status: published` files go into it whole (`vite-plugins/learnContentGate.js`, D-160).
 
 ## Front matter
 
@@ -54,8 +55,8 @@ An article with `preview: true` and `status: pending-review` appears, labelled
 "Draft — Pending Clinical Review", only on the local dev server (`npm run dev`) or in a build made
 with `VITE_LEARN_PREVIEW=true`. Normal builds never show it. Its content must still pass every
 check except the review and `verified` fields. Preview articles never get a "Learn more" link.
-Note: every article file is bundled into the app, so draft text is in the built files even when
-it isn't shown. Don't put anything in a draft you wouldn't want seen.
+A normal build ships an unpublished article only as its id and `status: draft`; a preview build
+ships every file whole, so treat a preview build as internal (D-160).
 
 ## Body
 
