@@ -204,7 +204,10 @@ export default { props: ['items'], render() { return h('button', {
         '../../services/explore/index.js': moduleUrl('export const findExploreItem = () => null;'),
         '../ui/GlassCard.vue': glass,
         './FoodItemsEditor.vue': editor,
-        './NutritionReview.vue': await componentUrl('../src/components/food/NutritionReview.vue'),
+        './NutritionReview.vue': await componentUrl('../src/components/food/NutritionReview.vue', {
+            // Learn articles are read with import.meta.glob, which only Vite provides
+            '../../services/learn/index.js': moduleUrl('export const learnArticles = []; export const articleForReminder = () => null;'),
+        }),
     }))
     const { root, unmount } = mount(Flow, { date: '2026-11-29' })
     try {

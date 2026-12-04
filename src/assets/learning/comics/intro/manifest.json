@@ -1,0 +1,46 @@
+{
+  "comicId": "COMIC-HUB-001",
+  "handoff": "UX-COMIC-001 v0.1, layout from Lenina's Learning mockup 2 (29 Nov)",
+  "placement": "Learning Hub landing page, between the page heading and \"Explore by topic\"",
+  "artworkStatus": "interim concept art supplied by Lenina (29 Nov 2026); production artwork, provenance and rights to be confirmed",
+  "captionStatus": "speech text from Lenina's mockup 2 (29 Nov); product owner approval pending",
+  "reviewStatus": "pending",
+  "reviewNote": "Shown only in preview builds until Lenina approves the comic and the artwork rights are confirmed; then set reviewStatus to \"approved\" (D-159).",
+  "clinicalBoundary": "General, non-prescriptive invitation to learn. No food safety claims, no shared restriction for all CKD, no personal targets, characters are not clinicians. Anything more needs evidence linkage and clinical review.",
+  "intro": "Everyday food, clearer understanding.",
+  "panels": [
+    {
+      "id": "COMIC-HUB-001-P1",
+      "scene": "A familiar question: the black cat looks at an ordinary meal, thoughtful rather than frightened.",
+      "caption": "I want to take better care of my kidneys… but sometimes it's hard to know what to eat and why.",
+      "file": "COMIC-HUB-001-P1.webp",
+      "alt": "A black cat looks puzzled, thinking about fish, rice and broccoli.",
+      "author": "RenalPlate creative workflow (to confirm)",
+      "provenance": "Concept art supplied by Lenina on 29 Nov 2026 as learning_comic_01.png; saved as WebP without trimming. Generation method to be recorded.",
+      "rights": "to confirm before public release",
+      "reviewStatus": "interim concept art; product owner approval pending"
+    },
+    {
+      "id": "COMIC-HUB-001-P2",
+      "scene": "What you can explore: the cat and the two kidney companions discover a guide with icons for nutrients, food portions, food labels and records.",
+      "caption": "Learn about kidney health, key nutrients, food portions, everyday food choices, and your records and goals.",
+      "file": "COMIC-HUB-001-P2.webp",
+      "alt": "Two kidney characters point to a checklist with pictures of kidneys, broccoli, rice, a shopping cart and a clipboard.",
+      "author": "RenalPlate creative workflow (to confirm)",
+      "provenance": "Concept art supplied by Lenina on 29 Nov 2026 as learning_comic_02.png; saved as WebP without trimming. Generation method to be recorded.",
+      "rights": "to confirm before public release",
+      "reviewStatus": "interim concept art; product owner approval pending"
+    },
+    {
+      "id": "COMIC-HUB-001-P3",
+      "scene": "A gentle invitation: the cat comfortably reads a guide or uses RenalPlate.",
+      "caption": "Let's explore short, trustworthy articles together, at your own pace!",
+      "file": "COMIC-HUB-001-P3.webp",
+      "alt": "The black cat smiles while holding a tablet that shows the RenalPlate logo.",
+      "author": "RenalPlate creative workflow (to confirm)",
+      "provenance": "Concept art supplied by Lenina on 29 Nov 2026 as learning_comic_03.png; saved as WebP without trimming. Generation method to be recorded.",
+      "rights": "to confirm before public release",
+      "reviewStatus": "interim concept art; product owner approval pending"
+    }
+  ]
+}

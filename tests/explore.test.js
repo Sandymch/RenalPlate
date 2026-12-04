@@ -152,3 +152,63 @@ test('typing own values stops recalculation', () => {
     applyServings(d)
     assert.equal(d.energyKcal, '400')
 })
+
+import { nutritionTags, nutrientRows, allergenDeclaration, allergenText } from '../src/utils/nutritionInsights.js'
+import { visibleHealthConsiderations, ALLERGENS } from '../src/services/explore/catalog.js'
+
+test('nutrition tags: availability order, max 3, zero kept, missing never 0 (UX-REC-TAGS-001)', () => {
+    const t = nutritionTags({ nutrients: { sodiumMg: 1380, carbohydratesG: 28.25, saturatedFatG: 0, totalSugarsG: 9, potassiumMg: null } })
+    assert.deepEqual(t.tags.map((x) => x.text), ['Carbs · 28.3 g', 'Sodium · 1,380 mg', 'Sat. fat · 0 g'])
+    assert.equal(t.moreCount, 1)
+    assert.equal(t.tags[0].label, 'Carbohydrates 28.3 g per serving')
+    assert.deepEqual(nutritionTags({ nutrients: {} }).tags, [])
+    assert.ok(!JSON.stringify(nutritionTags({ nutrients: { potassiumMg: null } })).includes('Potassium'))
+})
+
+test('full table: extras only when known; sodium, potassium, phosphorus always', () => {
+    const rows = nutrientRows({ nutrients: { totalSugarsG: 3, addedSugarsG: 0, phosphorusMg: 160 } })
+    assert.deepEqual(rows.map((r) => [r.label, r.value]), [
+        ['Total sugars', '3 g'], ['Added sugars', '0 g'], ['Sodium', null], ['Potassium', null], ['Phosphorus', '160 mg']])
+})
+
+test('allergens: listed, declared none, not listed; never inferred', () => {
+    assert.equal(allergenText(allergenDeclaration({ allergens: ['soy', 'sesame'] })), 'Contains soy, sesame')
+    assert.equal(allergenText(allergenDeclaration({ allergens: [] })), 'No allergens declared')
+    assert.equal(allergenText(allergenDeclaration({ allergens: null })), 'Allergens not listed')
+    assert.equal(allergenText(allergenDeclaration({ ingredients: [{ name: 'Peanuts' }] })), 'Allergens not listed')
+    assert.ok(structuralProblems({ ...SAMPLE_ITEMS[0], allergens: ['nuts-ish'] }).includes('allergens'))
+    assert.ok(Object.keys(ALLERGENS).includes('tree-nuts'))
+})
+
+test('health considerations: only published, reviewed and sourced entries', () => {
+    const ok = { topic: 'blood-pressure', statement: 'x', status: 'published', source: { label: 's', url: 'https://example.org' }, review: { reviewer: 'r', date: '2026-11-29' } }
+    assert.equal(visibleHealthConsiderations({ healthConsiderations: [ok] }).length, 1)
+    for (const bad of [{ ...ok, status: 'pending-review' }, { ...ok, review: null }, { ...ok, source: null }, { ...ok, topic: 'diabetes-friendly' }]) {
+        assert.equal(visibleHealthConsiderations({ healthConsiderations: [bad] }).length, 0)
+    }
+    assert.ok(SAMPLE_ITEMS.every((i) => visibleHealthConsiderations(i).length === 0))
+})
+
+test('sample copy still makes no claims after the new fields', () => {
+    const text = JSON.stringify(SAMPLE_ITEMS).toLowerCase()
+    for (const w of ['friendly', 'safe', 'high sodium', 'low ', 'suitable', 'risk']) assert.ok(!text.includes(w), w)
+})
+
+import { readFileSync } from 'node:fs'
+const readJson = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'))
+
+test('Food Registry: converter output shape passes the publication gate; the app copy holds only authorised items (D-142)', () => {
+    const fixture = readJson('./fixtures/registry-item.json').items[0]
+    assert.deepEqual(publicationProblems(fixture), [])
+    assert.equal(allergenText(allergenDeclaration(fixture)), 'Contains soy')
+    const app = readJson('../src/services/explore/registryItems.json').items
+    assert.ok(app.every((i) => isPublishable(i)), 'every registry item in the app must be publishable')
+})
+
+test('Recipe importer output passes the publication gate; team-authored recipes need no source link (D-143)', () => {
+    const fixture = readJson('./fixtures/recipe-item.json').items[0]
+    assert.deepEqual(publicationProblems(fixture), [])
+    assert.equal(allergenText(allergenDeclaration(fixture)), 'No allergens declared')
+    assert.ok(publicationProblems({ ...fixture, recipe: { ...fixture.recipe, origin: 'adapted-from' } }).includes('source'))
+    assert.ok(readJson('../src/services/explore/recipeItems.json').items.every((i) => isPublishable(i)))
+})

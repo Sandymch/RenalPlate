@@ -7,6 +7,7 @@ import { computed } from 'vue'
 import { formatGrams, formatKcal } from '../../utils/format.js'
 import { typeLabel } from '../../utils/exploreFilters.js'
 import { isSample } from '../../services/explore/catalog.js'
+import { allergenDeclaration, allergenText } from '../../utils/nutritionInsights.js'
 
 const props = defineProps({
     item: { type: Object, required: true },
@@ -15,6 +16,8 @@ const props = defineProps({
 })
 defineEmits(['toggle-save'])
 const titleId = computed(() => `explore-card-${props.item.id}`)
+// declared allergens only (D-140): facts from the record, never matched with the user's allergies
+const allergens = computed(() => allergenText(allergenDeclaration(props.item)))
 </script>
 
 <template>
@@ -35,6 +38,9 @@ const titleId = computed(() => `explore-card-${props.item.id}`)
                 <dd class="tabular">{{ formatKcal(item.energyKcal) }} kcal <span class="per">/ serving</span></dd>
             </div>
         </dl>
+        <p class="food-card__allergens" :class="{ 'is-unknown': !allergens.startsWith('Contains') }">
+            <span class="food-card__allergens-label">Allergens:</span> {{ allergens }}
+        </p>
         <div class="food-card__actions">
             <RouterLink class="secondary" :to="{ path: `/explore/${item.id}`, query }" :aria-describedby="titleId">
                 View details
@@ -117,6 +123,22 @@ const titleId = computed(() => `explore-card-${props.item.id}`)
 .per {
     color: var(--rp-muted);
     font-weight: 500;
+}
+
+.food-card__allergens {
+    margin: 0;
+    color: var(--rp-text);
+    font-size: 0.875rem;
+}
+
+.food-card__allergens-label {
+    color: var(--rp-muted);
+    font-weight: 650;
+}
+
+.food-card__allergens.is-unknown {
+    color: var(--rp-muted);
+    font-style: italic;
 }
 
 .food-card__actions {
