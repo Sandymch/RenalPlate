@@ -42,7 +42,7 @@ function stateText(status) {
     <section :class="['analysis', { 'analysis--compact': compact }]" aria-labelledby="analysis-heading">
         <h3 id="analysis-heading" class="analysis__heading">{{ heading }}</h3>
         <template v-if="!compact && pending && ready === 0">
-            <p>We’re checking the photo for possible foods and portions. This may take a little while.</p>
+            <p>We’re checking the photo for possible foods and portions. {{ live ? 'Live analysis can take several minutes.' : 'This may take a little while.' }}</p>
             <p class="analysis__support">You’ll be able to review and edit each suggestion before saving.</p>
             <p class="analysis__support">Protein and energy are not calculated from the photo.</p>
         </template>

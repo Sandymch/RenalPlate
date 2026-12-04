@@ -20,8 +20,8 @@ function initializeRecognizer() {
         throw new Error('Live photo analysis requires a valid HTTP(S) VITE_API_BASE_URL.')
     }
     const timeoutMs = Number(import.meta.env.VITE_RECOGNITION_TIMEOUT_MS ?? 180000)
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000) {
-        throw new Error('VITE_RECOGNITION_TIMEOUT_MS must be between 1 and 600000.')
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 1800000) {
+        throw new Error('VITE_RECOGNITION_TIMEOUT_MS must be between 1 and 1800000.')
     }
     return createHttpRecognizer({ baseUrl: url.href.replace(/\/+$/, ''), timeoutMs })
 }

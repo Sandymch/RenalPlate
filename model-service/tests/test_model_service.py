@@ -3,12 +3,13 @@ from io import BytesIO
 import json
 from threading import Event, Lock
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import httpx
 from PIL import Image
 
 from recognition_fixture import RESULT, MealRecognizer, create_app
+import inference
 
 
 def image_bytes():
@@ -18,9 +19,40 @@ def image_bytes():
 
 
 class InferenceTests(unittest.TestCase):
+    def test_cpu_uses_float32_without_entering_cuda(self):
+        loader = Mock()
+        processor = Mock()
+        dtype = object()
+        with (
+            patch.dict("os.environ", {"MODEL_DEVICE": "cpu"}),
+            patch.object(inference.torch, "float32", dtype, create=True),
+            patch.object(inference, "Qwen3VLForConditionalGeneration", loader),
+            patch.object(inference, "AutoProcessor", processor),
+        ):
+            recognizer = MealRecognizer()
+        self.assertEqual(recognizer.device, "cpu")
+        self.assertEqual(loader.from_pretrained.call_args.kwargs["device_map"], "cpu")
+        self.assertIs(loader.from_pretrained.call_args.kwargs["dtype"], dtype)
+
+    def test_gpu_image_default_still_uses_cuda_float16(self):
+        loader = Mock()
+        dtype = object()
+        with (
+            patch.dict("os.environ", {"MODEL_DEVICE": "cuda"}),
+            patch.object(inference.torch.cuda, "is_available", return_value=True, create=True),
+            patch.object(inference.torch, "float16", dtype, create=True),
+            patch.object(inference, "Qwen3VLForConditionalGeneration", loader),
+            patch.object(inference, "AutoProcessor"),
+        ):
+            recognizer = MealRecognizer()
+        self.assertEqual(recognizer.device, "cuda")
+        self.assertEqual(loader.from_pretrained.call_args.kwargs["device_map"], {"": 0})
+        self.assertIs(loader.from_pretrained.call_args.kwargs["dtype"], dtype)
+
     def test_actual_processor_and_model_methods_and_release_on_failure(self):
         recognizer = MealRecognizer.__new__(MealRecognizer)
         recognizer.lock = Lock()
+        recognizer.device = "cpu"
         recognizer.prompt = "Fixture prompt"
         recognizer.model = Mock(device="fixture")
         inputs = {"input_ids": Mock(shape=(1, 3))}
@@ -33,7 +65,9 @@ class InferenceTests(unittest.TestCase):
                 return "generated"
         recognizer.model.generate.return_value = Tensor()
         recognizer.processor.batch_decode.return_value = [json.dumps(RESULT)]
-        with Image.new("RGB", (1100, 2)) as image:
+        with Image.new("RGB", (1100, 2)) as image, patch.object(
+            inference.torch.cuda, "synchronize", side_effect=AssertionError("CPU must not synchronize CUDA")
+        ):
             output, _ = recognizer.recognize(image)
             self.assertEqual(output.items[0].name, "Fixture rice")
             recognizer.processor.apply_chat_template.assert_called_once()

@@ -182,3 +182,15 @@ class ProxyTests(unittest.IsolatedAsyncioTestCase):
             "MODEL_SERVICE_AUTH_MODE": "loopback", "MODEL_SERVICE_URL": "http://127.0.0.1:8080",
         }, clear=True):
             self.assertEqual(model_settings(), ("http://127.0.0.1:8080/recognize", None, 150, 5))
+
+
+    def test_cloud_run_cpu_budget_can_exceed_gpu_default(self):
+        with patch.dict("os.environ", {
+            "MODEL_SERVICE_AUTH_MODE": "iam",
+            "MODEL_SERVICE_URL": "https://cpu-model.example.test",
+            "MODEL_SERVICE_AUDIENCE": "https://cpu-model.example.test",
+            "MODEL_SERVICE_TIMEOUT_SECONDS": "900",
+        }, clear=True):
+            self.assertEqual(model_settings(), (
+                "https://cpu-model.example.test/recognize", "https://cpu-model.example.test", 900, 5,
+            ))

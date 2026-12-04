@@ -188,7 +188,7 @@ def model_settings():
         raise ValueError("Unsupported MODEL_SERVICE_AUTH_MODE.")
     timeout = float(getenv("MODEL_SERVICE_TIMEOUT_SECONDS", "150"))
     connect = float(getenv("MODEL_SERVICE_CONNECT_SECONDS", "5"))
-    if not 0 < connect <= timeout <= 600:
+    if not 0 < connect <= timeout <= 1800:
         raise ValueError("Invalid model service timeout settings.")
     return url + "/recognize", audience, timeout, connect
 
