@@ -1,8 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { projectTotals, itemTotals, goalDifference } from '../../services/foodTotals.js'
 import { energyText, proteinText, formatKcal, formatGrams, formatLongDate, plural } from '../../utils/format.js'
 import { matchReminders, sourceLink } from '../../services/reminders/match.js'
+import { learnArticles, articleForReminder } from '../../services/learn/index.js'
+import ArticleDialog from '../learn/ArticleDialog.vue'
 import { goalNutrientText } from '../../utils/goalDisplay.js'
 
 /**
@@ -104,7 +106,10 @@ const reminders = computed(() => matchReminders(props.items, props.reminderRules
             ? [rule.source.organisation, rule.source.title, rule.source.section].filter(Boolean).join(', ')
             : null,
         link: sourceLink(rule.source),
+        // Learn more only when the linked article is published (DH-SPEC-002 §5.8: no broken links)
+        article: articleForReminder(learnArticles, rule),
     })))
+const articleDialog = ref(null)
 
 // ---- ingredient and allergy information (DH-SPEC-002 §4.9): what is recorded, never a check ----
 const recorded = computed(() => {
@@ -214,7 +219,13 @@ const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit
                         Read source<span class="sr-only"> (opens in a new tab)</span>
                     </a>
                 </p>
+                <p v-if="r.article" class="reminder__learn">
+                    <button class="link-button" type="button" :aria-label="`Learn more: ${r.article.title}`" @click="articleDialog.open(r.article)">
+                        Learn more
+                    </button>
+                </p>
             </article>
+            <ArticleDialog ref="articleDialog" />
         </section>
 
         <section class="review-section" aria-labelledby="allergy-title">
@@ -419,6 +430,10 @@ const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit
 .reminder__why,
 .reminder__source {
     font-size: 0.875rem;
+}
+
+.reminder__learn {
+    margin: 0;
 }
 
 .reminder__link {

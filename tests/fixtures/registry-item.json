@@ -1,0 +1,73 @@
+{
+  "generatedFrom": "fictional fixture (scripts/food_registry_to_explore.py output shape)",
+  "items": [
+    {
+      "id": "snk-test",
+      "type": "packaged-snack",
+      "status": "published",
+      "publishApproved": true,
+      "title": "Fictional test cracker",
+      "originalName": "虛構測試米果",
+      "category": "snack",
+      "servingDescription": "1 serving, 22.4 g",
+      "proteinG": 0.9,
+      "energyKcal": 107.0,
+      "nutrients": {
+        "sodiumMg": 174.0,
+        "totalSugarsG": 3.1,
+        "carbohydratesG": 16.8,
+        "saturatedFatG": 2.0,
+        "transFatG": 0.0,
+        "potassiumMg": null,
+        "phosphorusMg": null
+      },
+      "allergens": [
+        "soy"
+      ],
+      "ingredients": [
+        {
+          "name": "Rice"
+        },
+        {
+          "name": "oil"
+        },
+        {
+          "name": "salt"
+        }
+      ],
+      "nutritionSource": {
+        "label": "Fictional label",
+        "url": "https://example.org/label"
+      },
+      "source": {
+        "label": "Fictional label",
+        "url": "https://example.org/label"
+      },
+      "version": "test-1",
+      "lastVerified": "2026-11-29",
+      "review": {
+        "reviewer": "Test reviewer",
+        "scope": "clinical content review",
+        "date": "2026-11-29"
+      },
+      "snack": {
+        "brand": "Test Brand",
+        "productName": "Fictional test cracker 112 g",
+        "barcode": null,
+        "packageSize": "112g",
+        "market": "TW",
+        "servingsPerPackage": 5.0,
+        "perPackage": {
+          "proteinG": 4.5,
+          "energyKcal": 535.0
+        },
+        "ingredientsLabel": "Rice, oil, salt",
+        "allergenLabel": "Contains soy.",
+        "retailer": "Fictional store",
+        "retailerCheckedDate": "2026-11-29",
+        "availabilityStatus": "verified",
+        "productVersion": "test-1"
+      }
+    }
+  ]
+}

@@ -5,13 +5,17 @@
  * share the fields below; `recipe` and `snack` hold the type-specific details.
  *
  *   { id, type: 'recipe' | 'packaged-snack', status, title, originalName?, category: 'main' | 'light' | 'snack',
- *     servingDescription, proteinG, energyKcal, nutrients: { sodiumMg, potassiumMg, phosphorusMg } (null = not available),
+ *     servingDescription, proteinG, energyKcal,
+ *     nutrients: { sodiumMg, potassiumMg, phosphorusMg, carbohydratesG?, totalSugarsG?, addedSugarsG?, saturatedFatG?, transFatG? }
+ *       (per serving; null or absent = not available, 0 = a declared zero),
+ *     allergens: [ALLERGEN key] | null (null = not listed; filled from the label or by a reviewer, never derived from ingredients),
  *     ingredients: [{ name, quantity?, unit?, note? }], ingredientNote?,
+ *     healthConsiderations?: [{ topic, statement, source: { label, url }, status, review }] (UX-REC-TAGS-001 P1; shown only when published),
  *     nutritionSource: { label, url, method? }, source: { label, url }, version, lastVerified (YYYY-MM-DD),
  *     review: { reviewer, scope, date, limitations? } | null, publishApproved: boolean,
- *     recipe?: { servingsProduced, steps: [], cookingMethod?, attribution, reusePermission? },
+ *     recipe?: { servingsProduced, steps: [], cookingMethod?, attribution, reusePermission?, origin?: 'team-authored' | 'adapted-from' },
  *     snack?: { brand, productName, barcode?, packageSize, servingsPerPackage, perPackage: { proteinG, energyKcal } | null,
- *               ingredientsLabel, allergenLabel, retailer, retailerCheckedDate, availabilityStatus: 'verified' | 'historical' | 'unknown',
+ *               ingredientsLabel, allergenLabel, retailer, market?, retailerCheckedDate, availabilityStatus: 'verified' | 'historical' | 'unknown',
  *               productVersion } }
  *
  * Status: draft, pending-review, approved, published, needs-reverification, withdrawn (content states,
@@ -23,6 +27,15 @@
 export const EXPLORE_STATUSES = Object.freeze(['draft', 'pending-review', 'approved', 'published', 'needs-reverification', 'withdrawn', 'sample'])
 export const EXPLORE_TYPES = Object.freeze(['recipe', 'packaged-snack'])
 export const EXPLORE_CATEGORIES = Object.freeze({ main: 'Main meals', light: 'Light meals', snack: 'Snacks' })
+
+// Allergen categories for structured declarations (UX-REC-TAGS-001; D-140). Proposed from Taiwan
+// FDA's mandatory allergen labelling categories so package labels map directly; PENDING the
+// teammate's confirmation. Keys are stored; labels are shown.
+export const ALLERGENS = Object.freeze({
+    crustaceans: 'Crustaceans', mango: 'Mango', peanuts: 'Peanuts', milk: 'Milk', egg: 'Egg',
+    'tree-nuts': 'Tree nuts', sesame: 'Sesame', gluten: 'Gluten-containing cereals', soy: 'Soy',
+    fish: 'Fish', sulphites: 'Sulphites',
+})
 
 const isAmount = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0
 const isText = (s) => typeof s === 'string' && s.trim() !== ''
@@ -41,6 +54,7 @@ export function structuralProblems(item) {
     if (!isAmount(item.proteinG)) problems.push('proteinG')
     if (!isAmount(item.energyKcal)) problems.push('energyKcal')
     if (!Array.isArray(item.ingredients) || !item.ingredients.length || !item.ingredients.every((i) => isText(i?.name))) problems.push('ingredients')
+    if (item.allergens != null && !(Array.isArray(item.allergens) && item.allergens.every((a) => a in ALLERGENS))) problems.push('allergens')
     if (item.type === 'recipe' && !(item.recipe && Array.isArray(item.recipe.steps) && item.recipe.steps.length)) problems.push('recipe')
     if (item.type === 'packaged-snack' && !(item.snack && isText(item.snack.brand) && isText(item.snack.productName)
         && isText(item.snack.packageSize) && isAmount(item.snack.servingsPerPackage) && item.snack.servingsPerPackage > 0)) problems.push('snack')
@@ -53,7 +67,9 @@ export function publicationProblems(item) {
     if (item?.status !== 'published') problems.push('status')
     if (item?.publishApproved !== true) problems.push('publishApproved')
     if (!isLink(item?.nutritionSource)) problems.push('nutritionSource')
-    if (!isLink(item?.source)) problems.push('source')
+    // a recipe the team wrote itself has no outside page: a named source without a link is enough (D-143)
+    const ownRecipe = item?.type === 'recipe' && item?.recipe?.origin === 'team-authored' && isText(item?.source?.label) && item?.source?.url == null
+    if (!isLink(item?.source) && !ownRecipe) problems.push('source')
     if (!isText(item?.version)) problems.push('version')
     if (!isDate(item?.lastVerified)) problems.push('lastVerified')
     if (!(item?.review && isText(item.review.reviewer) && isText(item.review.scope) && isDate(item.review.date))) problems.push('review')
@@ -75,3 +91,12 @@ export function visibleItems(items, { allowSamples = false } = {}) {
 }
 
 export const isSample = (item) => item?.status === 'sample'
+
+/**
+ * Health Considerations (UX-REC-TAGS-001 P1): general education per topic. Only entries that are
+ * published, reviewed and sourced are shown; none exist yet, so nothing appears. Pure.
+ */
+export const HEALTH_TOPICS = Object.freeze({ 'blood-sugar': 'Blood sugar', 'blood-pressure': 'Blood pressure', cholesterol: 'Cholesterol', kidney: 'Kidney nutrition' })
+export const visibleHealthConsiderations = (item) => (Array.isArray(item?.healthConsiderations) ? item.healthConsiderations : [])
+    .filter((h) => h && h.topic in HEALTH_TOPICS && h.status === 'published' && isText(h.statement) && isLink(h.source)
+        && h.review && isText(h.review.reviewer) && isDate(h.review.date))

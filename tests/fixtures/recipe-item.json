@@ -1,0 +1,80 @@
+{
+  "generatedFrom": "fictional fixture (scripts/recipes_to_explore.py output shape)",
+  "items": [
+    {
+      "id": "rcp-001",
+      "type": "recipe",
+      "status": "published",
+      "publishApproved": true,
+      "title": "Fictional test stir-fry",
+      "originalName": null,
+      "category": "light",
+      "servingDescription": "1 portion",
+      "proteinG": 2.0,
+      "energyKcal": 96.0,
+      "nutrients": {
+        "sodiumMg": 218.0,
+        "carbohydratesG": 8.6,
+        "totalSugarsG": 4.9,
+        "saturatedFatG": 0.6,
+        "addedSugarsG": null,
+        "transFatG": null,
+        "potassiumMg": null,
+        "phosphorusMg": null
+      },
+      "allergens": [],
+      "ingredients": [
+        {
+          "quantity": "300",
+          "unit": "g",
+          "name": "Cabbage",
+          "note": "cut"
+        },
+        {
+          "quantity": "6",
+          "unit": "g",
+          "name": "Garlic"
+        },
+        {
+          "quantity": "13",
+          "unit": "g",
+          "name": "Canola oil"
+        },
+        {
+          "quantity": "1",
+          "unit": "g",
+          "name": "Salt"
+        }
+      ],
+      "ingredientNote": null,
+      "nutritionSource": {
+        "label": "Test DB v1",
+        "url": "https://example.org/db",
+        "method": "Sum ÷ 2"
+      },
+      "source": {
+        "label": "RenalPlate team",
+        "url": null
+      },
+      "version": "2026-11-29",
+      "lastVerified": "2026-11-29",
+      "review": {
+        "reviewer": "Test reviewer",
+        "scope": "team content and clinical review",
+        "date": "2026-11-29"
+      },
+      "recipe": {
+        "servingsProduced": 2.0,
+        "steps": [
+          "Cut.",
+          "Heat.",
+          "Cook."
+        ],
+        "cookingMethod": null,
+        "attribution": "RenalPlate team",
+        "reusePermission": "own work",
+        "origin": "team-authored"
+      }
+    }
+  ]
+}
