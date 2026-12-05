@@ -11,6 +11,7 @@ export class RecognitionError extends Error {
 }
 
 const MESSAGES = Object.freeze({
+    'sign-in': 'Sign in again to analyse this photo.',
     timeout: 'This photo took too long to analyse.',
     'invalid-output': 'The suggestions for this photo could not be used.',
     service: 'Photo analysis is not available right now.',
@@ -25,4 +26,4 @@ const MESSAGES = Object.freeze({
 export function failureText(kind) {
     return MESSAGES[kind] ?? MESSAGES.service
 }
-export const canRetry = (kind) => !['too-large', 'unsupported', 'unreadable'].includes(kind)
+export const canRetry = (kind) => !['too-large', 'unsupported', 'unreadable', 'sign-in'].includes(kind)

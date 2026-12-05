@@ -9,12 +9,13 @@ import { createId } from '../../utils/id.js'
  * Photo step of the Food photo path (v0.1 §2, plan v2 C-6, D-062, D-067, D-075).
  * Take photo uses the device camera through a file input (no camera permission prompt),
  * Choose photo picks files. Photos are previewed from memory (object URLs) for the active
- * draft only; they are never uploaded or sent to a model in this phase.
+ * draft only. Live uploads occur when the user starts analysis.
  * Each photo: { id, url, file, mimeType, sizeBytes, width, height, addedAt, thumbnail }.
  * `thumbnail` is a small JPEG (about 240 px) kept on this device when the record is saved
  * (D-082); the original photo is never saved.
  */
 const photos = defineModel('photos', { type: Array, required: true })
+const props = defineProps({ live: { type: Boolean, default: false } })
 const emit = defineEmits(['manual'])
 
 const takeInput = ref(null)
@@ -56,7 +57,7 @@ function makeThumbnail(img) {
 
 function check(file) {
     if (!FOOD_LIMITS.photoTypes.includes(file.type)) return `${file.name}: use a JPEG, PNG or WebP photo.`
-    if (file.size > FOOD_LIMITS.maxPhotoBytes) return `${file.name}: the photo is larger than 10 MB.`
+    if (file.size > FOOD_LIMITS.maxPhotoBytes) return `${file.name}: the photo is larger than 10 MiB.`
     return ''
 }
 
@@ -70,11 +71,15 @@ async function toPhoto(file) {
         URL.revokeObjectURL(url)
         return { error: `${file.name}: this photo could not be opened. Try another one.` }
     }
+    if (props.live && img.naturalWidth * img.naturalHeight > 20_000_000) {
+        URL.revokeObjectURL(url)
+        return { error: `${file.name}: this photo exceeds 20 million pixels.` }
+    }
     return {
         photo: {
             id: createId(), url, file, mimeType: file.type, sizeBytes: file.size,
             width: img.naturalWidth, height: img.naturalHeight, addedAt: new Date().toISOString(),
-            thumbnail: foodRecordApi ? null : makeThumbnail(img),
+            thumbnail: foodRecordApi || props.live ? null : makeThumbnail(img),
         },
     }
 }
@@ -187,8 +192,8 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
                 tabindex="-1" aria-hidden="true" data-testid="replace-input" @change="onReplacePicked">
         </div>
         <p class="photo-step__limits">
-            JPEG, PNG or WebP, up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MB each.
-            {{ storageCopy.photos }}
+            JPEG, PNG or WebP, up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MiB each.
+            {{ props.live ? 'Photos are sent for analysis and are not saved with your meal.' : storageCopy.photos }}
             <span class="sr-only">{{ photos.length }} of {{ FOOD_LIMITS.maxPhotos }} added.</span>
         </p>
 

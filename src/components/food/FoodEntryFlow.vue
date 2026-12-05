@@ -38,14 +38,17 @@ const emit = defineEmits(['cancel', 'saved', 'deleted'])
 
 const route = useRoute()
 const router = useRouter()
-const foodBinding = foodRecordApi?.capture()
+let foodBinding = foodRecordApi?.capture()
 let disposed = false
-const foodCurrent = () => !disposed && (!foodBinding || foodBinding.session.isCurrent())
+const foodCurrent = () => !disposed && (!foodRecordApi || Boolean(foodBinding?.session.isCurrent()))
 const isEdit = computed(() => Boolean(props.recordId))
 
 // ---- the draft ----
 const entryDate = ref(props.date)
 const isPhoto = !props.recordId && props.method === 'photo'
+const livePhoto = isPhoto && recognizer.kind === 'live'
+const photoEpoch = ref(0)
+const hasItemLimit = Boolean(foodRecordApi || livePhoto)
 // Add to Food Log from Explore (REC-D6): the existing review flow with one documented serving
 // prefilled; nothing is saved before Confirm and save. Only items through the publication gate.
 const isExplore = !props.recordId && props.method === 'explore'
@@ -92,7 +95,7 @@ const attempted = ref(false)
 const validation = computed(() => validateDraftItems(items.value))
 const errors = computed(() => (attempted.value ? validation.value.errors : {}))
 const checks = computed(() => (attempted.value ? validation.value.checks : {}))
-const tooManyFoods = computed(() => Boolean(foodRecordApi && items.value.length > CLOUD_FOOD_ITEM_LIMIT))
+const tooManyFoods = computed(() => hasItemLimit && items.value.length > CLOUD_FOOD_ITEM_LIMIT)
 const problemCount = computed(() => Object.keys(errors.value).length + Object.keys(checks.value).length)
 
 // ---- steps ----
@@ -195,6 +198,17 @@ const photoIds = () => photos.value.map((p) => p.id).join(',')
 const goToItems = () => router.push({ query: { ...route.query, step: 'items' } })
 const setStatus = (photoId, status) => { analysis.value.statuses = { ...analysis.value.statuses, [photoId]: status } }
 
+function captureRecognitionSession() {
+    if (!livePhoto) return null
+    const uid = auth.account.value?.uid
+    try {
+        return auth.captureSession(uid)
+    } catch {
+        photoError.value = 'Sign in again to analyse your photos.'
+        return null
+    }
+}
+
 async function analysePhotos() {
     photoError.value = ''
     analysisNote.value = ''
@@ -202,39 +216,48 @@ async function analysePhotos() {
         photoError.value = 'Add at least one photo, or enter your food manually.'
         return
     }
+    const session = captureRecognitionSession()
+    if (livePhoto && !session) return
     // same photos as last time: keep the list the user is working on
     if (suggestedFor === photoIds() && items.value.length) return goToItems()
     // new photos, but the user already edited the list: ask before replacing it
     const edited = items.value.length && draftSignature(items.value) !== suggestedSignature
-    if (edited && (await confirmReplace.value?.ask()) !== true) return goToItems()
+    if (edited) {
+        const replace = await confirmReplace.value?.ask()
+        if (session && !session.isCurrent()) return
+        if (!replace) return goToItems()
+    }
     items.value = []
     resolvedRepeats.value = []
     removedRepeat.value = null
     suggestedFor = photoIds()
     analysis.value = { statuses: Object.fromEntries(photos.value.map((p) => [p.id, { state: 'waiting' }])) }
-    await run(photos.value.map((photo, i) => ({ photo, number: i + 1 })))
+    await run(photos.value.map((photo, i) => ({ photo, number: i + 1 })), session)
 }
 
 async function retryPhoto(photoId) {
     const i = photos.value.findIndex((p) => p.id === photoId)
     if (i === -1 || analysing.value) return
-    await run([{ photo: photos.value[i], number: i + 1 }])
+    const session = captureRecognitionSession()
+    if (livePhoto && !session) return
+    await run([{ photo: photos.value[i], number: i + 1 }], session)
 }
 
-async function run(targets) {
+async function run(targets, session) {
     if (!foodCurrent()) return
     const id = ++runId
+    const isCurrent = () => id === runId && foodCurrent() && (!session || session.isCurrent())
     controller?.abort()
     controller = new AbortController()
     const { signal } = controller
     analysing.value = true
     targets.forEach(({ photo }) => setStatus(photo.id, { state: 'waiting' }))
     for (const { photo, number } of targets) {
-        if (id !== runId || !foodCurrent()) return
+        if (!isCurrent()) return
         setStatus(photo.id, { state: 'analysing' })
         try {
-            const found = await recognizer.recognize(photo, { signal, photoNumber: number })
-            if (id !== runId || !foodCurrent()) return // cancelled or replaced: a late answer never touches the draft
+            const found = await recognizer.recognize(photo, { signal, session, photoNumber: number })
+            if (!isCurrent()) return // cancelled or replaced: a late answer never touches the draft
             // the model sees one photo at a time (photoIndex 0); map to the real photo here
             items.value.push(...found.map((s) => draftFromSuggestion(s, photo, number)))
             suggestedSignature = draftSignature(items.value)
@@ -242,8 +265,14 @@ async function run(targets) {
             attempted.value = false
             if (step.value === 'photos') goToItems()
         } catch (error) {
-            if (id !== runId || !foodCurrent()) return
+            if (!isCurrent()) return
             setStatus(photo.id, { state: 'failed', kind: error?.kind ?? 'service' })
+            if (livePhoto && ['sign-in', 'timeout'].includes(error?.kind)) {
+                for (const [photoId, status] of Object.entries(analysis.value.statuses)) {
+                    if (status.state === 'waiting') setStatus(photoId, { state: 'cancelled' })
+                }
+                break
+            }
         }
     }
     if (id === runId) analysing.value = false
@@ -256,9 +285,45 @@ function cancelAnalysis() {
     for (const [photoId, status] of Object.entries(analysis.value?.statuses ?? {})) {
         if (status.state === 'waiting' || status.state === 'analysing') setStatus(photoId, { state: 'cancelled' })
     }
-    analysisNote.value = items.value.length
+    analysisNote.value = livePhoto
+        ? 'Stopped waiting. The server may still be analysing the current photo. Completed suggestions are kept.'
+        : items.value.length
         ? 'Analysis cancelled. The suggestions that were ready are kept.'
         : 'Analysis cancelled. You can try again or enter your food manually.'
+}
+
+if (livePhoto) {
+    let initialized = false
+    const stop = auth.subscribeToSession((uid) => {
+        if (!initialized) {
+            initialized = true
+            return
+        }
+        runId++
+        contextRevision++
+        controller?.abort()
+        if (foodRecordApi) foodBinding = uid ? foodRecordApi.capture() : null
+        for (const photo of photos.value) URL.revokeObjectURL(photo.url)
+        photos.value = []
+        photoEpoch.value++
+        items.value = []
+        resolvedRepeats.value = []
+        removedRepeat.value = null
+        suggestedFor = null
+        suggestedSignature = ''
+        analysis.value = null
+        analysing.value = false
+        analysisNote.value = ''
+        photoError.value = ''
+        initialSignature.value = signature()
+        saving.value = false
+        saveError.value = ''
+        pendingSave = undefined
+        retryingSave.value = false
+        nameCheck.value = false
+        if (step.value !== 'photos') router.replace({ query: { ...route.query, step: 'photos' } })
+    })
+    onBeforeUnmount(stop)
 }
 
 /** Skip or leave the analysis and type the foods (photos stay with the draft). */
@@ -341,7 +406,11 @@ function outcomeUnknown(error) {
 
 
 async function save() {
-    if (saving.value || !foodCurrent() || (foodRecordApi && conflict.value)) return
+    if (saving.value || !foodCurrent() || (foodRecordApi && conflict.value)
+        || (livePhoto && (analysing.value || tooManyFoods.value || !items.value.length
+            || Object.keys(validation.value.errors).length || Object.keys(validation.value.checks).length || unconfirmedNames.value))) return
+    const epoch = photoEpoch.value
+    const saveIsCurrent = () => foodCurrent() && photoEpoch.value === epoch
     saving.value = true
     saveError.value = ''
     conflict.value = false
@@ -349,16 +418,18 @@ async function save() {
         const body = {
             date: entryDate.value,
             method: recordMethod.value,
-            items: items.value.map(toRecordItem),
-            ...(foodRecordApi ? {} : { photos: isEdit.value ? originalPhotos.value : photoRefs() }),
+            items: items.value.map((item) => toRecordItem(livePhoto ? { ...item, photoIds: [] } : item)),
+            ...(foodRecordApi ? {} : { photos: isEdit.value ? originalPhotos.value : livePhoto ? [] : photoRefs() }),
         }
         if (foodRecordApi && !pendingSave) {
-            pendingSave = await foodRecordApi.prepare(body, { binding: foodBinding, original: original.value })
+            const operation = await foodRecordApi.prepare(body, { binding: foodBinding, original: original.value })
+            if (!saveIsCurrent()) return
+            pendingSave = operation
         }
         const response = isEdit.value
             ? await foodRecords.updateFoodRecord(props.recordId, body, { expectedVersion: original.value.version, operation: pendingSave })
             : await foodRecords.createFoodRecord(body, { operation: pendingSave })
-        if (!foodCurrent()) return
+        if (!saveIsCurrent()) return
         pendingSave = null
         retryingSave.value = false
         allowLeave = true
@@ -368,7 +439,7 @@ async function save() {
             thumbnailsSkipped: Boolean(response.thumbnailsSkipped),
         })
     } catch (error) {
-        if (!foodCurrent()) return
+        if (!saveIsCurrent()) return
         const uncertain = Boolean(foodRecordApi && pendingSave && outcomeUnknown(error))
         retryingSave.value = uncertain
         if (!uncertain) pendingSave = null
@@ -378,9 +449,9 @@ async function save() {
             ? 'The save could not be confirmed. Retry to check the same submission.'
             : fields || (error instanceof ApiError ? error.message : 'Saving failed. Try again.')
         await nextTick()
-        if (foodCurrent()) saveErrorEl.value?.focus()
+        if (saveIsCurrent()) saveErrorEl.value?.focus()
     } finally {
-        if (foodCurrent()) saving.value = false
+        if (saveIsCurrent()) saving.value = false
     }
 }
 
@@ -455,7 +526,7 @@ async function deleteRecord() {
 
 // ---- moving between steps ----
 async function continueToReview() {
-    if (tooManyFoods.value || !foodCurrent() || (foodRecordApi && (analysing.value || retryingDelete.value))) return
+    if (tooManyFoods.value || !foodCurrent() || ((foodRecordApi || livePhoto) && analysing.value) || (foodRecordApi && retryingDelete.value)) return
     if (unconfirmedNames.value) {
         nameCheck.value = true
         await nextTick()
@@ -549,10 +620,10 @@ onBeforeRouteLeave(guard)
                 <template v-if="step === 'photos'">
                     <h2 class="step-title">Photos</h2>
                     <AnalysisStatus v-if="analysing || (analysis && !items.length && Object.values(analysis.statuses).some((x) => x.state === 'failed'))"
-                        :photos="photos" :statuses="analysis.statuses" :running="analysing"
+                        :photos="photos" :live="livePhoto" :statuses="analysis.statuses" :running="analysing"
                         @cancel="cancelAnalysis" @retry="retryPhoto" @manual="addFoodsYourself" />
                     <template v-else>
-                        <PhotoStep v-model:photos="photos" @manual="switchToManual" />
+                        <PhotoStep :key="photoEpoch" v-model:photos="photos" :live="livePhoto" @manual="switchToManual" />
 
                         <div v-if="isSample" class="demo-scenario">
                             <label class="demo-scenario__label" for="demo-scenario">Test scenario</label>
@@ -592,7 +663,7 @@ onBeforeRouteLeave(guard)
                     </template>
 
                     <AnalysisStatus v-if="analysis && (analysing || Object.values(analysis.statuses).some((x) => x.state === 'failed' || x.state === 'cancelled'))"
-                        compact :photos="photos" :statuses="analysis.statuses" :running="analysing"
+                        compact :photos="photos" :live="livePhoto" :statuses="analysis.statuses" :running="analysing"
                         @cancel="cancelAnalysis" @retry="retryPhoto" @manual="addFoodsYourself" />
                     <p v-if="isSample && items.some((it) => it.ai)" class="demo-banner">
                         <span class="tag tag--demo">{{ SAMPLE_SOURCE.label }}</span>
@@ -644,9 +715,10 @@ onBeforeRouteLeave(guard)
                         Check the highlighted {{ problemCount === 1 ? 'field' : 'fields' }} before continuing.
                     </p>
 
-                    <p v-if="foodRecordApi && items.length >= CLOUD_FOOD_ITEM_LIMIT" class="field-error" role="alert">Cloud records can hold up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
+                    <p v-if="livePhoto && tooManyFoods" class="field-error" role="alert">Review and remove extra suggestions before continuing. You can save up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
+                    <p v-else-if="!livePhoto && foodRecordApi && items.length >= CLOUD_FOOD_ITEM_LIMIT" class="field-error" role="alert">Cloud records can hold up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
                     <FoodItemsEditor v-model:items="items" :errors="errors" :checks="checks"
-                        :max-items="foodRecordApi ? CLOUD_FOOD_ITEM_LIMIT : undefined" />
+                        :max-items="hasItemLimit ? CLOUD_FOOD_ITEM_LIMIT : undefined" />
 
                     <div v-if="isEdit" class="danger-zone">
                         <button class="delete-button" type="button" :disabled="deleting || Boolean(foodRecordApi && conflict)" @click="deleteRecord">
@@ -710,7 +782,7 @@ onBeforeRouteLeave(guard)
                 <i :class="['pi', analysing ? 'pi-spin pi-spinner' : 'pi-sparkles']" aria-hidden="true"></i>
                 {{ analysing ? 'Analysing…' : 'Analyse photos' }}
             </button>
-            <button v-else-if="step === 'items'" class="primary" type="button" :disabled="tooManyFoods || Boolean(foodRecordApi && (analysing || retryingDelete))" @click="continueToReview">
+            <button v-else-if="step === 'items'" class="primary" type="button" :disabled="tooManyFoods || Boolean((foodRecordApi || livePhoto) && analysing) || Boolean(foodRecordApi && retryingDelete)" @click="continueToReview">
                 Continue to nutrition review
                 <i class="pi pi-arrow-right" aria-hidden="true"></i>
             </button>

@@ -1,0 +1,9 @@
+FROM us-central1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-model@sha256:c9b22b13a839365f2d21840465345099c89ed27166fd8be38de5ffb239a33256
+
+USER root
+RUN python -m pip install --no-cache-dir --no-deps torchvision==0.24.1 \
+    --index-url https://download.pytorch.org/whl/cu128 \
+    && python -m pip check
+USER appuser
+
+RUN --network=none python -c 'import os, torch, torchvision; from transformers import AutoProcessor; assert torch.version.cuda == "12.8"; assert torchvision.__version__ == "0.24.1+cu128"; processor = AutoProcessor.from_pretrained(os.environ["MODEL_PATH"], local_files_only=True); print(type(processor).__name__)'
