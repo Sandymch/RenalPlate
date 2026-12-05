@@ -23,6 +23,7 @@ resource "google_cloud_run_v2_service" "model" {
   }
 
   template {
+    revision                         = var.revision
     execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
     service_account                  = data.google_service_account.runtime.email
     timeout                          = "180s"
@@ -84,6 +85,7 @@ resource "google_cloud_run_v2_service" "model" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [client, client_version]
   }
 
   depends_on = [google_storage_bucket_iam_member.runtime_weights]

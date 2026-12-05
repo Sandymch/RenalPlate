@@ -7,7 +7,7 @@ variable "project_id" {
 variable "region" {
   description = "Cloud Run region."
   type        = string
-  default     = "us-central1"
+  default     = "asia-southeast1"
 }
 
 variable "service_name" {
@@ -31,6 +31,7 @@ variable "weights_bucket" {
 variable "image" {
   description = "Existing Artifact Registry image referenced by immutable SHA-256 digest."
   type        = string
+  default     = "us-central1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-model@sha256:32e00874771c3d2c9fe588934231062c17ee9685ecf8925139a0d7bf66970b95"
 
   validation {
     condition     = can(regex("^[a-z0-9-]+-docker[.]pkg[.]dev/[a-z0-9_./-]+@sha256:[0-9a-f]{64}$", var.image))
@@ -38,10 +39,16 @@ variable "image" {
   }
 }
 
+variable "revision" {
+  description = "Cloud Run template revision name. Update it with the image on each release."
+  type        = string
+  default     = "renalplate-model-serving-boundary"
+}
+
 variable "backend_invoker_service_accounts" {
   description = "Explicit backend service account emails to grant service-level Cloud Run invocation."
   type        = set(string)
-  default     = []
+  default     = ["renalplate-backend@project-cf7216ca-4949-4861-9d5.iam.gserviceaccount.com"]
 
   validation {
     condition     = alltrue([for email in var.backend_invoker_service_accounts : can(regex("^[a-z0-9][a-z0-9._-]*@[a-z0-9.-]+[.]gserviceaccount[.]com$", email))])

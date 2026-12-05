@@ -1,3 +1,0 @@
-image = "us-central1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-model-cpu@sha256:bfee337ed70123e41003d4bf16b4f1df4d57c1631ca61ae22d52466500c14fbb"
-
-backend_invoker_service_accounts = []

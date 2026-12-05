@@ -1,9 +1,8 @@
 # FastAPI on Cloud Run
 
-The Singapore GPU rollout uses `gpu-singapore.tfvars` in addition to
-`release.tfvars`. Keep both inputs for subsequent plans while routing to
-Singapore. To roll back to CPU, plan with `release.tfvars` alone. Both targets
-use Cloud Run IAM and the selected origin as the model token audience.
+Use `release.tfvars` for the backend image and CORS origins. The default
+model target is the Singapore GPU service. `gpu-singapore.tfvars` sets the
+same target explicitly. For rollback, use the [GPU model runbook](../model-service/README.md).
 
 This Terraform root proposes `renalplate-backend` in
 `project-cf7216ca-4949-4861-9d5`, `us-central1`, with 1 vCPU, 512 MiB, and
@@ -16,7 +15,7 @@ The FastAPI endpoint accepts browser requests and CORS preflights without a
 Cloud Run IAM token. Protected FastAPI routes still verify Firebase ID tokens
 and check revocation. Supply exact browser origins in `cors_origins`.
 The model endpoint continues to enforce Cloud Run IAM. The backend uses
-`https://renalplate-model-cpu-i4tw7ngntq-uc.a.run.app` for both its model URL
+`https://renalplate-model-i4tw7ngntq-as.a.run.app` for both its model URL
 and token audience. The recognition route returns suggestions without writing
 the photo or a meal record. The existing dietary and goal routes keep their
 Firestore behavior.
@@ -28,13 +27,12 @@ receives the following grants.
 
 | Scope | Grant | Purpose |
 | --- | --- | --- |
-| Cloud Run service `renalplate-model-cpu` | `roles/run.invoker` | Invoke the protected CPU model. |
+| Cloud Run service `renalplate-model` | `roles/run.invoker` | Invoke the protected Singapore GPU model. |
 | Firebase project `renalplate` | Custom role with `firebaseauth.users.get` | Check whether the signed-in Firebase user is disabled or the token revoked. |
 | Firestore database `projects/renalplate/databases/(default)` | Custom role with `datastore.databases.get` and `datastore.entities.get`, `.create`, `.update` | Begin or roll back transactions and read or write documents in the existing goal and dietary routes. |
 
-This root owns the individual CPU model invoker grant for the new account.
-Keep that account out of `backend_invoker_service_accounts` in the model root
-to avoid two states managing the same grant. Keep the model IAM check enabled.
+The GPU model root owns the service-level invoker grant for the backend account.
+This root owns the backend account and its Firebase permissions.
 The deployer needs permission to manage the new service and service account,
 attach the runtime account (`iam.serviceAccounts.actAs`), set the model's
 service IAM policy, and create custom roles and update project IAM in

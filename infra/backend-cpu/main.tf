@@ -39,7 +39,7 @@ variable "cors_origins" {
 variable "cloud_run_model_url" {
   type        = string
   description = "IAM-protected Cloud Run model origin used when private_model is null."
-  default     = "https://renalplate-model-cpu-i4tw7ngntq-uc.a.run.app"
+  default     = "https://renalplate-model-i4tw7ngntq-as.a.run.app"
 
   validation {
     condition     = can(regex("^https://[a-z0-9-]+([.][a-z0-9-]+)*[.]run[.]app$", var.cloud_run_model_url))
@@ -48,7 +48,7 @@ variable "cloud_run_model_url" {
 }
 
 variable "private_model" {
-  description = "Optional private model endpoint after its TLS and readiness checks pass. Null routes to Cloud Run CPU."
+  description = "Optional private model endpoint after its TLS and readiness checks pass. Null routes to the Cloud Run model."
   type = object({
     url         = string
     certificate = string
@@ -78,14 +78,6 @@ locals {
 resource "google_service_account" "backend" {
   account_id   = "renalplate-backend"
   display_name = "RenalPlate FastAPI runtime"
-}
-
-resource "google_cloud_run_v2_service_iam_member" "model_invoker" {
-  project  = local.backend_project
-  location = local.region
-  name     = "renalplate-model-cpu"
-  role     = "roles/run.invoker"
-  member   = google_service_account.backend.member
 }
 
 resource "google_project_iam_custom_role" "firebase_auth" {
@@ -178,7 +170,6 @@ resource "google_cloud_run_v2_service" "backend" {
   }
 
   depends_on = [
-    google_cloud_run_v2_service_iam_member.model_invoker,
     google_project_iam_member.firebase_auth,
     google_project_iam_member.firestore,
   ]
