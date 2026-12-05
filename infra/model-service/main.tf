@@ -22,6 +22,18 @@ resource "google_cloud_run_v2_service" "model" {
     max_instance_count = 1
   }
 
+  traffic {
+    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+    percent = 100
+  }
+
+  traffic {
+    type     = "TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION"
+    revision = "renalplate-model-rollback-sg-registry"
+    tag      = "rollback-sg-registry"
+    percent  = 0
+  }
+
   template {
     revision                         = var.revision
     execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"

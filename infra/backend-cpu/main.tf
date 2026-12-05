@@ -16,10 +16,11 @@ provider "google" {
 
 variable "image" {
   type        = string
-  description = "Published linux/amd64 backend image pinned by digest."
+  description = "Digest-pinned linux/amd64 image for the retired US backend, if enabled."
+  default     = null
 
   validation {
-    condition     = can(regex("^us-central1-docker\\.pkg\\.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-backend@sha256:[a-f0-9]{64}$", var.image))
+    condition     = var.image == null || can(regex("^(us-central1|asia-southeast1)-docker\\.pkg\\.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-backend@sha256:[a-f0-9]{64}$", var.image))
     error_message = "Use a digest-pinned renalplate-backend image in the existing renalplate-images repository."
   }
 }
@@ -116,12 +117,30 @@ resource "google_project_iam_member" "firestore" {
   }
 }
 
+variable "retain_us_backend" {
+  type        = bool
+  description = "Enable the retired legacy US FastAPI service explicitly."
+  default     = false
+}
+
+variable "us_backend_deletion_protection" {
+  type        = bool
+  description = "Use false for the legacy service retirement plan."
+  default     = true
+}
+
+moved {
+  from = google_cloud_run_v2_service.backend
+  to   = google_cloud_run_v2_service.backend[0]
+}
+
 resource "google_cloud_run_v2_service" "backend" {
+  count                = var.retain_us_backend ? 1 : 0
   name                 = "renalplate-backend"
   location             = local.region
   ingress              = "INGRESS_TRAFFIC_ALL"
   invoker_iam_disabled = true
-  deletion_protection  = true
+  deletion_protection  = var.us_backend_deletion_protection
 
   scaling {
     min_instance_count = 0
@@ -169,6 +188,13 @@ resource "google_cloud_run_v2_service" "backend" {
     }
   }
 
+  lifecycle {
+    precondition {
+      condition     = var.image != null
+      error_message = "Provide an immutable image when enabling the retired US backend."
+    }
+  }
+
   depends_on = [
     google_project_iam_member.firebase_auth,
     google_project_iam_member.firestore,
@@ -176,5 +202,5 @@ resource "google_cloud_run_v2_service" "backend" {
 }
 
 output "backend_uri" {
-  value = google_cloud_run_v2_service.backend.uri
+  value = one(google_cloud_run_v2_service.backend[*].uri)
 }
