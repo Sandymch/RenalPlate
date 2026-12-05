@@ -121,12 +121,6 @@ class MealRecognizer:
             )[0]
 
             result = RecognitionOutput.model_validate_json(raw_output)
-
-            # This first service version accepts one photo per request.
-
-            if any(item.photoIndex != 0 for item in result.items):
-                raise ValueError("Invalid photoIndex for a single photo.")
-
             return result, elapsed
         finally:
             self.lock.release()

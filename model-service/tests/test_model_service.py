@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import httpx
 from PIL import Image
+from pydantic import ValidationError
 
 from recognition_fixture import RESULT, MealRecognizer, create_app
 import inference
@@ -75,9 +76,17 @@ class InferenceTests(unittest.TestCase):
             recognizer.processor.batch_decode.assert_called_once_with(
                 "generated", skip_special_tokens=True, clean_up_tokenization_spaces=False,
             )
-            invalid = dict(RESULT, items=[RESULT["items"][0] | {"photoIndex": 1}])
+            item = RESULT["items"][0]
+            missing_index = {key: value for key, value in item.items() if key != "photoIndex"}
+            generated_items = [item | {"photoIndex": 1}, item | {"photoIndex": "invalid"}, missing_index]
+            recognizer.processor.batch_decode.return_value = [json.dumps({"items": generated_items})]
+            output, _ = recognizer.recognize(image)
+            self.assertEqual([item.photoIndex for item in output.items], [0, 0, 0])
+            self.assertEqual([entry["photoIndex"] for entry in output.model_dump()["items"]], [0, 0, 0])
+
+            invalid = {"items": [item | {"photoIndex": 1, "estimatedGrams": {"min": "100", "max": 200}}]}
             recognizer.processor.batch_decode.return_value = [json.dumps(invalid)]
-            with self.assertRaisesRegex(ValueError, "photoIndex"):
+            with self.assertRaisesRegex(ValidationError, "estimatedGrams.min"):
                 recognizer.recognize(image)
             self.assertFalse(recognizer.lock.locked())
 
