@@ -20,18 +20,22 @@ Return ONLY valid JSON:
 
 Rules:
 - Identify foods from visible evidence.
-- Use generic names when the exact identity is uncertain.
-- foodCandidates may contain at most two useful alternative names.
-  Leave it empty when no useful alternatives are supported.
 - Do not suggest foods or ingredients that are not visually supported.
 
-- Separate foods served separately, including visible rice and eggs.
-- For a mixed dish such as fried noodles, create ONE item for the
-  whole dish and mention visible ingredients in its description.
-- Do not list those mixed-dish ingredients again as separate items.
-- Each item's description and weight must exclude other listed foods.
-- Do not count the same food twice.
-- Do not invent food hidden beneath other food.
+- List one item for each visually distinguishable serving, including
+  staple foods, meats, eggs, and sides. Sharing a container, touching,
+  or being placed on top of another food does not make them one dish.
+- Keep a mixed dish as one item when its ingredients cannot be
+  distinguished as separate servings. Describe only visible components
+  and do not invent hidden ingredients.
+- For each visible portion, list either the whole mixed dish or its
+  distinguishable servings. Never list both. Descriptions and weight
+  estimates must exclude portions already represented by another item.
+- Use the most specific name supported by the image. When the meat,
+  preparation method, or sauce is uncertain, use a generic name such as
+  "Cooked meat" or "Meat with sauce". Put up to two visually plausible
+  alternative names in foodCandidates. Use an empty list if the image
+  does not support useful alternatives.
 
 - Describe visible counts, approximate fullness, and locations.
 - Estimate only the visible edible portion.
