@@ -36,6 +36,17 @@ variable "cors_origins" {
   }
 }
 
+variable "cloud_run_model_url" {
+  type        = string
+  description = "IAM-protected Cloud Run model origin used when private_model is null."
+  default     = "https://renalplate-model-cpu-i4tw7ngntq-uc.a.run.app"
+
+  validation {
+    condition     = can(regex("^https://[a-z0-9-]+([.][a-z0-9-]+)*[.]run[.]app$", var.cloud_run_model_url))
+    error_message = "Use a Cloud Run HTTPS service origin without a path."
+  }
+}
+
 variable "private_model" {
   description = "Optional private model endpoint after its TLS and readiness checks pass. Null routes to Cloud Run CPU."
   type = object({
@@ -51,7 +62,7 @@ locals {
   backend_project  = "project-cf7216ca-4949-4861-9d5"
   firebase_project = "renalplate"
   region           = "us-central1"
-  model_url        = var.private_model == null ? "https://renalplate-model-cpu-i4tw7ngntq-uc.a.run.app" : var.private_model.url
+  model_url        = var.private_model == null ? var.cloud_run_model_url : var.private_model.url
 
   environment = merge({
     GOOGLE_CLOUD_PROJECT          = local.firebase_project

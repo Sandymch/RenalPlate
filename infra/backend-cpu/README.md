@@ -1,5 +1,10 @@
 # FastAPI on Cloud Run
 
+The Singapore GPU rollout uses `gpu-singapore.tfvars` in addition to
+`release.tfvars`. Keep both inputs for subsequent plans while routing to
+Singapore. To roll back to CPU, plan with `release.tfvars` alone. Both targets
+use Cloud Run IAM and the selected origin as the model token audience.
+
 This Terraform root proposes `renalplate-backend` in
 `project-cf7216ca-4949-4861-9d5`, `us-central1`, with 1 vCPU, 512 MiB, and
 0–2 instances. FastAPI uses `GOOGLE_CLOUD_PROJECT=renalplate` for both

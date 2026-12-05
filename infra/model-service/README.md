@@ -1,6 +1,6 @@
 # RenalPlate model service infrastructure
 
-This Terraform root manages the Cloud Run v2 service in `us-central1` and
+This Terraform root manages the Cloud Run v2 GPU service in `asia-southeast1` and
 additive IAM members. It references the existing runtime service account,
 weights bucket, repository and pinned image. The bucket and Artifact Registry
 are managed elsewhere. The root leaves project API enablement to the project
@@ -44,7 +44,7 @@ terraform fmt -check
 terraform validate
 
 $projectId = 'project-cf7216ca-4949-4861-9d5'
-$region = 'us-central1'
+$region = 'asia-southeast1'
 $service = 'renalplate-model'
 $bucket = "${projectId}-models"
 $runtime = "${service}@${projectId}.iam.gserviceaccount.com"
@@ -146,6 +146,32 @@ packaged checkpoint used by CPU revision `renalplate-model-cpu-00004-756`.
 The container uses the injected `PORT` (8080) and starts one Uvicorn worker.
 The offline loader reads the checkpoint from `/opt/baked-models/qwen3-vl-4b`
 in the image. The GPU revision has no GCS FUSE volume.
+
+The Singapore release adds the CUDA 12.8 `torchvision` wheel through
+`Dockerfile.baked-processor`. The build checks that `AutoProcessor` can load
+the packaged checkpoint offline as the runtime user.
+
+### Singapore meal-photo acceptance, 2026-12-05
+
+The signed-in request returned HTTP 200 and its candidate reached the food
+editor. Chrome Network recorded 38.89 s and the original response reported
+`meta.inferenceSeconds = 33.16`. Cloud Run recorded 36.16 s at FastAPI and
+33.58 s at the Singapore GPU model revision `renalplate-model-00002-hv6`.
+The earlier CPU request's 816.72 s makes the browser GPU observation about
+21 times shorter as a preliminary comparison. The measurement points and
+instance startup conditions differ.
+
+The editor showed a suggested name and left serving, energy and protein
+for the user. The model returned one candidate for the entire meal even
+though its description listed separate foods. Future nutrition mapping
+should present identifiable foods separately, retain alternate candidates
+for uncertain items, and use the user's confirmations before estimating
+nutrition. The mixed meal name alone does not provide precise nutrition.
+
+The Review and save regression suite passed with a recognition test double,
+including saving without photo data. The user chose to leave this meal unsaved
+because the recognition flow did not offer a protein estimate. Live Review and
+save acceptance for this meal remains pending that product change.
 The 180-second request timeout is separate from the startup probe. The TCP
 probe attempts every five seconds with a one-second attempt timeout and 48
 failures, giving a nominal 240-second startup budget. Uvicorn opens the
@@ -153,7 +179,7 @@ listening port after application startup has loaded the model.
 
 Terraform schema and validation do not exercise the Cloud Run API or the
 container. Before a later deployment, verify the non-zonally-redundant L4
-quota in `us-central1`, usable weight files and image platform. After
+quota in `asia-southeast1`, usable weight files and image platform. After
 authorization, measure weight load time from the image, startup probe success,
 RAM and VRAM usage with the pinned digest, and request latency. After the GPU
 revision is Ready and rejects anonymous invocations, set both FastAPI's model
