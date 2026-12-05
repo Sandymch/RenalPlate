@@ -59,14 +59,14 @@ resource "google_cloud_run_v2_service" "model" {
         }
       }
 
-      volume_mounts {
-        name       = "model-weights"
-        mount_path = "/opt/models"
+      env {
+        name  = "MODEL_PATH"
+        value = "/opt/baked-models/qwen3-vl-4b"
       }
 
       env {
-        name  = "MODEL_PATH"
-        value = "/opt/models/qwen3-vl-4b"
+        name  = "MODEL_DEVICE"
+        value = "cuda"
       }
 
       env {
@@ -80,13 +80,6 @@ resource "google_cloud_run_v2_service" "model" {
       }
     }
 
-    volumes {
-      name = "model-weights"
-      gcs {
-        bucket    = var.weights_bucket
-        read_only = true
-      }
-    }
   }
 
   lifecycle {

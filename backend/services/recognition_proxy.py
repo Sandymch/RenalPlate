@@ -1,4 +1,5 @@
 import asyncio
+import ssl
 from contextlib import asynccontextmanager
 from io import BytesIO
 from os import getenv
@@ -259,6 +260,17 @@ class RecognitionProxy:
             raise rejection(503) from None
 
 
+def model_transport_tls(audience):
+    certificate = getenv("MODEL_SERVICE_TLS_CERT")
+    if not certificate:
+        return True
+    if audience is None:
+        raise ValueError("An upstream TLS certificate requires IAM authentication.")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cadata=certificate)
+    return context
+
+
 @asynccontextmanager
 async def recognition_lifespan(app):
     settings = model_settings()
@@ -269,6 +281,7 @@ async def recognition_lifespan(app):
     url, audience, timeout, connect = settings
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(timeout, connect=connect), follow_redirects=False, trust_env=False,
+        verify=model_transport_tls(audience),
     ) as client:
         app.state.recognition_proxy = RecognitionProxy(client, url, audience, timeout)
         yield

@@ -21,6 +21,9 @@ root. Review effective invocation permissions before using an existing service.
 If a backend is later authorized, add its service account email to
 `backend_invoker_service_accounts`. Coordinate ownership before adopting a
 grant already managed elsewhere.
+This root owns the `renalplate-backend` invoker member on `renalplate-model`.
+`infra/backend-cpu` owns the separate invoker member on `renalplate-model-cpu`.
+Keep the CPU member so FastAPI can route back to the CPU service.
 
 ## Check existing resources
 
@@ -101,9 +104,9 @@ terraform show -no-color model-service.tfplan
 ```
 
 For an absent service and the existing bucket grant imported, the expected
-first plan adds one Cloud Run service. The bucket grant should be unchanged and
-an empty backend caller set should create zero invoker grants. Review the plan
-for any unexpected replacement, deletion, or changes to IAM.
+release plan adds one Cloud Run service and one GPU service invoker member.
+The bucket reader remains owned by this root and is used by the CPU service's
+mount. Review the plan for replacements, deletions, or unexpected IAM changes.
 
 ## State and retirement
 
@@ -138,9 +141,11 @@ storage, object reads and Artifact Registry storage are separate costs.
 See [Cloud Run maximum instances](https://cloud.google.com/run/docs/configuring/max-instances)
 and [Cloud Run billing](https://cloud.google.com/run/docs/configuring/billing-settings).
 
-The read-only bucket mount at `/opt/models` matches the Dockerfile and
-`inference.py`. The container uses the injected `PORT` (8080) and starts
-one Uvicorn worker. The offline loader reads `/opt/models/qwen3-vl-4b`.
+`Dockerfile.baked` reuses the pinned CUDA/FP16 runtime and copies the exact
+packaged checkpoint used by CPU revision `renalplate-model-cpu-00004-756`.
+The container uses the injected `PORT` (8080) and starts one Uvicorn worker.
+The offline loader reads the checkpoint from `/opt/baked-models/qwen3-vl-4b`
+in the image. The GPU revision has no GCS FUSE volume.
 The 180-second request timeout is separate from the startup probe. The TCP
 probe attempts every five seconds with a one-second attempt timeout and 48
 failures, giving a nominal 240-second startup budget. Uvicorn opens the
@@ -149,5 +154,9 @@ listening port after application startup has loaded the model.
 Terraform schema and validation do not exercise the Cloud Run API or the
 container. Before a later deployment, verify the non-zonally-redundant L4
 quota in `us-central1`, usable weight files and image platform. After
-authorization, measure weight load time through the mounted bucket, startup
-probe success, RAM and VRAM usage with the pinned digest, and request latency.
+authorization, measure weight load time from the image, startup probe success,
+RAM and VRAM usage with the pinned digest, and request latency. After the GPU
+revision is Ready and rejects anonymous invocations, set both FastAPI's model
+URL and audience to this root's `service_uri` output in a separate backend
+rollout. Keep the CPU URL as the rollback target for both settings. Verify one
+authorized photo through the signed-in FastAPI route before saving any draft.

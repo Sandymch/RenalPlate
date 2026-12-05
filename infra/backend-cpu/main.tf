@@ -36,13 +36,24 @@ variable "cors_origins" {
   }
 }
 
+variable "private_model" {
+  description = "Optional private model endpoint after its TLS and readiness checks pass. Null routes to Cloud Run CPU."
+  type = object({
+    url         = string
+    certificate = string
+    network     = string
+    subnetwork  = string
+  })
+  default = null
+}
+
 locals {
   backend_project  = "project-cf7216ca-4949-4861-9d5"
   firebase_project = "renalplate"
   region           = "us-central1"
-  model_url        = "https://renalplate-model-cpu-i4tw7ngntq-uc.a.run.app"
+  model_url        = var.private_model == null ? "https://renalplate-model-cpu-i4tw7ngntq-uc.a.run.app" : var.private_model.url
 
-  environment = {
+  environment = merge({
     GOOGLE_CLOUD_PROJECT          = local.firebase_project
     GOAL_CORS_ORIGINS             = join(",", sort(tolist(var.cors_origins)))
     MODEL_SERVICE_AUTH_MODE       = "iam"
@@ -50,7 +61,7 @@ locals {
     MODEL_SERVICE_AUDIENCE        = local.model_url
     MODEL_SERVICE_TIMEOUT_SECONDS = "900"
     MODEL_SERVICE_CONNECT_SECONDS = "5"
-  }
+  }, var.private_model == null ? {} : { MODEL_SERVICE_TLS_CERT = var.private_model.certificate })
 }
 
 resource "google_service_account" "backend" {
@@ -118,6 +129,17 @@ resource "google_cloud_run_v2_service" "backend" {
     service_account                  = google_service_account.backend.email
     timeout                          = "1020s"
     max_instance_request_concurrency = 8
+
+    dynamic "vpc_access" {
+      for_each = var.private_model == null ? [] : [var.private_model]
+      content {
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = vpc_access.value.network
+          subnetwork = vpc_access.value.subnetwork
+        }
+      }
+    }
 
     containers {
       image = var.image

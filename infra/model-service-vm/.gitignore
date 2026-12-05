@@ -1,0 +1,7 @@
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+crash*.log
+
+placement.auto.tfvars.json
