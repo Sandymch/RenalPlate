@@ -76,6 +76,12 @@ export function createMockApi({
                 const store = JSON.parse(raw)
                 if (store?.schemaVersion === SCHEMA_VERSION) {
                     if (!Array.isArray(store.foodRecords)) store.foodRecords = [] // added with the Food Log
+                    for (const record of store.foodRecords) {
+                        if (!Array.isArray(record?.items)) continue
+                        for (const item of record.items) {
+                            if (item && typeof item === 'object') delete item.tfdaCatalogRef
+                        }
+                    }
                     if (!store.photoThumbs || typeof store.photoThumbs !== 'object') store.photoThumbs = {} // D-082
                     return store
                 }

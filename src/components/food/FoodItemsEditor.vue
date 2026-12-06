@@ -41,7 +41,7 @@ function chooseName(item, name) {
     onFieldEdited(item, 'name')
 }
 
-/** In kJ mode, the kcal amount that will be saved (one decimal, as validation stores it). */
+/** In kJ mode, show the approximate kcal equivalent. */
 function savedKcal(item) {
     if (item.energyUnit !== 'kJ') return null
     const kj = parseEnergyNumber(item.energyText)
@@ -169,7 +169,7 @@ const describedBy = (item, i, field, errors, checks) => [
                             </select>
                         </div>
                         <span v-if="savedKcal(item) !== null && !err(errors, i, 'energyKcal')" :id="`${fieldId(item, 'energyKcal')}-saved`"
-                            class="field-hint">Saved as {{ savedKcal(item) }} kcal.</span>
+                            class="field-hint">About {{ savedKcal(item) }} kcal.</span>
                         <span v-if="err(errors, i, 'energyKcal')" :id="`${fieldId(item, 'energyKcal')}-error`" class="field-error">{{ err(errors, i, 'energyKcal') }}</span>
                     </div>
 

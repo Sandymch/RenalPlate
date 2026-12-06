@@ -101,6 +101,7 @@ export function createHttpApi({
         previewReferencePlan: (inputs) => request('POST', '/reference-plan/preview', inputs),
         listGoalPlans: () => request('GET', '/goal-plans'),
         createGoalPlan: (body, session) => request('POST', '/goal-plans', body, session),
+        calculateTfdaNutrition: (body, session) => request('POST', '/foods/tfda/nutrition', body, session),
         listFoodRecords: ({ date } = {}) =>
             request('GET', `/food-records${date ? `?date=${encodeURIComponent(date)}` : ''}`),
         getFoodRecord: (id) => request('GET', `/food-records/${encodeURIComponent(id)}`),

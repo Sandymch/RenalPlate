@@ -1,0 +1,163 @@
+{
+  "source": {
+    "publisher": "衛生福利部食品藥物管理署",
+    "dataset": "食品營養成分資料庫",
+    "inputFile": "20_2.csv.zip",
+    "csvMember": "20_2.csv",
+    "inputSha256": "9aeb0cdbefad3f82be9b4089f044c8d0bc087a6b7453ba96832d126ff6ea3aa1",
+    "version": "sha256:9aeb0cdbefad3f82be9b4089f044c8d0bc087a6b7453ba96832d126ff6ea3aa1"
+  },
+  "approvalScope": "integration-verification",
+  "items": [
+    {
+      "id": "A0550601",
+      "approved": true,
+      "label": "White rice",
+      "name": "白飯",
+      "description": "樣品狀態:熟,白米加1.1倍的去離子水,用電鍋烹煮; 前處理描述:混合均勻打碎",
+      "scope": "Electric-cooker rice; white rice with 1.1 times as much deionized water, as described by TFDA.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 183,
+        "crudeProteinG": 3.1
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          172802
+        ],
+        "crudeProteinG": [
+          172766
+        ]
+      }
+    },
+    {
+      "id": "K0112101",
+      "approved": true,
+      "label": "Tea egg",
+      "name": "茶葉蛋(市售)",
+      "description": "樣品狀態:熟,雞蛋製品; 前處理描述:去殼,混合均勻打碎",
+      "scope": "Commercial tea egg; use edible weight after removing the shell.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 147,
+        "crudeProteinG": 13.5
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          18653
+        ],
+        "crudeProteinG": [
+          18617
+        ]
+      }
+    },
+    {
+      "id": "K0150301",
+      "approved": true,
+      "label": "Commercial steamed egg",
+      "name": "蒸蛋(市售)",
+      "description": "樣品狀態:熟,雞蛋製品(不含調味包); 前處理描述:混合均勻打碎",
+      "scope": "Commercial steamed egg with the seasoning packet excluded.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 32,
+        "crudeProteinG": 3.6
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          25610
+        ],
+        "crudeProteinG": [
+          25574
+        ]
+      }
+    },
+    {
+      "id": "B0900202",
+      "approved": true,
+      "label": "Cooked lotus root slices",
+      "name": "熟蓮藕切片(水煮)",
+      "description": "樣品狀態:熟(蓮藕,檸檬酸等); 前處理描述:混合均勻打碎",
+      "scope": "Cooked lotus root slice sample; source formulation includes lotus root and citric acid.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 73,
+        "crudeProteinG": 0.8
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          111963
+        ],
+        "crudeProteinG": [
+          89474
+        ]
+      }
+    },
+    {
+      "id": "E1500301",
+      "approved": true,
+      "label": "Cooked bamboo shoot chunks",
+      "name": "沙拉筍塊",
+      "description": "樣品狀態:綠竹筍,熟,真空包裝; 前處理描述:混合均勻打碎",
+      "scope": "Cooked green bamboo shoots, vacuum packaged.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 24,
+        "crudeProteinG": 1.6
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          142877
+        ],
+        "crudeProteinG": [
+          142841
+        ]
+      }
+    },
+    {
+      "id": "I0321201",
+      "approved": true,
+      "label": "Boiled pork stomach",
+      "name": "熟豬肚",
+      "description": "樣品狀態:熟,豬臟器(豬肚),水煮; 前處理描述:混合均勻打碎",
+      "scope": "Water-boiled pork stomach sample.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 137,
+        "crudeProteinG": 16
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          184722
+        ],
+        "crudeProteinG": [
+          184686
+        ]
+      }
+    }
+  ]
+}

@@ -44,11 +44,10 @@ function parseOptionalAmount(raw, label) {
     const n = Number(text)
     if (!Number.isFinite(n)) return { error: `Enter ${label} as a number, or leave it empty.` }
     if (n < 0) return { error: `${label[0].toUpperCase()}${label.slice(1)} cannot be negative.` }
-    const value = round(n, 1)
-    return Number.isFinite(value) ? { value } : { error: `Enter a smaller ${label} value.` }
+    return { value: n }
 }
 
-function parseQuantity(raw) {
+export function parseQuantity(raw) {
     const text = String(raw ?? '').trim()
     if (text === '') return { error: 'Enter an amount.' }
     const n = Number(text)

@@ -72,6 +72,14 @@ async function initializeAuth() {
 
 export const auth = await initializeAuth()
 
+const tfdaBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '')
+export const lookupTfdaNutrition = import.meta.env.VITE_TFDA_FOOD_LOG === 'true'
+    && tfdaBaseUrl && dataMode !== 'demo' && (auth.available || import.meta.env.DEV)
+    ? (body) => createHttpApi({ baseUrl: tfdaBaseUrl }).calculateTfdaNutrition(
+        body, auth.available ? auth.captureSession(auth.account.value?.uid) : undefined,
+    )
+    : null
+
 async function initializeProfileApi() {
     if (!usesCloudProfile) {
         return null

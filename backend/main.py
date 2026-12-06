@@ -22,6 +22,7 @@ from services.goal_service import (
 )
 
 from services.recognition_proxy import read_photo, recognition_lifespan, rejection
+from services.tfda_food_service import FoodNutritionError, FoodNutritionRequest, calculate_tfda_nutrition
 
 app = FastAPI(lifespan=recognition_lifespan)
 origins = [origin.strip() for origin in getenv("GOAL_CORS_ORIGINS", "").split(",") if origin.strip()]
@@ -94,6 +95,24 @@ async def handle_database_error(request: Request, error: Exception):
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.post("/foods/tfda/nutrition")
+def tfda_food_nutrition(
+    body: FoodNutritionRequest,
+    user: Annotated[dict, Depends(get_current_user)],
+):
+    uid = user.get("uid")
+    if not isinstance(uid, str) or not uid:
+        return error_response(401, "UNAUTHORIZED", "Sign in to continue.")
+    try:
+        return {"data": calculate_tfda_nutrition(body)}
+    except FoodNutritionError as error:
+        return JSONResponse(
+            status_code=error.status_code,
+            content={"error": {"code": error.code, "message": str(error),
+                               "fieldErrors": {}, **error.details}},
+        )
 
 
 @app.post("/goal-plans", status_code=201)

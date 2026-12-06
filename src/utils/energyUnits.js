@@ -11,7 +11,7 @@ export const KJ_PER_KCAL = 4.18
 export const ENERGY_UNITS = Object.freeze(['kcal', 'kJ'])
 export const isEnergyUnit = (u) => ENERGY_UNITS.includes(u)
 
-/** Unrounded conversions; rounding happens once, when the value is validated for saving. */
+/** Unrounded conversions; display formatting is separate. */
 export const kjToKcal = (kj) => kj / KJ_PER_KCAL
 export const kcalToKj = (kcal) => kcal * KJ_PER_KCAL
 

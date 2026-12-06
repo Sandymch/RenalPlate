@@ -8,12 +8,13 @@ import NutritionReview from './NutritionReview.vue'
 import PhotoStep from './PhotoStep.vue'
 import AnalysisStatus from './AnalysisStatus.vue'
 import RepeatHint from './RepeatHint.vue'
+import TfdaFoodPicker from './TfdaFoodPicker.vue'
 import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../../services/recognition/index.js'
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
 import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
-import { dietaryNeeds, dietaryNeedsApi, goals, goalApi, auth, foodRecords, foodRecordApi, ApiError } from '../../api/index.js'
-import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
+import { dietaryNeeds, dietaryNeedsApi, goals, goalApi, auth, foodRecords, foodRecordApi, lookupTfdaNutrition, ApiError } from '../../api/index.js'
+import { blankItem, draftFromItem, draftFromTfda, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
 import { findExploreItem } from '../../services/explore/index.js'
 import { CLOUD_FOOD_ITEM_LIMIT, validateFoodItem } from '../../utils/foodValidation.js'
 import { localToday, isCalendarDate, isFutureDate } from '../../utils/dates.js'
@@ -55,6 +56,17 @@ const isExplore = !props.recordId && props.method === 'explore'
 const exploreSource = isExplore ? findExploreItem(String(props.exploreItemId ?? '')) : null
 // the photo path starts with no food items: they come from the demo suggestions or the user
 const items = ref(props.recordId || isPhoto ? [] : isExplore ? (exploreSource ? [exploreDraftItem(exploreSource)] : []) : [blankItem()])
+const emptyItemIndex = computed(() => items.value.findIndex((item) => !item.id && !item.ai && !item.explore &&
+    ![item.name, item.quantity, item.unit, item.energyKcal, item.proteinG].some((value) => value.trim())))
+const canAddTfda = computed(() => emptyItemIndex.value >= 0 || !hasItemLimit || items.value.length < CLOUD_FOOD_ITEM_LIMIT)
+
+function addTfdaFood(result) {
+    if (!foodCurrent() || !canAddTfda.value) return
+    const item = draftFromTfda(result)
+    if (emptyItemIndex.value >= 0) items.value.splice(emptyItemIndex.value, 1, item)
+    else items.value.push(item)
+    nextTick(() => document.getElementById(`food-${item.key}-energyKcal`)?.focus())
+}
 const photos = ref([]) // in memory for this draft only (D-075)
 const signature = () => `${entryDate.value}|${photos.value.map((p) => p.id).join(',')}|${draftSignature(items.value)}`
 const initialSignature = ref(signature())
@@ -717,6 +729,7 @@ onBeforeRouteLeave(guard)
 
                     <p v-if="livePhoto && tooManyFoods" class="field-error" role="alert">Review and remove extra suggestions before continuing. You can save up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
                     <p v-else-if="!livePhoto && foodRecordApi && items.length >= CLOUD_FOOD_ITEM_LIMIT" class="field-error" role="alert">Cloud records can hold up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
+                    <TfdaFoodPicker v-if="lookupTfdaNutrition && !isExplore" :disabled="!canAddTfda" @apply="addTfdaFood" />
                     <FoodItemsEditor v-model:items="items" :errors="errors" :checks="checks"
                         :max-items="hasItemLimit ? CLOUD_FOOD_ITEM_LIMIT : undefined" />
 

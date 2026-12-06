@@ -67,6 +67,30 @@ set in the backend process. From the repository root, run
 from an environment with the backend requirements installed. Emulator mode uses the demo project
 and skips backend dotenv loading.
 
+### TFDA nutrition lookup
+
+Authenticated `POST /foods/tfda/nutrition` accepts `foodId` (TFDA integration ID),
+`version` (the catalog's `source.version`), positive numeric `quantity`, and
+`unit` (`g` or `serving`). Grams are edible weight. The response includes
+per-100 g values, scaled values, nutrient statuses, and source provenance.
+
+The server loads a local `foods.json` snapshot from the optional
+`TFDA_FOOD_CATALOG` process environment variable. Only individually reviewed
+entries with `approved: true` can return calculated values. The import
+script creates review data with no approvals or serving weights. A reviewed
+`serving` requires both edible `grams` per serving and source `evidence`.
+Missing nutrition stays `null`. Nutrition or metadata conflicts return
+`409 FOOD_DATA_CONFLICT`. Restart the backend after replacing the configured
+snapshot. With no catalog configured, the lookup returns 404.
+
+For the six-food integration batch, set `TFDA_FOOD_CATALOG` to the absolute
+path of `backend/data/tfda_first_batch.json` and enable `VITE_TFDA_FOOD_LOG=true`
+with the backend URL. The catalog includes source row references and sample
+conditions. The Food Log picker confirms edible grams and fills editable
+nutrition values. Food Log records keep the entered amount and nutrition
+values at their original nutrition precision, including manual overrides.
+The TFDA ID and source digest are part of the catalog and lookup API.
+
 Set these only for the local frontend process:
 
 - `VITE_FIREBASE_EMULATORS=local`

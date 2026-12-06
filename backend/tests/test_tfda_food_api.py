@@ -1,0 +1,109 @@
+import json
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from services.tfda_food_service import load_catalog
+from test_goal_api import app, unauthenticated_user
+
+
+URL = "/foods/tfda/nutrition"
+BODY = {"foodId": "FIXTURE", "version": "fixture-v1", "quantity": 150, "unit": "g"}
+SOURCE = {
+    "version": "fixture-v1", "publisher": "Test publisher", "dataset": "Test dataset",
+    "inputFile": "test.zip", "csvMember": "test.csv", "inputSha256": "fixture",
+}
+FOOD = {
+    "id": "FIXTURE", "approved": True, "metadataConflict": False,
+    "per100g": {"energyKcal": 120, "crudeProteinG": None},
+    "nutritionStatus": {"energyKcal": "available", "crudeProteinG": "missing"},
+}
+
+
+class TfdaFoodApiTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        self.addCleanup(self.client.close)
+        self.addCleanup(app.dependency_overrides.clear)
+        self.addCleanup(load_catalog.cache_clear)
+        self.read_catalog = self.enterContext(patch("services.tfda_food_service.Path")).return_value.read_bytes
+        self.enterContext(patch.dict(os.environ, {"TFDA_FOOD_CATALOG": "fixture.json"}))
+        app.dependency_overrides[unauthenticated_user] = lambda: {"uid": "test-user"}
+        self.write_catalog(FOOD)
+
+    def write_catalog(self, *items):
+        self.read_catalog.return_value = json.dumps({"source": SOURCE, "items": items}).encode("utf-8")
+        load_catalog.cache_clear()
+
+    def test_grams_preserve_missing_value_and_source(self):
+        response = self.client.post(URL, json=BODY)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual(data["edibleGrams"], 150)
+        self.assertEqual(data["nutrition"], {"energyKcal": 180, "crudeProteinG": None})
+        self.assertEqual(data["nutritionStatus"], FOOD["nutritionStatus"])
+        self.assertEqual(data["source"], SOURCE)
+        self.assertEqual(data["version"], BODY["version"])
+
+    def test_serving_requires_documented_grams(self):
+        request = BODY | {"quantity": 1.5, "unit": "serving"}
+        response = self.client.post(URL, json=request)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"]["code"], "SERVING_UNAVAILABLE")
+        self.write_catalog(FOOD | {"serving": {"grams": 40, "evidence": "Fixture label, 40 g per serving"}})
+        response = self.client.post(URL, json=request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["edibleGrams"], 60)
+        self.assertEqual(response.json()["data"]["nutrition"]["energyKcal"], 72)
+
+    def test_exact_version_and_approval_are_required(self):
+        self.assertEqual(self.client.post(URL, json=BODY | {"version": "fixture-v2"}).status_code, 404)
+        pending = {key: value for key, value in FOOD.items() if key != "approved"}
+        self.write_catalog(pending)
+        self.assertEqual(self.client.post(URL, json=BODY).status_code, 404)
+        with patch.dict(os.environ, {"TFDA_FOOD_CATALOG": ""}):
+            self.assertEqual(self.client.post(URL, json=BODY).status_code, 404)
+
+    def test_conflicts_block_even_an_approved_food(self):
+        self.write_catalog(FOOD | {"nutritionStatus": {"energyKcal": "available", "crudeProteinG": "conflict"}})
+        response = self.client.post(URL, json=BODY)
+        self.assertEqual(response.status_code, 409)
+        error = response.json()["error"]
+        self.assertEqual(error["code"], "FOOD_DATA_CONFLICT")
+        self.assertEqual(error["nutritionStatus"]["crudeProteinG"], "conflict")
+        self.assertEqual(error["source"], SOURCE)
+        self.write_catalog(FOOD | {"metadataConflict": True})
+        self.assertEqual(self.client.post(URL, json=BODY).status_code, 409)
+
+    def test_invalid_request_and_access(self):
+        for fields in ({"quantity": 0}, {"quantity": -1}, {"quantity": True}, {"quantity": "10"},
+                       {"unit": "kg"}, {"version": ""}):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.client.post(URL, json=BODY | fields).status_code, 422)
+        app.dependency_overrides.clear()
+        self.assertEqual(self.client.post(URL, json=BODY).status_code, 401)
+
+    def test_invalid_catalog_fails_closed(self):
+        self.write_catalog(FOOD, FOOD)
+        self.assertEqual(self.client.post(URL, json=BODY).status_code, 503)
+
+
+class FirstBatchTests(unittest.TestCase):
+    def test_verified_catalog_calculation(self):
+        path = Path(__file__).resolve().parents[1] / "data/tfda_first_batch.json"
+        with TestClient(app) as client, patch.dict(os.environ, {"TFDA_FOOD_CATALOG": str(path)}), patch.dict(
+            app.dependency_overrides, {unauthenticated_user: lambda: {"uid": "test-user"}},
+        ):
+            source, items = load_catalog(str(path))
+            self.assertEqual({key[0] for key in items}, {
+                "A0550601", "K0112101", "K0150301", "B0900202", "E1500301", "I0321201",
+            })
+            self.assertTrue(all(food.approved for food in items.values()))
+            request = BODY | {"foodId": "A0550601", "version": source.version}
+            response = client.post(URL, json=request)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["data"]["nutrition"], {"energyKcal": 274.5, "crudeProteinG": 4.65})
+            self.assertEqual(client.post(URL, json=request | {"unit": "serving"}).status_code, 422)

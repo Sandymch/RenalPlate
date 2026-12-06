@@ -2,11 +2,45 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMockApi, MOCK_STORE_KEY } from '../src/api/mockApi.js'
 import { memoryStorage, sequenceIds, fixedNow } from './helpers.js'
+import { draftFromItem, draftFromTfda, onFieldEdited, toRecordItem } from '../src/utils/foodDraft.js'
 
 const item = (o = {}) => ({ name: 'Rice', quantity: '1', unit: 'bowl', energyKcal: '200', proteinG: '4', ...o })
 // 2026-11-19 10:00 UTC; the local date depends on TZ, so tests pass a date that is never in the future
 const make = (storage = memoryStorage()) =>
     createMockApi({ storage, now: fixedNow('2026-11-19T10:00:00.000Z'), createId: sequenceIds('f') })
+
+test('TFDA draft keeps precision and a manual override without saving source details', async () => {
+    const storage = memoryStorage()
+    const api = make(storage)
+    const version = 'a'.repeat(64)
+    const draft = draftFromTfda({
+        foodId: 'A0550601', version: `sha256:${version}`, name: 'White rice', edibleGrams: 150,
+        nutrition: { energyKcal: 274.5, crudeProteinG: 4.65 },
+    })
+    const body = { date: '2026-11-18', method: 'manual' }
+    const { data: saved } = await api.createFoodRecord({ ...body, items: [toRecordItem(draft)] })
+    const legacyStore = JSON.parse(storage.getItem(MOCK_STORE_KEY))
+    legacyStore.foodRecords[0].items[0].tfdaCatalogRef = `A0550601@${version}`
+    storage.setItem(MOCK_STORE_KEY, JSON.stringify(legacyStore))
+    const { data: reopenedRecord } = await make(storage).getFoodRecord(saved.id)
+    assert.equal(Object.hasOwn(reopenedRecord.items[0], 'tfdaCatalogRef'), false)
+    const reopened = draftFromItem(reopenedRecord.items[0])
+    assert.equal(reopened.proteinG, '4.65')
+    reopened.proteinG = '5.25'
+    onFieldEdited(reopened, 'proteinG')
+    await api.updateFoodRecord(saved.id, { ...body, items: [toRecordItem(reopened)] }, { expectedVersion: 1 })
+    const [item] = (await make(storage).getFoodRecord(saved.id)).data.items
+    assert.equal(item.energyKcal, 274.5)
+    assert.equal(item.proteinG, 5.25)
+    assert.equal(item.name, 'White rice')
+    assert.equal(item.quantity, 150)
+    assert.equal(item.unit, 'g')
+    assert.equal(storage.getItem(MOCK_STORE_KEY).includes('tfdaCatalogRef'), false)
+    for (const key of ['foodId', 'version', 'tfdaCatalogRef']) {
+        assert.equal(Object.hasOwn(saved.items[0], key), false)
+        assert.equal(Object.hasOwn(item, key), false)
+    }
+})
 
 test('create, list by date, get', async () => {
     const api = make()
