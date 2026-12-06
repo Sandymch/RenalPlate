@@ -51,9 +51,10 @@ npm run build
 ### Publish the frontend to Deployxa
 
 Configure the Deployxa Free project to track `deploy/frontend` in this
-repository, use a static Vue/Vite build with `npm run build`, serve `dist`,
-and fall back to `index.html` for SPA routes. Set the six Firebase web
-configuration variables from `.env.example` in the project settings.
+repository and use the Dockerfile generated on that branch. It builds the
+Vue/Vite `dist` and serves it with an SPA fallback. Set the six Firebase web
+configuration variables from `.env.example` in the project settings so the
+container receives them at startup. The default HTTP port is 3000.
 The release build disables Learning preview and Firebase emulators.
 
 Commit frontend changes on your development branch, then run:

@@ -57,6 +57,10 @@ def release_tree(entries, source, build_script):
     package["scripts"]["build"] = "node scripts/build_frontend_release.mjs"
     stage_generated_file(entries, "package.json", (json.dumps(package, indent=2) + "\n").encode())
     stage_generated_file(entries, "scripts/build_frontend_release.mjs", build_script)
+    for name in ("Dockerfile", "nginx.conf", "configure-firebase.sh"):
+        template = f"scripts/frontend_release/{name}"
+        target = name if name == "Dockerfile" else template
+        stage_generated_file(entries, target, git("show", f"{source}:{template}"))
     stage_generated_file(entries, "public/release.json", (json.dumps({"sourceCommit": source}) + "\n").encode())
     with tempfile.TemporaryDirectory() as temp:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(temp) / "frontend.index")}
