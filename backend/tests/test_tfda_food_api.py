@@ -115,15 +115,44 @@ class IntegrationCatalogTests(unittest.TestCase):
                 "B1000301": (146, 4.2), "J2100201": (122, 19.9), "B0900201": (50, 1.1),
                 "R7300401": (352, 15.6),
             }
-            self.assertEqual({key[0] for key in items}, {
+            self.assertEqual(len(items), 57)
+            self.assertTrue({
                 "A0550601", "K0112101", "K0150301", "B0900202", "E1500301", "I0321201",
-            } | gram_only_additions.keys())
+            } | gram_only_additions.keys() <= {key[0] for key in items})
             self.assertTrue(all(food.approved for food in items.values()))
             request = BODY | {"foodId": "A0550601", "version": source.version}
             response = client.post(URL, json=request)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["nutrition"], {"energyKcal": 274.5, "crudeProteinG": 4.65})
             self.assertEqual(client.post(URL, json=request | {"unit": "serving"}).status_code, 422)
+            for (food_id, version), food in items.items():
+                with self.subTest(food_id=food_id):
+                    result = client.post(URL, json=request | {"foodId": food_id, "version": version, "quantity": 100})
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.json()["data"]["nutrition"], food.per100g.model_dump())
+            self.assertEqual(items[("E1500301", source.version)].per100g.model_dump(),
+                             {"energyKcal": 24, "crudeProteinG": 1.6})
+            for food_id, energy, protein in (("D0800401", 84, 1.4), ("E5000101", 18, 2.2)):
+                with self.subTest(food_id=food_id):
+                    result = client.post(URL, json=request | {"foodId": food_id, "quantity": 100})
+                    self.assertEqual(result.json()["data"]["nutrition"], {"energyKcal": energy, "crudeProteinG": protein})
+            new_bowls = [
+                ("E5000101", 1, 31.7, 5.706, 0.6974),
+                ("E30001", 1, 74, 17.02, 0.962),
+                ("D0800401", 0.5, 79.25, 66.57, 1.1095),
+                ("D3200501", 1, 115.2, 51.84, 0.2304),
+                ("D1900301", 1, 160.6, 52.998, 1.4454),
+            ]
+            for food_id, quantity, grams, energy, protein in new_bowls:
+                with self.subTest(food_id=food_id):
+                    result = client.post(URL, json=request | {"foodId": food_id, "unit": "bowl", "quantity": quantity})
+                    self.assertEqual(result.status_code, 200)
+                    data = result.json()["data"]
+                    self.assertAlmostEqual(data["edibleGrams"], grams)
+                    self.assertAlmostEqual(data["nutrition"]["energyKcal"], energy)
+                    self.assertAlmostEqual(data["nutrition"]["crudeProteinG"], protein)
+                    self.assertIn("250 mL", data["portion"]["label"])
+                    self.assertIn("canada.ca", data["portion"]["sourceUrl"])
             for food_id, (energy, protein) in gram_only_additions.items():
                 with self.subTest(food_id=food_id):
                     food_request = request | {"foodId": food_id, "quantity": 100}
@@ -145,6 +174,7 @@ class IntegrationCatalogTests(unittest.TestCase):
                     self.assertEqual(result.json()["data"]["edibleGrams"], grams)
                     self.assertEqual(result.json()["data"]["nutrition"], nutrition)
             for food_id, unit in (("K0150301", "serving"), ("B0900202", "piece"),
-                                  ("E1500301", "bowl"), ("K0112101", "ml")):
+                                  ("E1500301", "bowl"), ("K0112101", "ml"),
+                                  ("D15002", "bowl"), ("E3201203", "bowl"), ("E5000101", "plate")):
                 with self.subTest(food_id=food_id, unit=unit):
                     self.assertEqual(client.post(URL, json=request | {"foodId": food_id, "unit": unit}).status_code, 422)

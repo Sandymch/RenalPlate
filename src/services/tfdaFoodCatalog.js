@@ -1,33 +1,45 @@
 import catalog from '../../backend/data/tfda_first_batch.json' with { type: 'json' }
 import { FOOD_UNITS } from '../config/foodUnits.js'
 
-const aliases = {
-    A0550601: ['白米飯', '熟白飯', 'Cooked white rice', 'Plain white rice'],
-    K0112101: ['市售茶葉蛋', 'Commercial tea egg'],
-    K0150301: ['市售蒸蛋', '市售蒸蛋不含調味包'],
-    B0900202: ['水煮蓮藕切片', 'Boiled lotus root slices'],
-    I0321201: ['水煮豬肚'],
-    R7300501: ['水煮鵝腿', '水煮鵝腿肉', 'Boiled goose leg meat'],
-    J0400603: ['水煮魩仔魚'],
-    B1000301: ['熟菱角', '水煮菱角'],
-    J2100201: ['去殼熟北方長額蝦'],
-    B0900201: ['去皮熟蓮藕'],
-    R7300401: ['茶燻鵝'],
-}
-
 export const normalizeFoodName = (name) => name.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, '')
 export const tfdaVersion = catalog.source.version
 
+const legacyLabels = new Map(catalog.items.filter((item) => item.representativeId).map((item) => [item.id, item.label]))
 const searchable = catalog.items
-    .filter((item) => item.approved && !item.metadataConflict && !Object.values(item.nutritionStatus).includes('conflict'))
-    .map((item) => ({ item, names: [item.name, item.label, ...(aliases[item.id] ?? [])].map(normalizeFoodName) }))
+    .filter((item) => item.approved && !item.representativeId && !item.metadataConflict &&
+        !Object.values(item.nutritionStatus).includes('conflict'))
+    .map((item) => {
+        const relatedNames = (item.relatedSources ?? []).flatMap(({ id, name }) => [name, legacyLabels.get(id)].filter(Boolean))
+        return {
+            item,
+            names: [item.name, item.label, ...item.aliases].map(normalizeFoodName),
+            suggestions: [...item.searchAliases, ...relatedNames].map(normalizeFoodName),
+        }
+    })
+
+function preparationMatches(item, name) {
+    const preparation = name.normalize('NFKC').replace(/未(?:烹)?煮|\buncooked\b/giu, '')
+    const cooked = /炒|煮|燙|蒸|烤|煎|炸|滷|醃|\b(?:cooked|boiled|blanched|steamed|roasted|fried|grilled|pickled|braised|baked|sautéed|sauteed|stir[- ]?fry)\b/iu
+    if (item.preparation === 'raw') return !cooked.test(preparation) && !/熟/u.test(preparation)
+    if (item.preparation === 'fruit') {
+        return !cooked.test(preparation) && !/汁|乾|果醬|罐頭|\b(?:juice|dried|jam|canned|smoothie)\b/iu.test(name)
+    }
+    return true
+}
 
 export function matchTfdaFood(name) {
     const query = normalizeFoodName(name)
     if (!query) return { exact: null, candidates: [] }
-    const exact = searchable.filter(({ names }) => names.includes(query))
-    if (exact.length === 1) return { exact: exact[0].item, candidates: [] }
-    const matches = exact.length ? exact : searchable.filter(({ names }) => names.some(
+    const eligible = searchable.filter(({ item }) => preparationMatches(item, name))
+    const named = eligible.filter(({ names, suggestions }) => names.includes(query) || suggestions.includes(query))
+    if (named.length === 1 && named[0].names.includes(query)) {
+        const { item } = named[0]
+        const needsPreparationConfirmation = item.preparation === 'raw' && !/生|未煮|\braw\b/iu.test(name)
+        if (!item.requiresMatchConfirmation && !needsPreparationConfirmation) {
+            return { exact: item, candidates: [] }
+        }
+    }
+    const matches = named.length ? named : eligible.filter(({ names, suggestions }) => [...names, ...suggestions].some(
         (candidate) => candidate.includes(query) || query.includes(candidate),
     ))
     return { exact: null, candidates: matches.map(({ item }) => item) }

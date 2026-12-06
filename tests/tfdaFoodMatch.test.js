@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { reactive } from 'vue'
+import catalog from '../backend/data/tfda_first_batch.json' with { type: 'json' }
 import { blankItem, confirmItemCheck, draftFromItem, toRecordItem } from '../src/utils/foodDraft.js'
 import { matchTfdaFood, tfdaUnitOptions } from '../src/services/tfdaFoodCatalog.js'
 import { bindings, click, componentUrl, mount, settle, textOf } from './vueHarness.js'
@@ -38,6 +39,61 @@ test('normalized aliases match one food; broad names show separate candidates an
     assert.equal(matchTfdaFood('炒白飯').exact, null)
     assert.equal(matchTfdaFood('雞胸肉').exact, null)
     assert.deepEqual(tfdaUnitOptions({ unit: 'g' }, rice).map(({ label }) => label), ['g', 'Reference bowl (200 g cooked rice)'])
+})
+
+test('catalog presents one representative for related samples and keeps meaningful preparations separate', () => {
+    const visible = catalog.items.filter((item) => !item.representativeId)
+    const linked = visible.flatMap((item) => item.relatedSources ?? [])
+    assert.equal(visible.length, 56)
+    assert.equal(new Set(visible.map(({ label }) => label)).size, visible.length)
+    assert.equal(linked.length, 11)
+    assert.equal(new Set([...visible, ...linked].map(({ id }) => id)).size, 67)
+    assert.equal(visible.every(({ aliases, label }) =>
+        aliases.some((name) => /\p{Script=Han}/u.test(name)) && aliases.some((name) => /[a-z]/i.test(name)) &&
+        !/\p{Script=Han}/u.test(label)), true)
+
+    assert.equal(matchTfdaFood('Tea egg').exact.id, 'K0112101')
+    assert.equal(matchTfdaFood('茶葉蛋平均值').exact, null)
+    assert.deepEqual(matchTfdaFood('茶葉蛋平均值').candidates.map(({ id }) => id), ['K0112101'])
+    assert.deepEqual(matchTfdaFood('沙拉筍塊').candidates.map(({ id }) => id), ['E1100101'])
+    assert.deepEqual(matchTfdaFood('魩仔魚').candidates.map(({ id }) => id), ['J0400603', 'J0400601', 'J0400602'])
+    assert.equal(matchTfdaFood('Small boiled whitebait').exact.id, 'J0400602')
+    assert.deepEqual(matchTfdaFood('sliced almonds').candidates.map(({ id }) => id), ['C0110201'])
+    assert.deepEqual(matchTfdaFood('goose').candidates.map(({ id }) => id), ['R7300501', 'R7300401'])
+    assert.deepEqual(matchTfdaFood('peanuts').candidates.map(({ id }) => id), ['C1710101', 'C1700201'])
+    assert.deepEqual(matchTfdaFood('滷蛋').candidates.map(({ id }) => id), ['K0120101', 'K0320101', 'K01206', 'K01208'])
+})
+
+test('fruit samples need confirmation and cooked queries do not suggest raw leafy greens', () => {
+    assert.equal(matchTfdaFood('去皮香蕉').exact, null)
+    assert.deepEqual(matchTfdaFood('banana').candidates.map(({ id }) => id), ['D0800401'])
+    assert.deepEqual(matchTfdaFood('banana').candidates.map(({ label }) => label), ['Banana'])
+    assert.deepEqual(matchTfdaFood('orange juice').candidates, [])
+    assert.deepEqual(matchTfdaFood('香蕉乾').candidates, [])
+    assert.equal(matchTfdaFood('生菠菜').exact.id, 'E5000101')
+    assert.equal(matchTfdaFood('生菠菜').exact.label, 'Spinach (raw)')
+    assert.equal(matchTfdaFood('菠菜').exact, null)
+    assert.deepEqual(matchTfdaFood('菠菜').candidates.map(({ id }) => id), ['E5000101'])
+    for (const cooked of ['炒菠菜', '煮菠菜', 'boiled bok choy', 'stir fry spinach']) {
+        assert.deepEqual(matchTfdaFood(cooked), { exact: null, candidates: [] })
+    }
+    assert.equal(matchTfdaFood('未煮菠菜').exact.id, 'E5000101')
+})
+
+test('reference bowls appear only on supported produce and include the portion preparation', () => {
+    const cases = [
+        ['banana', 'sliced'], ['Fuji apple', 'sliced'], ['watermelon', 'diced'],
+        ['菠菜', 'raw'], ['cabbage', 'raw, shredded'],
+    ]
+    for (const [name, preparation] of cases) {
+        const { candidates: [food] } = matchTfdaFood(name)
+        assert.deepEqual(tfdaUnitOptions({ unit: 'g' }, food).map(({ label }) => label),
+            ['g', `Reference bowl (250 mL, ${preparation})`])
+    }
+    const { candidates: [guava] } = matchTfdaFood('guava')
+    assert.deepEqual(tfdaUnitOptions({ unit: 'g' }, guava).map(({ label }) => label), ['g'])
+    assert.deepEqual(tfdaUnitOptions({ unit: 'g' }, matchTfdaFood('白飯').exact).map(({ label }) => label),
+        ['g', 'Reference bowl (200 g cooked rice)'])
 })
 
 test('later responses cannot replace a newer portion or a manually entered nutrient', async () => {

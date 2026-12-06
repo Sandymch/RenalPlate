@@ -48,6 +48,29 @@ npm run dev
 npm run build
 ```
 
+### Publish the frontend to Deployxa
+
+Configure the Deployxa Free project to track `deploy/frontend` in this
+repository, use a static Vue/Vite build with `npm run build`, serve `dist`,
+and fall back to `index.html` for SPA routes. Set the six Firebase web
+configuration variables from `.env.example` in the project settings.
+The release build disables Learning preview and Firebase emulators.
+
+Commit frontend changes on your development branch, then run:
+
+```powershell
+python scripts/publish_frontend.py
+python scripts/publish_frontend.py --push
+```
+
+The first command previews the source commit and release branch. The second
+creates a frontend-only release commit on the remote branch and triggers the
+linked deployment. Use `--source <commit-or-branch>` to select another
+committed snapshot. The release keeps the TFDA JSON used by the frontend,
+and records the source commit at `/release.json`. It does not include
+`.env.local`, infrastructure state, or the backend Dockerfile. If a change
+introduces new TFDA items or units, release the matching backend first.
+
 ### Lint with [ESLint](https://eslint.org/)
 
 ```sh
@@ -90,7 +113,11 @@ sets `TFDA_FOOD_CATALOG=/app/data/tfda_first_batch.json`. For a local backend
 outside Docker, set that variable to the absolute path of the same file.
 The Food Log picker uses `VITE_TFDA_FOOD_LOG=true` and the backend URL.
 The catalog includes source row references and sample
-conditions. Food Log matches typed or confirmed AI food names in the original
+conditions. Each visible item uses one representative source record; related
+samples are recorded internally. A previously supported API item can retain its
+original values without appearing as a duplicate in search. Visible labels are
+English, with Chinese and English aliases. General terms and related sample
+names prompt for confirmation. Food Log matches typed or confirmed AI food names in the original
 row. When a match needs confirmation, the row offers catalog candidates.
 Documented units and edible grams use the lookup API to fill editable
 nutrition values. Food Log records keep the entered amount and nutrition
