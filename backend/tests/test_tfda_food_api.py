@@ -90,6 +90,18 @@ class TfdaFoodApiTests(unittest.TestCase):
         self.write_catalog(FOOD, FOOD)
         self.assertEqual(self.client.post(URL, json=BODY).status_code, 503)
 
+    def test_ml_requires_a_food_specific_density(self):
+        request = BODY | {"unit": "ml", "quantity": 100}
+        self.assertEqual(self.client.post(URL, json=request).json()["error"]["code"], "PORTION_UNAVAILABLE")
+        density = {"grams": 1.2, "label": "mL", "sourceUrl": "https://example.com/density",
+                   "evidence": "Fixture: 1.2 grams per mL in the sampled liquid state."}
+        self.write_catalog(FOOD | {"portions": {"ml": density}})
+        response = self.client.post(URL, json=request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["edibleGrams"], 120)
+        self.assertEqual(response.json()["data"]["nutrition"], {"energyKcal": 144, "crudeProteinG": None})
+        self.assertEqual(response.json()["data"]["portion"], density)
+
 
 class FirstBatchTests(unittest.TestCase):
     def test_verified_catalog_calculation(self):
@@ -107,3 +119,17 @@ class FirstBatchTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["nutrition"], {"energyKcal": 274.5, "crudeProteinG": 4.65})
             self.assertEqual(client.post(URL, json=request | {"unit": "serving"}).status_code, 422)
+            cases = [
+                ("A0550601", "bowl", 0.5, 100, {"energyKcal": 183, "crudeProteinG": 3.1}),
+                ("K0112101", "piece", 1, 50, {"energyKcal": 73.5, "crudeProteinG": 6.75}),
+            ]
+            for food_id, unit, quantity, grams, nutrition in cases:
+                with self.subTest(food_id=food_id, unit=unit):
+                    result = client.post(URL, json=request | {"foodId": food_id, "unit": unit, "quantity": quantity})
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.json()["data"]["edibleGrams"], grams)
+                    self.assertEqual(result.json()["data"]["nutrition"], nutrition)
+            for food_id, unit in (("K0150301", "serving"), ("B0900202", "piece"),
+                                  ("E1500301", "bowl"), ("K0112101", "ml")):
+                with self.subTest(food_id=food_id, unit=unit):
+                    self.assertEqual(client.post(URL, json=request | {"foodId": food_id, "unit": unit}).status_code, 422)

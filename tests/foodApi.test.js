@@ -14,7 +14,7 @@ test('TFDA draft keeps precision and a manual override without saving source det
     const api = make(storage)
     const version = 'a'.repeat(64)
     const draft = draftFromTfda({
-        foodId: 'A0550601', version: `sha256:${version}`, name: 'White rice', edibleGrams: 150,
+        foodId: 'A0550601', version: `sha256:${version}`, name: 'White rice', quantity: 150, unit: 'g',
         nutrition: { energyKcal: 274.5, crudeProteinG: 4.65 },
     })
     const body = { date: '2026-11-18', method: 'manual' }
@@ -40,6 +40,21 @@ test('TFDA draft keeps precision and a manual override without saving source det
         assert.equal(Object.hasOwn(saved.items[0], key), false)
         assert.equal(Object.hasOwn(item, key), false)
     }
+})
+
+test('TFDA bowl conversion saves and reopens the chosen count and unit', async () => {
+    const api = make()
+    const draft = draftFromTfda({
+        name: 'White rice', quantity: 0.5, unit: 'bowl', edibleGrams: 100,
+        nutrition: { energyKcal: 183, crudeProteinG: 3.1 },
+    })
+    const { data } = await api.createFoodRecord({ date: '2026-11-18', method: 'manual', items: [toRecordItem(draft)] })
+    const [saved] = (await api.getFoodRecord(data.id)).data.items
+    assert.deepEqual(
+        [saved.quantity, saved.unit, saved.energyKcal, saved.proteinG],
+        [0.5, 'bowl', 183, 3.1],
+    )
+    assert.equal(Object.hasOwn(saved, 'edibleGrams'), false)
 })
 
 test('create, list by date, get', async () => {

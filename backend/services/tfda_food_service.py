@@ -11,6 +11,7 @@ Identifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=
 PositiveNumber = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 NutrientValue = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 NutritionState = Literal["available", "missing", "conflict"]
+PortionUnit = Literal["piece", "bowl", "serving", "ml", "plate", "cup", "tbsp", "tsp"]
 
 
 class FoodNutritionRequest(BaseModel):
@@ -19,7 +20,7 @@ class FoodNutritionRequest(BaseModel):
     foodId: Identifier
     version: Identifier
     quantity: PositiveNumber
-    unit: Literal["g", "serving"]
+    unit: Literal["g"] | PortionUnit
 
 
 class Source(BaseModel):
@@ -46,6 +47,11 @@ class Serving(BaseModel):
     evidence: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
+class Portion(Serving):
+    label: Identifier
+    sourceUrl: Annotated[str, StringConstraints(pattern=r"^https://")]
+
+
 class Food(BaseModel):
     id: Identifier
     approved: StrictBool = False
@@ -53,9 +59,12 @@ class Food(BaseModel):
     per100g: Per100g
     nutritionStatus: NutritionStatus
     serving: Serving | None = None
+    portions: dict[PortionUnit, Portion] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def check_status(self):
+        if self.serving is not None and "serving" in self.portions:
+            raise ValueError("Serving has two definitions")
         for nutrient, value in self.per100g:
             if (value is not None) != (getattr(self.nutritionStatus, nutrient) == "available"):
                 raise ValueError(f"{nutrient} value does not match its status")
@@ -105,19 +114,23 @@ def calculate_tfda_nutrition(request: FoodNutritionRequest):
     if not food.approved:
         raise FoodNutritionError(404, "FOOD_VERSION_NOT_FOUND", "Food ID and version were not found.")
 
-    grams = request.quantity
-    if request.unit == "serving":
-        if food.serving is None:
-            raise FoodNutritionError(422, "SERVING_UNAVAILABLE", "This source has no serving weight.")
-        grams *= food.serving.grams
+    serving = food.portions.get("serving") or food.serving
+    portion = None
+    if request.unit != "g":
+        portion = serving if request.unit == "serving" else food.portions.get(request.unit)
+        if portion is None:
+            code = "SERVING_UNAVAILABLE" if request.unit == "serving" else "PORTION_UNAVAILABLE"
+            raise FoodNutritionError(422, code, "This food has no documented conversion for that unit.")
+    grams = request.quantity * (portion.grams if portion else 1)
     totals = {
         nutrient: None if value is None else value * (grams / 100)
         for nutrient, value in food.per100g
     }
-    if not isfinite(grams) or any(value is not None and not isfinite(value) for value in totals.values()):
+    if grams <= 0 or not isfinite(grams) or any(value is not None and not isfinite(value) for value in totals.values()):
         raise FoodNutritionError(422, "QUANTITY_OUT_OF_RANGE", "Quantity is out of range.")
     return {
         **identity, "quantity": request.quantity, "unit": request.unit, "edibleGrams": grams,
         "per100g": food.per100g.model_dump(), "nutritionStatus": statuses, "nutrition": totals,
-        "serving": food.serving.model_dump() if food.serving else None,
+        "portion": portion.model_dump() if portion else None,
+        "serving": serving.model_dump() if serving else None,
     }

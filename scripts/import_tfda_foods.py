@@ -100,10 +100,15 @@ def read_foods(path):
             if not key:
                 report["rowsWithoutId"].append(record)
             else:
-                group = groups.setdefault(key, {"metadata": {}, "nutrition": {}})
+                group = groups.setdefault(key, {"metadata": {}, "nutrition": {}, "unitWeights": {}})
                 for label, field in METADATA.items():
                     if row[label].strip():
                         group["metadata"].setdefault(field, {}).setdefault(row[label], record)
+                raw_weight = row.get("每單位重", "").strip()
+                if raw_weight:
+                    observation = group["unitWeights"].setdefault(
+                        raw_weight, {"raw": raw_weight, "firstRecord": record, "rowCount": 0})
+                    observation["rowCount"] += 1
 
             label = row["分析項"].strip()
             if label not in NUTRIENTS:
@@ -138,6 +143,7 @@ def read_foods(path):
                     "variants": [{"value": value, "record": record} for value, record in variants.items()],
                 })
         food["status"], food["statusEvidence"] = sample_status(group["metadata"].get("description", {}))
+        food["unitWeightObservations"] = list(group["unitWeights"].values())
         food["per100g"] = {}
         food["nutritionStatus"] = {}
         for label, (field, _) in NUTRIENTS.items():

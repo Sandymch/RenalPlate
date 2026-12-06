@@ -51,9 +51,9 @@ export function draftFromItem(item) {
     return markBasis(draft)
 }
 
-export function draftFromTfda({ name, edibleGrams, nutrition }) {
+export function draftFromTfda({ name, quantity, unit, nutrition }) {
     return draftFromItem({
-        name, quantity: edibleGrams, unit: 'g',
+        name, quantity, unit,
         energyKcal: nutrition.energyKcal, proteinG: nutrition.crudeProteinG,
     })
 }

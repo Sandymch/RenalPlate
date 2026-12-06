@@ -16,6 +16,14 @@
       "name": "白飯",
       "description": "樣品狀態:熟,白米加1.1倍的去離子水,用電鍋烹煮; 前處理描述:混合均勻打碎",
       "scope": "Electric-cooker rice; white rice with 1.1 times as much deionized water, as described by TFDA.",
+      "portions": {
+        "bowl": {
+          "grams": 200,
+          "label": "Reference bowl (200 g cooked rice)",
+          "sourceUrl": "https://health99.hpa.gov.tw/storage/pdf/materials/21689.pdf#page=49",
+          "evidence": "HPA-hosted handbook, appendix food exchange table: about one bowl of cooked rice weighs 200 g. Reference portion only; nutrient concentrations come from the TFDA sample."
+        }
+      },
       "metadataConflict": false,
       "per100g": {
         "energyKcal": 183,
@@ -41,6 +49,15 @@
       "name": "茶葉蛋(市售)",
       "description": "樣品狀態:熟,雞蛋製品; 前處理描述:去殼,混合均勻打碎",
       "scope": "Commercial tea egg; use edible weight after removing the shell.",
+      "portions": {
+        "piece": {
+          "grams": 50,
+          "label": "1 peeled egg (50 g reference)",
+          "sourceUrl": "https://nutrimeow.com.tw/articles/tea-egg-calorie-protein-fda-database-samples/",
+          "evidence": "TFDA CSV records 18617 and 18653 agree on 50.0 g and specify peeling the cooked commercial egg. The linked transcription of TFDA sample K0112101 identifies the unit as 粒 and the weight as edible.",
+          "sampleUrl": "https://consumer.fda.gov.tw/Food/tfndDetail.aspx?f=0&id=1315&nodeID=178"
+        }
+      },
       "metadataConflict": false,
       "per100g": {
         "energyKcal": 147,
