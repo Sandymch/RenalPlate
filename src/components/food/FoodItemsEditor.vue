@@ -1,11 +1,13 @@
 <script setup>
 import { formatKcal } from '../../utils/format.js'
 import { nextTick } from 'vue'
-import { FOOD_UNITS } from '../../config/foodUnits.js'
+import { tfdaUnitOptions } from '../../services/tfdaFoodCatalog.js'
+import { lookupTfdaNutrition } from '../../api/index.js'
 import { blankItem, onFieldEdited, confirmItemCheck, setEnergyText, setEnergyUnit, setExploreChanges } from '../../utils/foodDraft.js'
 import { ENERGY_UNITS, kjToKcal, parseEnergyNumber, formatEnergyInput } from '../../utils/energyUnits.js'
 import SuggestionPanel from './SuggestionPanel.vue'
 import ExploreSourcePanel from './ExploreSourcePanel.vue'
+import TfdaFoodMatch from './TfdaFoodMatch.vue'
 
 /**
  * Review foods & portions: the editable food list shared by Manual Log, Food Photo and
@@ -24,13 +26,17 @@ const fieldId = (item, field) => `food-${item.key}-${field}`
 const err = (errors, i, field) => errors[`items-${i}-${field}`]
 
 function edited(item, field) {
+    if (item.tfda) {
+        if (field === 'name') item.tfda.enabled = true
+        if (field === 'energyKcal' || field === 'proteinG') item.tfda.manual[field] = true
+    }
     onFieldEdited(item, field)
 }
 
 // energy box (D-093, D-094): typing is a value edit, switching the unit is not
 function energyTyped(item, value) {
     setEnergyText(item, value)
-    onFieldEdited(item, 'energyKcal')
+    edited(item, 'energyKcal')
 }
 const energyUnitChanged = (item, unit) => setEnergyUnit(item, unit)
 
@@ -38,7 +44,7 @@ const energyUnitChanged = (item, unit) => setEnergyUnit(item, unit)
 function chooseName(item, name) {
     item.name = name
     item.nameConfirmed = true
-    onFieldEdited(item, 'name')
+    edited(item, 'name')
 }
 
 /** In kJ mode, show the approximate kcal equivalent. */
@@ -132,6 +138,7 @@ const describedBy = (item, i, field, errors, checks) => [
                             :aria-describedby="describedBy(item, i, 'name', errors, checks)"
                             @input="edited(item, 'name')">
                         <span v-if="err(errors, i, 'name')" :id="`${fieldId(item, 'name')}-error`" class="field-error">{{ err(errors, i, 'name') }}</span>
+                        <TfdaFoodMatch v-if="lookupTfdaNutrition && !item.explore" :key="item.key" :item="item" />
                     </div>
 
                     <div class="field">
@@ -150,7 +157,7 @@ const describedBy = (item, i, field, errors, checks) => [
                             :aria-describedby="describedBy(item, i, 'unit', errors, checks)"
                             @change="edited(item, 'unit')">
                             <option value="" disabled>Choose</option>
-                            <option v-for="u in FOOD_UNITS" :key="u.code" :value="u.code">{{ u.label }}</option>
+                            <option v-for="u in tfdaUnitOptions(item, item.tfda?.food)" :key="u.code" :value="u.code">{{ u.label }}</option>
                         </select>
                         <span v-if="err(errors, i, 'unit')" :id="`${fieldId(item, 'unit')}-error`" class="field-error">{{ err(errors, i, 'unit') }}</span>
                     </div>

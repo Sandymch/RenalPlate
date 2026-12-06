@@ -51,13 +51,6 @@ export function draftFromItem(item) {
     return markBasis(draft)
 }
 
-export function draftFromTfda({ name, quantity, unit, nutrition }) {
-    return draftFromItem({
-        name, quantity, unit,
-        energyKcal: nutrition.energyKcal, proteinG: nutrition.crudeProteinG,
-    })
-}
-
 /**
  * A food from Explore (DH-REC-001 §12; D-134). One documented serving is prefilled with its
  * verified per-serving values. `explore` keeps those values for the serving maths and is UI only:

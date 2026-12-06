@@ -5,7 +5,7 @@ locals {
 variable "singapore_backend_image" {
   type        = string
   description = "Digest-pinned image from the Singapore Registry for the Singapore FastAPI service."
-  default     = "asia-southeast1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-backend@sha256:04cdffc656637d78b9c5a43a9cb78b0155623987600286699dae27fe5ff2445a"
+  default     = "asia-southeast1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-backend@sha256:d5217f2309891e21396ffab41b6626180b5d0361558227f6da83bc4fab1c6f7f"
 
   validation {
     condition = can(regex(

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMockApi, MOCK_STORE_KEY } from '../src/api/mockApi.js'
 import { memoryStorage, sequenceIds, fixedNow } from './helpers.js'
-import { draftFromItem, draftFromTfda, onFieldEdited, toRecordItem } from '../src/utils/foodDraft.js'
+import { draftFromItem, onFieldEdited, toRecordItem } from '../src/utils/foodDraft.js'
 
 const item = (o = {}) => ({ name: 'Rice', quantity: '1', unit: 'bowl', energyKcal: '200', proteinG: '4', ...o })
 // 2026-11-19 10:00 UTC; the local date depends on TZ, so tests pass a date that is never in the future
@@ -13,9 +13,9 @@ test('TFDA draft keeps precision and a manual override without saving source det
     const storage = memoryStorage()
     const api = make(storage)
     const version = 'a'.repeat(64)
-    const draft = draftFromTfda({
+    const draft = draftFromItem({
         foodId: 'A0550601', version: `sha256:${version}`, name: 'White rice', quantity: 150, unit: 'g',
-        nutrition: { energyKcal: 274.5, crudeProteinG: 4.65 },
+        energyKcal: 274.5, proteinG: 4.65,
     })
     const body = { date: '2026-11-18', method: 'manual' }
     const { data: saved } = await api.createFoodRecord({ ...body, items: [toRecordItem(draft)] })
@@ -44,9 +44,9 @@ test('TFDA draft keeps precision and a manual override without saving source det
 
 test('TFDA bowl conversion saves and reopens the chosen count and unit', async () => {
     const api = make()
-    const draft = draftFromTfda({
+    const draft = draftFromItem({
         name: 'White rice', quantity: 0.5, unit: 'bowl', edibleGrams: 100,
-        nutrition: { energyKcal: 183, crudeProteinG: 3.1 },
+        energyKcal: 183, proteinG: 3.1,
     })
     const { data } = await api.createFoodRecord({ date: '2026-11-18', method: 'manual', items: [toRecordItem(draft)] })
     const [saved] = (await api.getFoodRecord(data.id)).data.items

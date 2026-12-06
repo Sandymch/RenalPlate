@@ -175,6 +175,181 @@
           184686
         ]
       }
+    },
+    {
+      "id": "R7300501",
+      "approved": true,
+      "label": "Boiled goose leg",
+      "name": "熟鵝腿肉",
+      "description": "樣品狀態:鵝腿部位,水煮; 前處理描述:去骨,混合均勻打碎",
+      "scope": "Water-boiled goose leg; bones removed.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 285,
+        "crudeProteinG": 18.5
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "crudeProteinG": [
+          184350
+        ],
+        "energyKcal": [
+          184386
+        ]
+      }
+    },
+    {
+      "id": "J0400603",
+      "approved": true,
+      "label": "Boiled whitebait (processed)",
+      "name": "魩仔魚(加工)",
+      "description": "樣品狀態:熟,水煮; 前處理描述:混合均勻打碎",
+      "scope": "Boiled processed whitebait sample; size unspecified.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 105,
+        "crudeProteinG": 23
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          96051
+        ],
+        "crudeProteinG": [
+          99139
+        ]
+      }
+    },
+    {
+      "id": "E1100101",
+      "approved": true,
+      "label": "Cooked Makino bamboo shoots",
+      "name": "熟桂竹筍",
+      "description": "樣品狀態:熟; 前處理描述:混合均勻打碎",
+      "scope": "Cooked Makino bamboo shoot sample.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 21,
+        "crudeProteinG": 2.1
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          120329
+        ],
+        "crudeProteinG": [
+          122262
+        ]
+      }
+    },
+    {
+      "id": "B1000301",
+      "approved": true,
+      "label": "Cooked water caltrop",
+      "name": "菱角(熟)",
+      "description": "樣品狀態:熟; 前處理描述:去殼,混合均勻打碎",
+      "scope": "Cooked water caltrop; shells removed.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 146,
+        "crudeProteinG": 4.2
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "crudeProteinG": [
+          142018
+        ],
+        "energyKcal": [
+          142054
+        ]
+      }
+    },
+    {
+      "id": "J2100201",
+      "approved": true,
+      "label": "Cooked northern shrimp (peeled)",
+      "name": "北方長額蝦(加工)",
+      "description": "樣品狀態:熟; 前處理描述:去殼,去頭尾,混合均勻打碎",
+      "scope": "Processed cooked northern shrimp; shell, head and tail removed.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 122,
+        "crudeProteinG": 19.9
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "energyKcal": [
+          9835
+        ],
+        "crudeProteinG": [
+          11084
+        ]
+      }
+    },
+    {
+      "id": "B0900201",
+      "approved": true,
+      "label": "Cooked lotus root (peeled)",
+      "name": "熟蓮藕",
+      "description": "樣品狀態:熟(已去皮); 前處理描述:浸泡水中,去藕節,混合均勻打碎",
+      "scope": "Cooked and peeled lotus root; soaked in water and joints removed during preparation.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 50,
+        "crudeProteinG": 1.1
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "crudeProteinG": [
+          13066
+        ],
+        "energyKcal": [
+          13100
+        ]
+      }
+    },
+    {
+      "id": "R7300401",
+      "approved": true,
+      "label": "Tea-smoked goose",
+      "name": "茶鵝",
+      "description": "樣品狀態:全茶鵝肉,以紅茶葉薰烤; 前處理描述:含皮,去頭腳,去骨及內臟,混合均勻打碎",
+      "scope": "Whole goose smoked with black tea leaves; skin included, head, feet, bones and organs excluded.",
+      "metadataConflict": false,
+      "per100g": {
+        "energyKcal": 352,
+        "crudeProteinG": 15.6
+      },
+      "nutritionStatus": {
+        "energyKcal": "available",
+        "crudeProteinG": "available"
+      },
+      "sourceRecords": {
+        "crudeProteinG": [
+          169457
+        ],
+        "energyKcal": [
+          169493
+        ]
+      }
     }
   ]
 }

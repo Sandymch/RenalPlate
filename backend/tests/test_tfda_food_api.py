@@ -103,22 +103,37 @@ class TfdaFoodApiTests(unittest.TestCase):
         self.assertEqual(response.json()["data"]["portion"], density)
 
 
-class FirstBatchTests(unittest.TestCase):
+class IntegrationCatalogTests(unittest.TestCase):
     def test_verified_catalog_calculation(self):
         path = Path(__file__).resolve().parents[1] / "data/tfda_first_batch.json"
         with TestClient(app) as client, patch.dict(os.environ, {"TFDA_FOOD_CATALOG": str(path)}), patch.dict(
             app.dependency_overrides, {unauthenticated_user: lambda: {"uid": "test-user"}},
         ):
             source, items = load_catalog(str(path))
+            gram_only_additions = {
+                "R7300501": (285, 18.5), "J0400603": (105, 23), "E1100101": (21, 2.1),
+                "B1000301": (146, 4.2), "J2100201": (122, 19.9), "B0900201": (50, 1.1),
+                "R7300401": (352, 15.6),
+            }
             self.assertEqual({key[0] for key in items}, {
                 "A0550601", "K0112101", "K0150301", "B0900202", "E1500301", "I0321201",
-            })
+            } | gram_only_additions.keys())
             self.assertTrue(all(food.approved for food in items.values()))
             request = BODY | {"foodId": "A0550601", "version": source.version}
             response = client.post(URL, json=request)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["nutrition"], {"energyKcal": 274.5, "crudeProteinG": 4.65})
             self.assertEqual(client.post(URL, json=request | {"unit": "serving"}).status_code, 422)
+            for food_id, (energy, protein) in gram_only_additions.items():
+                with self.subTest(food_id=food_id):
+                    food_request = request | {"foodId": food_id, "quantity": 100}
+                    result = client.post(URL, json=food_request)
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.json()["data"]["nutrition"], {"energyKcal": energy, "crudeProteinG": protein})
+                    food = items[(food_id, source.version)]
+                    self.assertFalse(food.portions)
+                    self.assertIsNone(food.serving)
+                    self.assertEqual(client.post(URL, json=food_request | {"unit": "serving"}).status_code, 422)
             cases = [
                 ("A0550601", "bowl", 0.5, 100, {"energyKcal": 183, "crudeProteinG": 3.1}),
                 ("K0112101", "piece", 1, 50, {"energyKcal": 73.5, "crudeProteinG": 6.75}),

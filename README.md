@@ -85,11 +85,15 @@ Missing nutrition stays `null`. Nutrition or metadata conflicts return
 `409 FOOD_DATA_CONFLICT`. Restart the backend after replacing the configured
 snapshot. With no catalog configured, the lookup returns 404.
 
-For the six-food integration batch, set `TFDA_FOOD_CATALOG` to the absolute
-path of `backend/data/tfda_first_batch.json` and enable `VITE_TFDA_FOOD_LOG=true`
-with the backend URL. The catalog includes source row references and sample
-conditions. The Food Log picker accepts edible grams and reviewed portions
-for each item, and fills editable nutrition values. Food Log records keep the entered amount and nutrition
+The backend container includes the versioned TFDA integration catalog and
+sets `TFDA_FOOD_CATALOG=/app/data/tfda_first_batch.json`. For a local backend
+outside Docker, set that variable to the absolute path of the same file.
+The Food Log picker uses `VITE_TFDA_FOOD_LOG=true` and the backend URL.
+The catalog includes source row references and sample
+conditions. Food Log matches typed or confirmed AI food names in the original
+row. When a match needs confirmation, the row offers catalog candidates.
+Documented units and edible grams use the lookup API to fill editable
+nutrition values. Food Log records keep the entered amount and nutrition
 values at their original nutrition precision, including manual overrides.
 The TFDA ID and source digest are part of the catalog and lookup API.
 
