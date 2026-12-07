@@ -1,4 +1,4 @@
-﻿# Singapore GPU model service
+# Singapore GPU model service
 
 Terraform in this root owns the IAM-protected Cloud Run service in
 `asia-southeast1`, its FastAPI invoker grant, and the existing weights-bucket
@@ -8,15 +8,17 @@ The checkpoint and processor load offline from the image.
 
 | Purpose | Revision | Registry digest |
 | --- | --- | --- |
-| Production | `renalplate-model-serving-boundary` | `sha256:32e00874771c3d2c9fe588934231062c17ee9685ecf8925139a0d7bf66970b95` |
-| Rollback A | `renalplate-model-00003-dbj` | `sha256:28d29b20b28ef859f86a3ed4ab245fcd76148db485068ee13c793900dcdf9a1e` |
+| Production | `renalplate-model-serving-boundary-sg-registry` | `sha256:32e00874771c3d2c9fe588934231062c17ee9685ecf8925139a0d7bf66970b95` |
+| Rollback A | `renalplate-model-rollback-sg-registry` | `sha256:28d29b20b28ef859f86a3ed4ab245fcd76148db485068ee13c793900dcdf9a1e` |
 
 Cloud Run resolved the production linux/amd64 manifest to
 `sha256:ecacfbeea5a937c83d9e1e1b1038747a5a41faf2aa8e8ff1ed21a65a48cd2fd6`.
 FastAPI uses `https://renalplate-model-i4tw7ngntq-as.a.run.app` for both the
 model origin and IAM audience. The runtime invoker is
 `renalplate-backend@project-cf7216ca-4949-4861-9d5.iam.gserviceaccount.com`.
-Firebase Auth and Firestore remain in project `renalplate`.
+Firebase Auth and Firestore use project `renalplate-ff553`.
+See the [FastAPI Singapore migration runbook](../backend-cpu/README.md#singapore-migration)
+for the parallel backend rollout and its Firestore, Registry, and bucket dependencies.
 
 ## Build, plan and rollback
 
@@ -42,7 +44,7 @@ routing requests. Keep the prior Ready revision and its image for rollback.
 Execute this command only to restore A:
 
 ```powershell
-gcloud run services update-traffic renalplate-model --project=project-cf7216ca-4949-4861-9d5 --region=asia-southeast1 --to-revisions=renalplate-model-00003-dbj=100
+gcloud run services update-traffic renalplate-model --project=project-cf7216ca-4949-4861-9d5 --region=asia-southeast1 --to-revisions=renalplate-model-rollback-sg-registry=100
 ```
 
 ## Acceptance and known limits
@@ -77,6 +79,23 @@ and [VM](../model-service-vm/README.md) state files were retained after
 their Terraform-managed resources were removed. A CPU or VM fallback now
 requires a new deployment. The one-command rollback in this runbook remains
 within the Singapore GPU service.
+
+## Singapore Registry
+
+The target repository is
+`asia-southeast1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images`.
+The migration copies the pinned production FastAPI and GPU images, rollback A,
+and the four packaged checkpoint and GPU build inputs. Compare the registry
+digest and the linux/amd64 manifest digest on both sides before deploying.
+Keep the US repository while an active revision or a retained rollback path
+still refers to it.
+
+The three GPU Dockerfiles default to the Singapore Registry. Set `--build-arg REGISTRY=<target repository>`
+to build against the Singapore copies. Each base image still pins its original
+digest. Plan the Singapore FastAPI image change with `singapore_backend_image`
+in the backend Terraform root. It keeps the US FastAPI image input separate.
+Plan the GPU image change in this root with the Singapore `image` URL and a
+new `revision` name. Review both saved plans before applying any live change.
 
 ### Public test photos
 

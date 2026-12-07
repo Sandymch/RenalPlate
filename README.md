@@ -48,6 +48,30 @@ npm run dev
 npm run build
 ```
 
+### Publish the frontend to Deployxa
+
+Configure the Deployxa Free project to track `deploy/frontend` in this
+repository and use the Dockerfile generated on that branch. It builds the
+Vue/Vite `dist` and serves it with an SPA fallback. Set the six Firebase web
+configuration variables from `.env.example` in the project settings so the
+container receives them at startup. The default HTTP port is 3000.
+The release build disables Learning preview and Firebase emulators.
+
+Commit frontend changes on your development branch, then run:
+
+```powershell
+python scripts/publish_frontend.py
+python scripts/publish_frontend.py --push
+```
+
+The first command previews the source commit and release branch. The second
+creates a frontend-only release commit on the remote branch and triggers the
+linked deployment. Use `--source <commit-or-branch>` to select another
+committed snapshot. The release keeps the TFDA JSON used by the frontend,
+and records the source commit at `/release.json`. It does not include
+`.env.local`, infrastructure state, or the backend Dockerfile. If a change
+introduces new TFDA items or units, release the matching backend first.
+
 ### Lint with [ESLint](https://eslint.org/)
 
 ```sh
@@ -66,6 +90,40 @@ set in the backend process. From the repository root, run
 `python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000`
 from an environment with the backend requirements installed. Emulator mode uses the demo project
 and skips backend dotenv loading.
+
+### TFDA nutrition lookup
+
+Authenticated `POST /foods/tfda/nutrition` accepts `foodId` (TFDA integration ID),
+`version` (the catalog's `source.version`), positive numeric `quantity`, and
+`unit` (`g` or a documented portion unit for that item). Grams are edible weight. The response includes
+per-100 g values, scaled values, nutrient statuses, and source provenance.
+
+The server loads a local `foods.json` snapshot from the optional
+`TFDA_FOOD_CATALOG` process environment variable. Only individually reviewed
+entries with `approved: true` can return calculated values. The import
+script preserves raw `每單位重` observations for review without inferring unit
+names. A catalog `portions` entry specifies the unit code, edible `grams`
+per unit, a label, and source evidence with a URL. An `ml` entry uses grams
+per millilitre for the specific food in its sampled state.
+Missing nutrition stays `null`. Nutrition or metadata conflicts return
+`409 FOOD_DATA_CONFLICT`. Restart the backend after replacing the configured
+snapshot. With no catalog configured, the lookup returns 404.
+
+The backend container includes the versioned TFDA integration catalog and
+sets `TFDA_FOOD_CATALOG=/app/data/tfda_first_batch.json`. For a local backend
+outside Docker, set that variable to the absolute path of the same file.
+The Food Log picker uses `VITE_TFDA_FOOD_LOG=true` and the backend URL.
+The catalog includes source row references and sample
+conditions. Each visible item uses one representative source record; related
+samples are recorded internally. A previously supported API item can retain its
+original values without appearing as a duplicate in search. Visible labels are
+English, with Chinese and English aliases. General terms and related sample
+names prompt for confirmation. Food Log matches typed or confirmed AI food names in the original
+row. When a match needs confirmation, the row offers catalog candidates.
+Documented units and edible grams use the lookup API to fill editable
+nutrition values. Food Log records keep the entered amount and nutrition
+values at their original nutrition precision, including manual overrides.
+The TFDA ID and source digest are part of the catalog and lookup API.
 
 Set these only for the local frontend process:
 

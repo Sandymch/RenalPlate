@@ -1,4 +1,5 @@
-FROM us-central1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-model@sha256:c9b22b13a839365f2d21840465345099c89ed27166fd8be38de5ffb239a33256
+ARG REGISTRY=asia-southeast1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images
+FROM ${REGISTRY}/renalplate-model@sha256:c9b22b13a839365f2d21840465345099c89ed27166fd8be38de5ffb239a33256
 
 USER root
 RUN python -m pip install --no-cache-dir --no-deps torchvision==0.24.1 \

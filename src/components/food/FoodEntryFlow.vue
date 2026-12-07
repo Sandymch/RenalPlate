@@ -55,6 +55,7 @@ const isExplore = !props.recordId && props.method === 'explore'
 const exploreSource = isExplore ? findExploreItem(String(props.exploreItemId ?? '')) : null
 // the photo path starts with no food items: they come from the demo suggestions or the user
 const items = ref(props.recordId || isPhoto ? [] : isExplore ? (exploreSource ? [exploreDraftItem(exploreSource)] : []) : [blankItem()])
+const tfdaPending = computed(() => items.value.some((item) => item.tfda?.pending))
 const photos = ref([]) // in memory for this draft only (D-075)
 const signature = () => `${entryDate.value}|${photos.value.map((p) => p.id).join(',')}|${draftSignature(items.value)}`
 const initialSignature = ref(signature())
@@ -526,7 +527,7 @@ async function deleteRecord() {
 
 // ---- moving between steps ----
 async function continueToReview() {
-    if (tooManyFoods.value || !foodCurrent() || ((foodRecordApi || livePhoto) && analysing.value) || (foodRecordApi && retryingDelete.value)) return
+    if (tooManyFoods.value || tfdaPending.value || !foodCurrent() || ((foodRecordApi || livePhoto) && analysing.value) || (foodRecordApi && retryingDelete.value)) return
     if (unconfirmedNames.value) {
         nameCheck.value = true
         await nextTick()
@@ -782,7 +783,7 @@ onBeforeRouteLeave(guard)
                 <i :class="['pi', analysing ? 'pi-spin pi-spinner' : 'pi-sparkles']" aria-hidden="true"></i>
                 {{ analysing ? 'Analysing…' : 'Analyse photos' }}
             </button>
-            <button v-else-if="step === 'items'" class="primary" type="button" :disabled="tooManyFoods || Boolean((foodRecordApi || livePhoto) && analysing) || Boolean(foodRecordApi && retryingDelete)" @click="continueToReview">
+            <button v-else-if="step === 'items'" class="primary" type="button" :disabled="tooManyFoods || tfdaPending || Boolean((foodRecordApi || livePhoto) && analysing) || Boolean(foodRecordApi && retryingDelete)" @click="continueToReview">
                 Continue to nutrition review
                 <i class="pi pi-arrow-right" aria-hidden="true"></i>
             </button>

@@ -25,13 +25,13 @@ variable "runtime_service_account_id" {
 variable "weights_bucket" {
   description = "Existing bucket containing qwen3-vl-4b/ at its root."
   type        = string
-  default     = "project-cf7216ca-4949-4861-9d5-models"
+  default     = "project-cf7216ca-4949-4861-9d5-models-sg"
 }
 
 variable "image" {
   description = "Existing Artifact Registry image referenced by immutable SHA-256 digest."
   type        = string
-  default     = "us-central1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-model@sha256:32e00874771c3d2c9fe588934231062c17ee9685ecf8925139a0d7bf66970b95"
+  default     = "asia-southeast1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-model@sha256:32e00874771c3d2c9fe588934231062c17ee9685ecf8925139a0d7bf66970b95"
 
   validation {
     condition     = can(regex("^[a-z0-9-]+-docker[.]pkg[.]dev/[a-z0-9_./-]+@sha256:[0-9a-f]{64}$", var.image))
@@ -42,7 +42,7 @@ variable "image" {
 variable "revision" {
   description = "Cloud Run template revision name. Update it with the image on each release."
   type        = string
-  default     = "renalplate-model-serving-boundary"
+  default     = "renalplate-model-serving-boundary-sg-registry"
 }
 
 variable "backend_invoker_service_accounts" {

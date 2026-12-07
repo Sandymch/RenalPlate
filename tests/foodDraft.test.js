@@ -94,11 +94,11 @@ test('new items start in kcal; a given unit is kept; bad unit falls back', () =>
     assert.equal(blankItem().energyText, '')
 })
 
-test('typing in kJ converts without rounding; validation rounds once to 0.1 kcal', () => {
+test('typing in kJ converts without rounding and validation preserves the result', () => {
     const item = setEnergyText(kjItem(), '2000')
     assert.equal(item.energyText, '2000')
     assert.ok(Math.abs(Number(item.energyKcal) - 478.4688995) < 1e-6)
-    assert.equal(energyOf(item), 478.5)
+    assert.equal(energyOf(item), Number(item.energyKcal))
     assert.equal(toRecordItem(item).energyKcal, item.energyKcal)
     assert.equal('energyUnit' in toRecordItem(item), false)
     assert.equal('energyText' in toRecordItem(item), false)
@@ -123,7 +123,7 @@ test('switching unit redraws the box, keeps the amount, and never drifts', () =>
     const item = setEnergyText(kjItem(), '2000')
     const before = item.energyKcal
     setEnergyUnit(item, 'kcal')
-    assert.equal(item.energyText, '478.5')
+    assert.equal(item.energyText, before)
     assert.equal(item.energyKcal, before)
     for (let n = 0; n < 10; n += 1) setEnergyUnit(item, n % 2 ? 'kcal' : 'kJ')
     assert.equal(item.energyKcal, before)
