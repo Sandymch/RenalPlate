@@ -48,6 +48,24 @@ npm run dev
 npm run build
 ```
 
+### Publish the frontend to Firebase Hosting
+
+Use a Firebase CLI account that can deploy Hosting in `renalplate-ff553`.
+The release reads only the six Firebase Web settings from `.env.local` or
+the build environment, and disables Learning preview and Firebase emulators.
+Build from the reviewed source commit, then deploy:
+
+```powershell
+npm ci
+node scripts/build_frontend_release.mjs --firebase-hosting
+firebase deploy --only hosting --project renalplate-ff553
+```
+
+Hosting uploads `dist` and serves Vue routes via `index.html`. Verify the
+HTTPS URL, direct navigation to `/meal-records`, sign-in and camera access.
+Check that the Hosting origin is allowed by FastAPI CORS and its hostname is
+authorized by Firebase Authentication before testing live recognition.
+
 ### Publish the frontend to Deployxa
 
 Configure the Deployxa Free project to track `deploy/frontend` in this
