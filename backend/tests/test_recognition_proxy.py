@@ -113,11 +113,18 @@ class ProxyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.call_proxy(handle, token_provider=token), RESULT)
         token.assert_awaited_once_with("https://model.test")
 
+    async def test_empty_food_list_is_forwarded(self):
+        result = {"data": {"items": []}, "meta": RESULT["meta"]}
+        response = await self.call_proxy(
+            lambda _: httpx.Response(200, json=result),
+            token_provider=AsyncMock(return_value="test-double"),
+        )
+        self.assertEqual(response, result)
+
     async def test_invalid_output_busy_auth_timeout_and_network(self):
         failures = [
             (httpx.Response(200, content=b"not json"), 502),
             (httpx.Response(200, content=b" " * (MAX_RESPONSE + 1)), 502),
-            (httpx.Response(200, json={"data": {"items": []}, "meta": RESULT["meta"]}), 502),
             (httpx.Response(200, json=RESULT | {"meta": {"model": "x"}}), 502),
             (httpx.Response(200, json=RESULT | {"data": {"items": [ITEM | {"photoIndex": 1}]}}), 502),
             (httpx.Response(302, headers={"Location": "https://other.test"}), 503),

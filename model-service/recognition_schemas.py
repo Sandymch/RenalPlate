@@ -44,4 +44,4 @@ class RecognizedFood(RecognitionBase):
 
 
 class RecognitionOutput(RecognitionBase):
-    items: list[RecognizedFood] = Field(min_length=1, max_length=30)
+    items: list[RecognizedFood] = Field(max_length=30)

@@ -382,6 +382,12 @@ function backToPhotos() {
     router.push({ query: { ...route.query, step: 'photos' } })
 }
 
+function editFailedPhotos() {
+    analysis.value = null
+    analysisNote.value = ''
+    photoError.value = ''
+}
+
 const photoRefs = () => photos.value.map((p) => ({
     id: p.id, status: 'preview_only', storageRef: null,
     mimeType: p.mimeType, sizeBytes: p.sizeBytes, width: p.width, height: p.height, addedAt: p.addedAt,
@@ -622,7 +628,7 @@ onBeforeRouteLeave(guard)
                     <h2 class="step-title">Photos</h2>
                     <AnalysisStatus v-if="analysing || (analysis && !items.length && Object.values(analysis.statuses).some((x) => x.state === 'failed'))"
                         :photos="photos" :live="livePhoto" :statuses="analysis.statuses" :running="analysing"
-                        @cancel="cancelAnalysis" @retry="retryPhoto" @manual="addFoodsYourself" />
+                        @cancel="cancelAnalysis" @retry="retryPhoto" @manual="addFoodsYourself" @edit-photos="editFailedPhotos" />
                     <template v-else>
                         <PhotoStep :key="photoEpoch" v-model:photos="photos" :live="livePhoto" @manual="switchToManual" />
 

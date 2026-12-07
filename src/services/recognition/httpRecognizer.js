@@ -54,6 +54,7 @@ export function createHttpRecognizer({ baseUrl = '', fetchImpl = globalThis.fetc
                 const payload = await response.json().catch(() => null)
                 check()
                 const items = parseRecognition(payload?.data)
+                if (!items.length) throw new RecognitionError('no-food')
                 if (items.some(({ photoIndex }) => photoIndex !== 0)) throw new RecognitionError('invalid-output')
                 return items
             }

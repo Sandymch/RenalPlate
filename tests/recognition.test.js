@@ -15,7 +15,8 @@ test('schema: the teammate sample passes; anything else is invalid output', () =
     const [item] = parseRecognition(sample())
     assert.equal(item.name, 'fried noodles with vegetables and meat')
     assert.deepEqual(item.estimatedGrams, { min: 150, max: 250 })
-    const bad = [null, {}, { items: [] }, { items: [{ ...sample().items[0], extra: 1 }] }, { items: sample().items, meta: 1 },
+    assert.deepEqual(parseRecognition({ items: [] }), [])
+    const bad = [null, {}, { items: [{ ...sample().items[0], extra: 1 }] }, { items: sample().items, meta: 1 },
         { items: [{ ...sample().items[0], foodCandidates: ['a', 'b', 'c'] }] },
         { items: [{ ...sample().items[0], estimatedGrams: { min: 300, max: 100 } }] },
         { items: [{ ...sample().items[0], estimatedGrams: { min: 0, max: 100 } }] },
@@ -64,8 +65,8 @@ test('http recognizer: one multipart photo, both error shapes, timeout and cance
         const r = createHttpRecognizer({ fetchImpl: async () => ({ ok: false, status, json: async () => ({ detail: 'raw text' }) }) })
         await assert.rejects(r.recognize(photo, { session }), kind(k), String(status))
     }
-    const bad = createHttpRecognizer({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: { items: [] } }) }) })
-    await assert.rejects(bad.recognize(photo, { session }), kind('invalid-output'))
+    const empty = createHttpRecognizer({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: { items: [] } }) }) })
+    await assert.rejects(empty.recognize(photo, { session }), kind('no-food'))
     const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))))
     await assert.rejects(createHttpRecognizer({ fetchImpl: hang, timeoutMs: 10 }).recognize(photo, { session }), kind('timeout'))
     const controller = new AbortController()

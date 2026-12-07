@@ -20,6 +20,7 @@ Return ONLY valid JSON:
 Rules:
 - Identify foods from visible evidence.
 - Do not suggest foods or ingredients that are not visually supported.
+- If no food is visible, return exactly {"items": []}.
 
 Choose items by dish or independently served component, not by
 ingredient category.

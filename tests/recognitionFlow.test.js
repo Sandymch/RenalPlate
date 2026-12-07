@@ -229,6 +229,110 @@ test('live picker retains only a draft object URL while sample picker generates 
     }
 })
 
+test('webcam capture supports retake and confirmation, and stops a stream granted after closing', async (t) => {
+    const name = '__webcamFixture'
+    globalThis[name] = { foodRecordApi: null, storageCopy: { photos: '' } }
+    const pending = deferred()
+    let stops = 0
+    let request = 0
+    const track = { stop() { stops++ }, addEventListener() {} }
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+    const globals = {
+        navigator: {
+            userAgent: 'Desktop browser',
+            mediaDevices: {
+                async getUserMedia() {
+                    request++
+                    if (request === 1) return stream
+                    if (request === 2) return pending.promise
+                    throw new DOMException('Permission denied', 'NotAllowedError')
+                },
+            },
+        },
+        isSecureContext: true,
+        Image: class {
+            set src(_url) {
+                this.naturalWidth = 640
+                this.naturalHeight = 480
+                this.onload()
+            }
+        },
+        document: {
+            createElement: () => ({
+                getContext: () => ({ drawImage() {} }),
+                toBlob: (callback, type) => callback(new Blob(['camera fixture'], { type })),
+            }),
+        },
+    }
+    for (const [key, value] of Object.entries(globals)) {
+        const previous = Object.getOwnPropertyDescriptor(globalThis, key)
+        Object.defineProperty(globalThis, key, { value, configurable: true })
+        t.after(() => {
+            if (previous) Object.defineProperty(globalThis, key, previous)
+            else delete globalThis[key]
+        })
+    }
+    t.after(() => { delete globalThis[name] })
+    const { default: PhotoStep } = await import(await componentUrl('../src/components/food/PhotoStep.vue', {
+        '../../api/index.js': bindings(name, ['foodRecordApi']),
+        '../../config/currentStorage.js': bindings(name, ['storageCopy']),
+    }))
+    const photos = reactive([])
+    const { root, unmount } = mount(PhotoStep, { live: true, photos })
+    try {
+        const opened = click(root, 'Open camera')
+        await Promise.resolve()
+        const video = find(root, (node) => node.type === 'video')
+        Object.assign(video, { videoWidth: 640, videoHeight: 480, play: async () => video.props.onPlaying() })
+        await opened
+        await settle()
+        assert.equal(video.srcObject, stream)
+        await click(root, 'Capture')
+        await settle()
+        assert.equal(photos.length, 0)
+        click(root, 'Retake')
+        await settle()
+        assert.ok(!video.props.hidden)
+        await click(root, 'Capture')
+        await settle()
+        click(root, 'Use photo')
+        await settle()
+        assert.equal(photos[0].file.type, 'image/jpeg')
+        assert.equal(stops, 1)
+
+        const reopening = click(root, 'Open camera')
+        await settle()
+        click(root, 'Close camera')
+        pending.resolve(stream)
+        await reopening
+        assert.equal(stops, 2)
+
+        await click(root, 'Open camera')
+        await settle()
+        assert.match(textOf(root), /Camera access was blocked/)
+        assert.equal(button(root, 'Upload photo').props.disabled, false)
+    } finally {
+        for (const photo of photos) URL.revokeObjectURL(photo.url)
+        unmount()
+    }
+})
+
+test('no-food results offer manual logging and let the user reopen the photo picker', async (t) => {
+    const { root, unmount } = await liveFlow(t, async () => { throw new RecognitionError('no-food') })
+    try {
+        click(root, 'Pick fixtures')
+        await click(root, 'Analyse photos')
+        await settle()
+        assert.match(textOf(root), /No food detected/)
+        assert.ok(button(root, 'Log food manually'))
+        click(root, 'Retake or upload')
+        await settle()
+        assert.ok(button(root, 'Pick fixtures'))
+    } finally {
+        unmount()
+    }
+})
+
 test('a live timeout pauses the queue and lets the user retry a skipped photo individually', async (t) => {
     const { root, calls, unmount } = await liveFlow(t, async (photo) => {
         if (photo.id === 'p1') throw new RecognitionError('timeout')
