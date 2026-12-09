@@ -311,6 +311,15 @@ test('webcam capture supports retake and confirmation, and stops a stream grante
         await settle()
         assert.match(textOf(root), /Camera access was blocked/)
         assert.equal(button(root, 'Upload photo').props.disabled, false)
+
+        const input = find(root, (node) => node.props['data-testid'] === 'choose-input')
+        input.props.onChange({
+            target: { files: [new File(['HEIC fixture'], 'meal.HEIC', { type: 'image/heic' })] },
+        })
+        await settle()
+        assert.equal(photos[1].file.name, 'meal.jpg')
+        assert.equal(photos[1].mimeType, 'image/jpeg')
+        assert.equal(photos[1].file.type, 'image/jpeg')
     } finally {
         for (const photo of photos) URL.revokeObjectURL(photo.url)
         unmount()
