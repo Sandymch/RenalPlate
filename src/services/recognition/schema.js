@@ -29,7 +29,7 @@ function validItem(item) {
 export function parseRecognition(data) {
     if (!data || typeof data !== 'object' || Object.keys(data).some((k) => k !== 'items')) throw new RecognitionError('invalid-output')
     const items = data.items
-    if (!Array.isArray(items) || items.length < 1 || items.length > 30 || !items.every(validItem)) throw new RecognitionError('invalid-output')
+    if (!Array.isArray(items) || items.length > 30 || !items.every(validItem)) throw new RecognitionError('invalid-output')
     return items.map((item) => ({
         name: item.name.trim(),
         foodCandidates: item.foodCandidates.map((c) => c.trim()),

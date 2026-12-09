@@ -14,7 +14,7 @@ const props = defineProps({
     running: { type: Boolean, default: false },
     compact: { type: Boolean, default: false },
 })
-const emit = defineEmits(['cancel', 'retry', 'manual'])
+const emit = defineEmits(['cancel', 'retry', 'manual', 'edit-photos'])
 
 const lines = computed(() => props.photos
     .map((photo, i) => ({ photo, number: i + 1, status: props.statuses[photo.id] }))
@@ -23,8 +23,10 @@ const ready = computed(() => lines.value.filter((l) => l.status.state === 'ready
 const failed = computed(() => lines.value.filter((l) => l.status.state === 'failed'))
 const pending = computed(() => lines.value.some((l) => ['waiting', 'analysing'].includes(l.status.state)))
 const allFailed = computed(() => !props.running && lines.value.length > 0 && failed.value.length === lines.value.length)
+const allNoFood = computed(() => allFailed.value && failed.value.every((l) => l.status.kind === 'no-food'))
 
 const heading = computed(() => {
+    if (allNoFood.value) return 'No food detected'
     if (allFailed.value) return lines.value.length === 1 ? 'We couldn’t finish analysing this photo' : 'We couldn’t finish analysing these photos'
     if (pending.value && ready.value > 0) return 'Some suggestions are ready'
     if (pending.value) return lines.value.length === 1 ? 'Looking at your food photo' : 'Looking at your food photos'
@@ -33,6 +35,7 @@ const heading = computed(() => {
 
 const STATE_TEXT = { waiting: 'Waiting', analysing: 'Analysing photo', ready: 'Suggestions ready', failed: 'Unable to analyse', cancelled: 'Not analysed' }
 function stateText(status) {
+    if (status.kind === 'no-food') return 'No food detected'
     if (status.state === 'ready') return status.count === 1 ? 'Suggestions ready · 1 food' : `Suggestions ready · ${status.count} foods`
     return STATE_TEXT[status.state] ?? ''
 }
@@ -47,7 +50,8 @@ function stateText(status) {
             <p class="analysis__support">Protein and energy are not calculated from the photo.</p>
         </template>
         <p v-else-if="pending && ready > 0">You can review completed photos while the remaining photos are still being analysed.</p>
-        <p v-else-if="allFailed">You can try again or continue by entering your food manually.</p>
+        <p v-else-if="allNoFood">Retake or upload a food photo, or log food manually.</p>
+        <p v-else-if="allFailed">Try again, retake or upload a photo, or log food manually.</p>
 
         <ol class="analysis__list" aria-live="polite">
             <li v-for="l in lines" :key="l.photo.id" :class="['analysis__line', `is-${l.status.state}`]">
@@ -58,7 +62,7 @@ function stateText(status) {
                     <i v-else-if="l.status.state === 'ready'" class="pi pi-check" aria-hidden="true"></i>
                     {{ stateText(l.status) }}
                 </span>
-                <span v-if="l.status.state === 'failed'" class="analysis__why">{{ failureText(l.status.kind) }}</span>
+                <span v-if="l.status.state === 'failed' && l.status.kind !== 'no-food'" class="analysis__why">{{ failureText(l.status.kind) }}</span>
                 <button v-if="!running && ((l.status.state === 'failed' && canRetry(l.status.kind)) || (live && l.status.state === 'cancelled'))" class="secondary analysis__retry" type="button"
                     :aria-label="`Try photo ${l.number} again`" @click="emit('retry', l.photo.id)">Try again</button>
             </li>
@@ -67,7 +71,8 @@ function stateText(status) {
         <div class="analysis__actions">
             <p v-if="running && live" class="analysis__support">Stopping the wait may leave the current photo running on the server.</p>
             <button v-if="running" class="secondary" type="button" @click="emit('cancel')">{{ live ? 'Stop waiting' : 'Cancel analysis' }}</button>
-            <button v-if="allFailed" class="secondary" type="button" @click="emit('manual')">Enter food manually</button>
+            <button v-if="allFailed && !compact" class="secondary" type="button" @click="emit('edit-photos')">Retake or upload</button>
+            <button v-if="allFailed" class="secondary" type="button" @click="emit('manual')">Log food manually</button>
         </div>
     </section>
 </template>

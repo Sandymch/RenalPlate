@@ -1,4 +1,27 @@
 import { build } from 'vite'
+import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+
+const staticHosting = process.argv.includes('--firebase-hosting')
+if (staticHosting) {
+    const localPath = new URL('../.env.local', import.meta.url)
+    let local = {}
+    try {
+        local = parseEnv(readFileSync(localPath, 'utf8'))
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+    }
+    const firebaseKeys = [
+        'VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID',
+        'VITE_FIREBASE_STORAGE_BUCKET', 'VITE_FIREBASE_MESSAGING_SENDER_ID', 'VITE_FIREBASE_APP_ID',
+    ]
+    for (const key of firebaseKeys) process.env[key] ??= local[key] ?? ''
+    const missing = firebaseKeys.filter((key) => !process.env[key].trim())
+    if (missing.length) throw new Error(`Missing Firebase Web settings: ${missing.join(', ')}`)
+    if (process.env.VITE_FIREBASE_PROJECT_ID !== 'renalplate-ff553') {
+        throw new Error('The frontend release expects Firebase project renalplate-ff553.')
+    }
+}
 
 const defaults = {
     VITE_API_BASE_URL: 'https://renalplate-backend-i4tw7ngntq-as.a.run.app',
@@ -20,7 +43,7 @@ await build({
     mode: 'production',
     envDir: false,
     build: { outDir: 'dist' },
-    plugins: [{
+    plugins: staticHosting ? [] : [{
         name: 'firebase-runtime-config',
         transformIndexHtml() {
             return [{ tag: 'script', attrs: { src: '/firebase-config.js' }, injectTo: 'head-prepend' }]

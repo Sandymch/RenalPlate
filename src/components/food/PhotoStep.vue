@@ -1,14 +1,14 @@
 <script setup>
 import { foodRecordApi } from '../../api/index.js'
 import { storageCopy } from '../../config/currentStorage.js'
-import { onBeforeUnmount, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { FOOD_LIMITS } from '../../utils/foodValidation.js'
 import { createId } from '../../utils/id.js'
 
 /**
  * Photo step of the Food photo path (v0.1 §2, plan v2 C-6, D-062, D-067, D-075).
- * Take photo uses the device camera through a file input (no camera permission prompt),
- * Choose photo picks files. Photos are previewed from memory (object URLs) for the active
+ * Native capture, webcam capture, and file upload all use the same photo draft.
+ * Photos are previewed from memory (object URLs) for the active
  * draft only. Live uploads occur when the user starts analysis.
  * Each photo: { id, url, file, mimeType, sizeBytes, width, height, addedAt, thumbnail }.
  * `thumbnail` is a small JPEG (about 240 px) kept on this device when the record is saved
@@ -24,15 +24,140 @@ const replaceInput = ref(null)
 const replacingId = ref(null)
 const problems = ref([])
 const status = ref('')
+const cameraOpen = ref(false)
+const cameraReady = ref(false)
+const cameraVideo = ref(null)
+const cameraBusy = ref(false)
+const cameraError = ref('')
+const capturedUrl = ref('')
+let capturedFile = null
+let cameraStream = null
+let cameraRequest = 0
 
 const THUMB_SIZE = 240
 let disposed = false
 const pendingUrls = new Set()
+onMounted(() => globalThis.addEventListener?.('pagehide', closeCamera))
 onBeforeUnmount(() => {
     disposed = true
+    globalThis.removeEventListener?.('pagehide', closeCamera)
+    closeCamera()
     for (const url of pendingUrls) URL.revokeObjectURL(url)
     pendingUrls.clear()
 })
+
+function discardCapture() {
+    if (capturedUrl.value) URL.revokeObjectURL(capturedUrl.value)
+    capturedUrl.value = ''
+    capturedFile = null
+}
+
+function closeCamera() {
+    cameraRequest += 1
+    cameraOpen.value = false
+    cameraReady.value = false
+    cameraBusy.value = false
+    if (cameraVideo.value) cameraVideo.value.srcObject = null
+    cameraStream?.getTracks().forEach((track) => track.stop())
+    cameraStream = null
+    discardCapture()
+}
+
+function failCamera(message) {
+    closeCamera()
+    cameraError.value = message
+}
+
+function cameraFailure(error) {
+    switch (error.name) {
+        case 'NotAllowedError':
+        case 'SecurityError':
+            return 'Camera access was blocked. Allow camera access in your browser settings or upload a photo.'
+        case 'NotFoundError':
+        case 'OverconstrainedError':
+            return 'No camera was found. Connect a camera or upload a photo.'
+        case 'NotReadableError':
+        case 'AbortError':
+            return 'The camera could not start. It may be in use by another app. Close that app or upload a photo.'
+        default:
+            return 'The camera could not start. Try again or upload a photo.'
+    }
+}
+
+async function openCamera() {
+    cameraError.value = ''
+    const device = navigator
+    const mobile = device.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(device.userAgent) ||
+        (device.platform === 'MacIntel' && device.maxTouchPoints > 1)
+    if (mobile) {
+        takeInput.value?.click()
+        return
+    }
+    if (!globalThis.isSecureContext) {
+        failCamera('Camera access requires HTTPS or localhost. You can still upload a photo.')
+        return
+    }
+    if (!device.mediaDevices?.getUserMedia) {
+        failCamera('This browser does not support camera access. You can still upload a photo.')
+        return
+    }
+    const request = ++cameraRequest
+    cameraOpen.value = true
+    try {
+        const stream = await device.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: 'environment' } },
+        })
+        if (request !== cameraRequest) {
+            stream.getTracks().forEach((track) => track.stop())
+            return
+        }
+        cameraStream = stream
+        stream.getVideoTracks().forEach((track) => track.addEventListener('ended', () => {
+            if (request === cameraRequest) failCamera('The camera disconnected. Try again or upload a photo.')
+        }))
+        await nextTick()
+        if (request !== cameraRequest) return
+        cameraVideo.value.srcObject = stream
+        await cameraVideo.value.play()
+    } catch (error) {
+        if (request === cameraRequest) failCamera(cameraFailure(error))
+    }
+}
+
+async function capturePhoto() {
+    const video = cameraVideo.value
+    if (cameraBusy.value || !video?.videoWidth || !video.videoHeight) return
+    const request = cameraRequest
+    cameraBusy.value = true
+    try {
+        const canvas = document.createElement('canvas')
+        const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight))
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+        if (request !== cameraRequest) return
+        if (!blob) throw new Error('Could not create a camera image')
+        capturedFile = new File([blob], 'camera-photo.jpg', { type: blob.type })
+        capturedUrl.value = URL.createObjectURL(capturedFile)
+    } catch {
+        if (request === cameraRequest) failCamera('The photo could not be captured. Try again or upload a photo.')
+    } finally {
+        if (request === cameraRequest) cameraBusy.value = false
+    }
+}
+
+function useCapture() {
+    const file = capturedFile
+    closeCamera()
+    if (file) addFiles([file])
+}
+
+function choosePhoto() {
+    closeCamera()
+    chooseInput.value?.click()
+}
 
 const loadImage = (url) => new Promise((resolve) => {
     const img = new Image()
@@ -175,15 +300,14 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
         </p>
 
         <div class="photo-actions">
-            <button class="primary" type="button" :disabled="full()" @click="takeInput.click()">
+            <button class="primary" type="button" :disabled="full() || cameraOpen" @click="openCamera">
                 <i class="pi pi-camera" aria-hidden="true"></i>
-                Take photo
+                Open camera
             </button>
-            <button class="secondary" type="button" :disabled="full()" @click="chooseInput.click()">
+            <button class="secondary" type="button" :disabled="full()" @click="choosePhoto">
                 <i class="pi pi-images" aria-hidden="true"></i>
-                {{ photos.length ? 'Add more photos' : 'Choose photo' }}
+                Upload photo
             </button>
-            <!-- file inputs only: no camera permission is requested by this page (A-14) -->
             <input ref="takeInput" class="sr-only" type="file" accept="image/*" capture="environment" tabindex="-1"
                 aria-hidden="true" data-testid="take-input" @change="onPicked">
             <input ref="chooseInput" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple
@@ -191,6 +315,22 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
             <input ref="replaceInput" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp"
                 tabindex="-1" aria-hidden="true" data-testid="replace-input" @change="onReplacePicked">
         </div>
+        <section v-if="cameraOpen" class="camera-panel" aria-label="Food camera" @keydown.esc.stop="closeCamera">
+            <p v-if="!cameraReady" role="status">Waiting for camera access…</p>
+            <video ref="cameraVideo" :hidden="Boolean(capturedUrl)" muted playsinline
+                aria-label="Live camera preview" @playing="cameraReady = true"></video>
+            <img v-if="capturedUrl" :src="capturedUrl" alt="Captured food photo">
+            <div class="photo-actions">
+                <template v-if="capturedUrl">
+                    <button class="primary" type="button" @click="useCapture">Use photo</button>
+                    <button class="secondary" type="button" @click="discardCapture">Retake</button>
+                </template>
+                <button v-else class="primary" type="button" :disabled="!cameraReady || cameraBusy"
+                    @click="capturePhoto">Capture</button>
+                <button class="secondary" type="button" @click="closeCamera">Close camera</button>
+            </div>
+        </section>
+        <p v-if="cameraError" class="camera-error" role="alert">{{ cameraError }}</p>
         <p class="photo-step__limits">
             JPEG, PNG or WebP, up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MiB each.
             {{ props.live ? 'Photos are sent for analysis and are not saved with your meal.' : storageCopy.photos }}
@@ -248,6 +388,24 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
+}
+
+.camera-panel {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.camera-panel video,
+.camera-panel img {
+    width: 100%;
+    max-height: 22rem;
+    border-radius: 14px;
+    object-fit: contain;
+    background: var(--unknown-bg);
+}
+
+.camera-error {
+    color: var(--avoid-ink);
 }
 
 .photo-step__limits {
