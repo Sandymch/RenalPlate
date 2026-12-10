@@ -7,7 +7,7 @@ topic: getting-to-know-ckd
 order: 1
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-10
 sketch:
   - kidney
   - report
@@ -51,4 +51,4 @@ CKD stands for chronic kidney disease. It means there has been a lasting change 
 
 ## Understand More
 
-One blood test result you may see is eGFR, an estimate of how well your kidneys filter. A urine test may check for albumin, a type of protein. Your care team looks at these results together and may use earlier or repeat tests to understand changes over time. You can ask, “Which results should I keep track of, and when will we check them again?”
+A blood test measures creatinine, which is commonly used to calculate eGFR—an estimate of how well your kidneys filter blood. A urine test called the urine albumin-to-creatinine ratio (uACR) checks how much albumin, a type of protein, is present relative to creatinine in your urine. Your care team considers both results and changes over time. You can ask, “Which results should I keep track of, and when will we check them again?”

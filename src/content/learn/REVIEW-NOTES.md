@@ -14,6 +14,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
   - TW01: Medium, long handbook with a contents page.
   - TW03: Medium, technical terms and statistics.
   - INT01: Low, technical clinical language.
+- Sandy's edits in Review Package v0.3 (9 Dec) applied on 10 Dec: Understand More. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -25,6 +26,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
   - TW02: High, single question and short answer.
   - TW08: Low, graded clinical recommendations.
   - TW10: Medium, checklist and quiz with dense targets. Publication date unconfirmed.
+- Sandy's edits in Review Package v0.3 (9 Dec) applied on 10 Dec: Quick Answer (from her comment) and Understand More; card preview follows the new Quick Answer. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -32,6 +34,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
 
 - File: `articles/questions-about-kidney-tests.md`
 - Reviewer note: Check test names and avoid implying that a single result establishes a diagnosis.
+- Sandy's edits in Review Package v0.3 (9 Dec) applied on 10 Dec: Understand More. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 

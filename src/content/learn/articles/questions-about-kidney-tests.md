@@ -7,7 +7,7 @@ topic: getting-to-know-ckd
 order: 3
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-10
 sketch:
   - report
   - question
@@ -36,4 +36,4 @@ Ask what each test measures, how the result compares with earlier tests and when
 
 ## Understand More
 
-Your care team can explain the blood test used to estimate kidney filtering and any urine test used to look for albumin. Bring a copy of the report if you have it. Try asking, “Do these results change anything about my care plan or what I should discuss with a dietitian?”
+Your care team can explain your blood test results, including creatinine and the estimated glomerular filtration rate (eGFR), and urine results such as the urine albumin-to-creatinine ratio (uACR). Bring a copy of the report if you have it. Try asking, “Do these results change anything about my care plan or what I should discuss with a dietitian?”

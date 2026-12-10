@@ -2,12 +2,12 @@
 id: ckd-diet-differs
 ref: RP02
 title: Does everyone with CKD need the same diet?
-summary: What you need from food can change with your kidney care, test results and nutrition needs.
+summary: No. Food and nutrition needs can differ depending on kidney function, test results, treatment and nutritional needs.
 topic: getting-to-know-ckd
 order: 2
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-10
 sketch:
   - bento
   - plan
@@ -46,8 +46,8 @@ relatedReminderIds: []
 ---
 ## Quick Answer
 
-What you need from food can change with your kidney care, test results and nutrition needs. Your care team can help you decide which parts of your usual meals, if any, are worth adjusting first.
+No. Food and nutrition needs can differ depending on kidney function, test results, treatment and nutritional needs. Your care team can help you decide whether any changes to your usual meals are needed.
 
 ## Understand More
 
-When someone shares a kidney diet tip, look for who it was written for. A person receiving dialysis may have different protein needs from someone who is not receiving dialysis. Your renal dietitian can help you work with meals you already eat. Try asking, “Which part of my usual meals should we talk about first?”
+When someone shares a kidney diet tip, look for who it was written for. For example, a person receiving dialysis may have different protein needs from someone who is not receiving dialysis. Appetite and other health conditions can also affect the advice you receive. Ask your care team or a renal dietitian, “Which changes, if any, should I focus on first?”
