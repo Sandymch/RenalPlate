@@ -1,0 +1,11 @@
+*
+!Dockerfile
+!requirements.txt
+!*.py
+!functions/
+!functions/*.py
+!services/
+!services/*.py
+!data/
+!data/tfda_first_batch.json
+**/__pycache__/

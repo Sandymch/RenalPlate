@@ -8,7 +8,7 @@
  *   portion changes later while values exist, the item needs a "Check values" (D-064).
  * - `energyUnit`, `energyText`: the energy box (DQ-FL-005 O1, D-093, D-094). `energyKcal` stays
  *   the one energy amount, always in kcal, so validation, review, saving and totals are
- *   unchanged. Typing in kJ converts without rounding (rounding happens once, at validation);
+ *   unchanged. Typing in kJ converts without rounding;
  *   switching the unit only redraws the box and never changes the amount. Both fields are UI
  *   only and are not sent to the API.
  * No Vue imports.
@@ -162,7 +162,7 @@ export function setEnergyUnit(item, unit) {
     if (!isEnergyUnit(unit) || unit === item.energyUnit) return item
     item.energyUnit = unit
     const kcal = parseEnergyNumber(item.energyKcal)
-    if (kcal !== null) item.energyText = formatEnergyInput(kcal, unit)
+    if (kcal !== null) item.energyText = unit === 'kcal' ? String(kcal) : formatEnergyInput(kcal, unit)
     return item
 }
 

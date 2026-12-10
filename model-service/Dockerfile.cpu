@@ -1,0 +1,14 @@
+FROM python:3.11-slim-bookworm
+
+ENV PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MODEL_DEVICE=cpu MODEL_PATH=/opt/models/qwen3-vl-4b HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PORT=8080 OMP_NUM_THREADS=8 MKL_NUM_THREADS=8
+WORKDIR /app
+RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1+cpu torchvision==0.24.1+cpu
+COPY requirements.txt .
+RUN pip install -r requirements.txt && pip check && python -c "import torch; from transformers import AutoProcessor, Qwen3VLForConditionalGeneration; assert torch.version.cuda is None"
+ARG MODEL_STARTUP_DIAGNOSTICS=0
+ENV MODEL_STARTUP_DIAGNOSTICS=${MODEL_STARTUP_DIAGNOSTICS}
+COPY main.py inference.py startup_diagnostics.py recognition_schemas.py prompt.txt ./
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
+EXPOSE 8080
+CMD ["sh", "-c", "exec python -m uvicorn main:app --host 0.0.0.0 --port \"$PORT\" --workers 1"]

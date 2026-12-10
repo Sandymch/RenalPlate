@@ -1,0 +1,11 @@
+project_id                 = "project-cf7216ca-4949-4861-9d5"
+region                     = "asia-southeast1"
+service_name               = "renalplate-model"
+revision                   = "renalplate-model-serving-boundary-sg-registry"
+runtime_service_account_id = "renalplate-model"
+weights_bucket             = "project-cf7216ca-4949-4861-9d5-models-sg"
+image                      = "asia-southeast1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images/renalplate-model@sha256:32e00874771c3d2c9fe588934231062c17ee9685ecf8925139a0d7bf66970b95"
+
+backend_invoker_service_accounts = [
+  "renalplate-backend@project-cf7216ca-4949-4861-9d5.iam.gserviceaccount.com",
+]

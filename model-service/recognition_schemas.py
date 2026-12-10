@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ShortText = Annotated[
     str,
@@ -34,8 +34,14 @@ class RecognizedFood(RecognitionBase):
     portionUncertainty: str = Field(min_length=1, max_length=1000)
 
     uncertainIngredients: list[ShortText] = Field(max_length=20)
-    photoIndex: int = Field(ge=0)
+    photoIndex: int = 0
+
+    @field_validator("photoIndex", mode="before")
+    @classmethod
+    def assign_single_photo_index(cls, _model_index):
+        # The request contains one photo, so its index comes from the service.
+        return 0
 
 
 class RecognitionOutput(RecognitionBase):
-    items: list[RecognizedFood] = Field(min_length=1, max_length=30)
+    items: list[RecognizedFood] = Field(max_length=30)

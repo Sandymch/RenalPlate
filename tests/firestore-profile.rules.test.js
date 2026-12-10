@@ -450,6 +450,28 @@ function foodWrite(operation) {
         lastOperationId: operation.operationId, lastHash: operation.hash }
 }
 
+test('cloud food records keep precise values and reject a fifth details segment', async () => {
+    const api = foodAdapter()
+    const tfdaCatalogRef = `A0550601@${'a'.repeat(64)}`
+    const item = { name: 'White rice', quantity: 150, unit: 'g', energyKcal: 274.5, proteinG: 4.65 }
+    const input = foodInput({ method: 'manual', items: [item] })
+    const operation = await api.prepare(input)
+    const ref = doc(databaseFor('user-a'), foodPath(operation.id))
+    const data = foodWrite(operation)
+    await assertFails(setDoc(ref, { ...data, items: [{ ...data.items[0], details: `${data.items[0].details}:${tfdaCatalogRef}` }] }))
+    await assertSucceeds(setDoc(ref, data))
+    const { data: original } = await api.getFoodRecord(operation.id)
+    assert.equal(original.items[0].proteinG, 4.65)
+    const override = { ...original.items[0], proteinG: 5.25 }
+    const changes = { ...input, items: [override] }
+    const edit = await api.prepare(changes, { original })
+    await api.updateFoodRecord(operation.id, changes, { operation: edit })
+    const reopened = (await api.getFoodRecord(operation.id)).data.items[0]
+    assert.equal(reopened.proteinG, 5.25)
+    assert.equal(reopened.energyKcal, item.energyKcal)
+    assert.equal(Object.hasOwn(reopened, 'tfdaCatalogRef'), false)
+})
+
 test('food rules allow ten complete items and reject nested photo fields', async () => {
     const api = foodAdapter()
     const input = foodInput()

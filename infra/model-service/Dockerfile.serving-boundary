@@ -1,0 +1,4 @@
+ARG REGISTRY=asia-southeast1-docker.pkg.dev/project-cf7216ca-4949-4861-9d5/renalplate-images
+FROM ${REGISTRY}/renalplate-model@sha256:28d29b20b28ef859f86a3ed4ab245fcd76148db485068ee13c793900dcdf9a1e
+
+COPY --link --chmod=0444 prompt.txt inference.py recognition_schemas.py /app/

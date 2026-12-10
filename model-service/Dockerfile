@@ -11,7 +11,7 @@ RUN python -m pip install \
     --timeout 120 \
     --retries 10 \
     --resume-retries 10 \
-    torch==2.9.1 \
+    torch==2.9.1 torchvision==0.24.1 \
     --index-url https://download.pytorch.org/whl/cu128
 
 COPY requirements.txt .

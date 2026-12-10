@@ -15,13 +15,20 @@ test('schema: the teammate sample passes; anything else is invalid output', () =
     const [item] = parseRecognition(sample())
     assert.equal(item.name, 'fried noodles with vegetables and meat')
     assert.deepEqual(item.estimatedGrams, { min: 150, max: 250 })
-    const bad = [null, {}, { items: [] }, { items: [{ ...sample().items[0], extra: 1 }] }, { items: sample().items, meta: 1 },
+    assert.deepEqual(parseRecognition({ items: [] }), [])
+    const bad = [null, {}, { items: [{ ...sample().items[0], extra: 1 }] }, { items: sample().items, meta: 1 },
         { items: [{ ...sample().items[0], foodCandidates: ['a', 'b', 'c'] }] },
         { items: [{ ...sample().items[0], estimatedGrams: { min: 300, max: 100 } }] },
         { items: [{ ...sample().items[0], estimatedGrams: { min: 0, max: 100 } }] },
         { items: [{ ...sample().items[0], photoIndex: -1 }] }, { items: [{ ...sample().items[0], name: ' ' }] }]
     for (const data of bad) assert.throws(() => parseRecognition(data), kind('invalid-output'), JSON.stringify(data)?.slice(0, 80))
     assert.equal(parseRecognition({ items: [{ ...sample().items[0], estimatedGrams: null }] })[0].estimatedGrams, null)
+})
+
+test('recognition accepts 30 candidates for review and rejects 31', () => {
+    const items = Array.from({ length: 30 }, () => sample().items[0])
+    assert.equal(parseRecognition({ items }).length, 30)
+    assert.throws(() => parseRecognition({ items: [...items, items[0]] }), kind('invalid-output'))
 })
 
 test('sample recognizer: scenarios and cancellation', async () => {
@@ -43,29 +50,30 @@ test('sample recognizer: scenarios and cancellation', async () => {
 })
 
 test('http recognizer: one multipart photo, both error shapes, timeout and cancel', async () => {
+    const session = { isCurrent: () => true, getIdToken: async () => 'tok' }
     const calls = []
-    const ok = createHttpRecognizer({ baseUrl: 'https://api.test', getIdToken: async () => 'tok', fetchImpl: async (url, init) => {
+    const ok = createHttpRecognizer({ baseUrl: 'https://api.test', fetchImpl: async (url, init) => {
         calls.push({ url, init })
         return { ok: true, status: 200, json: async () => ({ data: sample(), meta: { model: 'x' } }) }
     } })
     const photo = { file: new Blob(['x'], { type: 'image/jpeg' }) }
-    assert.equal((await ok.recognize(photo))[0].photoIndex, 0)
+    assert.equal((await ok.recognize(photo, { session }))[0].photoIndex, 0)
     assert.equal(calls[0].url, 'https://api.test/recognize')
     assert.ok(calls[0].init.body instanceof FormData && calls[0].init.body.has('photo'))
     assert.equal(calls[0].init.headers.Authorization, 'Bearer tok')
-    for (const [status, k] of [[413, 'too-large'], [431, 'too-large'], [415, 'unsupported'], [422, 'unreadable'], [502, 'invalid-output'], [503, 'service'], [500, 'service']]) {
+    for (const [status, k] of [[401, 'sign-in'], [413, 'too-large'], [431, 'too-large'], [415, 'unsupported'], [422, 'unreadable'], [502, 'invalid-output'], [503, 'service'], [500, 'service']]) {
         const r = createHttpRecognizer({ fetchImpl: async () => ({ ok: false, status, json: async () => ({ detail: 'raw text' }) }) })
-        await assert.rejects(r.recognize(photo), kind(k), String(status))
+        await assert.rejects(r.recognize(photo, { session }), kind(k), String(status))
     }
-    const bad = createHttpRecognizer({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: { items: [] } }) }) })
-    await assert.rejects(bad.recognize(photo), kind('invalid-output'))
+    const empty = createHttpRecognizer({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: { items: [] } }) }) })
+    await assert.rejects(empty.recognize(photo, { session }), kind('no-food'))
     const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))))
-    await assert.rejects(createHttpRecognizer({ fetchImpl: hang, timeoutMs: 10 }).recognize(photo), kind('timeout'))
+    await assert.rejects(createHttpRecognizer({ fetchImpl: hang, timeoutMs: 10 }).recognize(photo, { session }), kind('timeout'))
     const controller = new AbortController()
-    const pending = createHttpRecognizer({ fetchImpl: hang }).recognize(photo, { signal: controller.signal })
+    const pending = createHttpRecognizer({ fetchImpl: hang }).recognize(photo, { signal: controller.signal, session })
     controller.abort()
     await assert.rejects(pending, kind('cancelled'))
-    await assert.rejects(createHttpRecognizer({ fetchImpl: async () => { throw new Error('offline') } }).recognize(photo), kind('network'))
+    await assert.rejects(createHttpRecognizer({ fetchImpl: async () => { throw new Error('offline') } }).recognize(photo, { session }), kind('network'))
     assert.ok(!failureText('service').includes('raw'))
     assert.equal(canRetry('unsupported'), false)
     assert.equal(canRetry('timeout'), true)
@@ -108,4 +116,43 @@ test('possible repeats: across photos only, conservative names, groups of any si
     b.name = 'chow fun'; a.name = 'Chow Fun'
     assert.equal(findRepeatGroups([a, b]).length, 1) // an alternative chosen on both
     assert.deepEqual(findRepeatGroups([{ key: 'm', name: 'chow fun' }, a]), []) // manual items never count
+})
+
+
+test('live recognition aborts token acquisition, JSON reading, and late unauthorized responses', async () => {
+    const photo = { file: new Blob(['x'], { type: 'image/jpeg' }) }
+    let resolveToken
+    let calls = 0
+    const mock = createHttpRecognizer({ fetchImpl: async () => { calls++; throw new Error('unexpected') } })
+    const readToken = () => new Promise((resolve) => { resolveToken = resolve })
+    const controller = new AbortController()
+    const pending = mock.recognize(photo, { signal: controller.signal, session: { isCurrent: () => true, getIdToken: readToken } })
+    controller.abort()
+    await assert.rejects(pending, kind('cancelled'))
+    resolveToken('fixture')
+    await Promise.resolve()
+    await assert.rejects(mock.recognize(photo, {
+        signal: controller.signal, session: { isCurrent: () => true, getIdToken: readToken },
+    }), kind('cancelled'))
+    assert.equal(calls, 0)
+
+    let current = true
+    const session = { isCurrent: () => current, getIdToken: async () => 'fixture' }
+    const reading = createHttpRecognizer({
+        timeoutMs: 10,
+        fetchImpl: async () => ({ ok: true, json: () => new Promise(() => {}) }),
+    })
+    await assert.rejects(reading.recognize(photo, { session }), kind('timeout'))
+    const stale = createHttpRecognizer({
+        fetchImpl: async () => {
+            current = false
+            return { ok: false, status: 401 }
+        },
+    })
+    await assert.rejects(stale.recognize(photo, { session }), kind('cancelled'))
+    current = true
+    const badIndex = createHttpRecognizer({
+        fetchImpl: async () => ({ ok: true, json: async () => ({ data: { items: [{ ...sample().items[0], photoIndex: 1 }] } }) }),
+    })
+    await assert.rejects(badIndex.recognize(photo, { session }), kind('invalid-output'))
 })
