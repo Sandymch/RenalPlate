@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import GlassCard from '../ui/GlassCard.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
@@ -10,7 +10,7 @@ import AnalysisStatus from './AnalysisStatus.vue'
 import RepeatHint from './RepeatHint.vue'
 import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../../services/recognition/index.js'
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
-import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
+import { loadReminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
 import { dietaryNeeds, dietaryNeedsApi, goals, goalApi, auth, foodRecords, foodRecordApi, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
@@ -104,6 +104,21 @@ const steps = computed(() => (!isEdit.value && props.method === 'photo'
     ? [{ key: 'photos', label: 'Photos' }, { key: 'items', label: 'Foods & portions' }, { key: 'review', label: 'Nutrition review' }]
     : [{ key: 'items', label: 'Foods & portions' }, { key: 'review', label: 'Nutrition review' }]))
 const step = computed(() => (steps.value.some((s) => s.key === route.query.step) ? route.query.step : steps.value[0].key))
+const reminderRules = ref([])
+const remindersUnavailable = ref(false)
+watch(step, async (current, _, onCleanup) => {
+    reminderRules.value = []
+    remindersUnavailable.value = false
+    if (current !== 'review') return
+    let active = true
+    onCleanup(() => { active = false })
+    try {
+        const rules = await loadReminderRules()
+        if (active) reminderRules.value = rules
+    } catch {
+        if (active) remindersUnavailable.value = true
+    }
+}, { immediate: true })
 const stepIndex = computed(() => steps.value.findIndex((s) => s.key === step.value))
 
 const title = computed(() => (isEdit.value ? 'Edit record' : props.method === 'photo' ? 'Food photo' : isExplore ? 'Add from Explore' : 'Manual log'))
@@ -755,7 +770,8 @@ onBeforeRouteLeave(guard)
                         <button class="secondary" type="button" @click="loadContext">Try again</button>
                     </div>
                     <NutritionReview v-else :date="entryDate" :items="reviewItems" :records="context.records"
-                        :plan="context.plan" :dietary-needs="context.dietaryNeeds" :dietary-needs-unavailable="context.dietaryNeedsUnavailable" :reminder-rules="reminderRules" :allow-sample-rules="allowSampleRules"
+                        :plan="context.plan" :dietary-needs="context.dietaryNeeds" :dietary-needs-unavailable="context.dietaryNeedsUnavailable"
+                        :reminder-items="items" :reminder-rules="reminderRules" :reminders-unavailable="remindersUnavailable" :allow-sample-rules="allowSampleRules"
                         :editing-id="isEdit ? recordId : null" @review-foods="backToItems" />
 
                     <div v-if="saveError" ref="saveErrorEl" class="error-summary save-error" role="alert" tabindex="-1">
