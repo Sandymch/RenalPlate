@@ -186,10 +186,10 @@ function makeThumbnail(img) {
     }
 }
 
-async function toPhoto(file, nativeCapture = false) {
+async function toPhoto(file, { nativeCapture = false, normalize = false } = {}) {
     const heif = /^image\/hei[cf](?:-sequence)?$/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
-    const convert = nativeCapture || heif
-    if (!convert && !FOOD_LIMITS.photoTypes.includes(file.type)) {
+    const convert = nativeCapture || heif || normalize
+    if (!nativeCapture && !heif && !FOOD_LIMITS.photoTypes.includes(file.type)) {
         return { error: `${file.name}: use a JPEG, PNG or WebP photo.` }
     }
     if (file.size > FOOD_LIMITS.maxPhotoBytes) {
@@ -216,7 +216,7 @@ async function toPhoto(file, nativeCapture = false) {
             }
         }
         return { error: convert
-            ? `${file.name}: this browser could not open the camera photo. Upload a JPEG, PNG or WebP photo.`
+            ? `${file.name}: this browser could not open the photo. Upload a JPEG, PNG or WebP photo.`
             : `${file.name}: this photo could not be opened. Try another one.` }
     }
     if (convert) {
@@ -242,7 +242,7 @@ async function toPhoto(file, nativeCapture = false) {
     }
 }
 
-async function addFiles(fileList, nativeCapture = false) {
+async function addFiles(fileList, options) {
     const files = [...(fileList ?? [])]
     if (!files.length) return // the picker was cancelled: stay on this step
     const found = []
@@ -252,7 +252,7 @@ async function addFiles(fileList, nativeCapture = false) {
             found.push(`You can add up to ${FOOD_LIMITS.maxPhotos} photos. ${file.name} was not added.`)
             continue
         }
-        const result = await toPhoto(file, nativeCapture)
+        const result = await toPhoto(file, options)
         if (!result || disposed) {
             if (result?.photo) URL.revokeObjectURL(result.photo.url)
             return
@@ -271,7 +271,7 @@ async function addFiles(fileList, nativeCapture = false) {
 }
 
 function onPicked(event) {
-    addFiles(event.target.files, event.target === takeInput.value)
+    addFiles(event.target.files, { nativeCapture: event.target === takeInput.value, normalize: props.live })
     event.target.value = '' // the same file can be picked again
 }
 
@@ -293,7 +293,7 @@ async function onReplacePicked(event) {
     const index = photos.value.findIndex((p) => p.id === id)
     replacingId.value = null
     if (!file || index === -1) return
-    const result = await toPhoto(file)
+    const result = await toPhoto(file, { normalize: props.live })
     if (!result || disposed) {
         if (result?.photo) URL.revokeObjectURL(result.photo.url)
         return
