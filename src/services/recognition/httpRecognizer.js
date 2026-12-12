@@ -6,6 +6,8 @@ const STATUS_KINDS = {
     422: 'unreadable', 502: 'invalid-output', 503: 'service', 504: 'timeout',
 }
 
+const PHOTO_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+
 export function createHttpRecognizer({ baseUrl = '', fetchImpl = globalThis.fetch, timeoutMs = 180000 } = {}) {
     return {
         kind: 'live',
@@ -38,7 +40,8 @@ export function createHttpRecognizer({ baseUrl = '', fetchImpl = globalThis.fetc
                 check()
                 if (!token) throw new RecognitionError('sign-in')
                 const body = new FormData()
-                body.append('photo', photo.file, 'photo')
+                const extension = PHOTO_EXTENSIONS[photo.file.type]
+                body.append('photo', photo.file, extension ? `photo.${extension}` : 'photo')
                 let response
                 try {
                     response = await fetchImpl(`${baseUrl}/recognize`, {

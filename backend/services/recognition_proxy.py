@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import ssl
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -11,6 +12,7 @@ from google.auth import compute_engine
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from PIL import Image, UnidentifiedImageError
+from pillow_heif import is_supported as is_heif, open_heif
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from python_multipart import MultipartParser
 from python_multipart.exceptions import MultipartParseError
@@ -19,11 +21,16 @@ from starlette.concurrency import run_in_threadpool
 
 from recognition_schemas import RecognitionOutput
 
+logger = logging.getLogger(__name__)
+
 MAX_PHOTO = 10 * 1024 * 1024
 MAX_BODY = 11 * 1024 * 1024
 MAX_RESPONSE = 512 * 1024
 MAX_PIXELS = 20_000_000
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+MIME_BY_FORMAT = {format_name: mime for mime, format_name in FORMATS.items()}
+GENERIC_PHOTO_TYPES = {"", "application/octet-stream"}
+HEIF_PHOTO_TYPES = {"image/heif", "image/heic"}
 
 MESSAGES = {
     413: "This photo or upload exceeds the size limit.",
@@ -105,6 +112,7 @@ async def read_photo(request: Request):
         raise rejection(422)
     kind, params = parse_options_header(content_type)
     if kind.lower() != b"multipart/form-data":
+        logger.warning("Recognition rejected: request is not multipart")
         raise rejection(415)
     boundary = params.get(b"boundary", b"")
     if not 1 <= len(boundary) <= 70 or any(byte < 32 or byte >= 127 for byte in boundary):
@@ -123,24 +131,46 @@ async def read_photo(request: Request):
         raise rejection(422) from None
     if not form.complete or not form.photo:
         raise rejection(422)
-    mime = form.headers.get(b"content-type", b"").decode("latin-1").lower()
-    if mime not in FORMATS:
+    mime = form.headers.get(b"content-type", b"").decode("latin-1").strip().lower()
+    if mime == "image/jpg":
+        mime = "image/jpeg"
+    if mime not in FORMATS and mime not in GENERIC_PHOTO_TYPES and mime not in HEIF_PHOTO_TYPES:
+        logger.warning("Recognition rejected: unsupported photo content type")
         raise rejection(415)
     photo = bytes(form.photo)
-    await run_in_threadpool(validate_photo, photo, mime)
-    return photo, mime
+    return await run_in_threadpool(prepare_photo, photo, mime)
+
+
+def prepare_photo(photo, mime):
+    if mime in HEIF_PHOTO_TYPES or (mime in GENERIC_PHOTO_TYPES and is_heif(BytesIO(photo))):
+        try:
+            source = open_heif(BytesIO(photo))
+            width, height = source.size
+            if width * height > MAX_PIXELS:
+                raise rejection(413)
+            with source.to_pillow() as decoded, decoded.convert("RGB") as image, BytesIO() as output:
+                image.thumbnail((1920, 1920))
+                image.save(output, format="JPEG", quality=90)
+                return output.getvalue(), "image/jpeg"
+        except (OSError, ValueError, SyntaxError, RuntimeError):
+            logger.warning("Recognition rejected: HEIF decoding failed")
+            raise rejection(422) from None
+    return photo, validate_photo(photo, mime)
 
 
 def validate_photo(photo, mime):
     try:
         with BytesIO(photo) as source, Image.open(source) as image:
-            if image.format != FORMATS[mime]:
+            actual_mime = MIME_BY_FORMAT.get(image.format)
+            if actual_mime is None or (mime not in GENERIC_PHOTO_TYPES and mime != actual_mime):
+                logger.warning("Recognition rejected: unsupported or mismatched image encoding")
                 raise rejection(415)
             if image.width * image.height > MAX_PIXELS:
                 raise rejection(413)
             if getattr(image, "is_animated", False):
                 raise rejection(422)
             image.load()
+            return actual_mime
     except Image.DecompressionBombError:
         raise rejection(413) from None
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
@@ -240,6 +270,8 @@ class RecognitionProxy:
                 ) as response:
                     if response.status_code != 200:
                         status = response.status_code
+                        if status == 415:
+                            logger.warning("Recognition rejected: model declined image format")
                         raise rejection(status if status in {413, 415, 422, 502, 504} else 503)
                     if response.headers.get("content-encoding", "identity").lower() != "identity":
                         raise rejection(502)

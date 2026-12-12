@@ -202,6 +202,19 @@ async function toPhoto(file, nativeCapture = false) {
     if (disposed) return null
     if (!img) {
         URL.revokeObjectURL(url)
+        if (convert) {
+            try {
+                const { heicTo, isHeic } = await import('heic-to/csp')
+                if (disposed) return null
+                if (await isHeic(file)) {
+                    const blob = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.9 })
+                    if (disposed) return null
+                    return await toPhoto(new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: blob.type }))
+                }
+            } catch {
+                // The picker can still offer a JPEG, PNG or WebP photo.
+            }
+        }
         return { error: convert
             ? `${file.name}: this browser could not open the camera photo. Upload a JPEG, PNG or WebP photo.`
             : `${file.name}: this photo could not be opened. Try another one.` }
@@ -342,7 +355,7 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
         </section>
         <p v-if="cameraError" class="camera-error" role="alert">{{ cameraError }}</p>
         <p class="photo-step__limits">
-            JPEG, PNG or WebP, up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MiB each.
+            JPEG, PNG, WebP, HEIF or HEIC. Up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MiB each.
             {{ props.live ? 'Photos are sent for analysis and are not saved with your meal.' : storageCopy.photos }}
             <span class="sr-only">{{ photos.length }} of {{ FOOD_LIMITS.maxPhotos }} added.</span>
         </p>
