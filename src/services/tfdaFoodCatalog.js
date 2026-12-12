@@ -17,24 +17,37 @@ const searchable = catalog.items
         }
     })
 
-function preparationMatches(item, name) {
-    const preparation = name.normalize('NFKC').replace(/未(?:烹)?煮|\buncooked\b/giu, '')
-    const cooked = /炒|煮|燙|蒸|烤|煎|炸|滷|醃|\b(?:cooked|boiled|blanched|steamed|roasted|fried|grilled|pickled|braised|baked|sautéed|sauteed|stir[- ]?fry)\b/iu
-    if (item.preparation === 'raw') return !cooked.test(preparation) && !/熟/u.test(preparation)
-    if (item.preparation === 'fruit') {
-        return !cooked.test(preparation) && !/汁|乾|果醬|罐頭|\b(?:juice|dried|jam|canned|smoothie)\b/iu.test(name)
-    }
-    return true
+const rawMarker = /(?:^|[\s(（,，])生|未(?:煮熟|(?:烹)?煮)|\b(?:raw|uncooked)\b/iu
+const uncookedMarker = /未(?:煮熟|(?:烹)?煮)|\buncooked\b/giu
+const cookedMarker = /熟|炒|煮|燙|蒸|烤|煎|炸|滷|醃|\b(?:cooked|boiled|blanched|steamed|roasted|fried|grilled|pickled|braised|baked|sautéed|sauteed|stir[- ]?fry)\b/iu
+
+function catalogPreparation(item) {
+    if (item.preparation === 'raw' || item.preparation === 'cooked') return item.preparation
+    const sample = item.description?.match(/^樣品狀態\s*[:：]\s*([^;；]*)/u)?.[1] ?? ''
+    if (/^生(?:$|[,，(（])/u.test(sample)) return 'raw'
+    if (/(?:^|[,，])\s*熟(?:$|[,，(（])|水煮|薰烤|烘烤過/u.test(sample)) return 'cooked'
+    return null
+}
+
+function preparationMatches(item, name, requested) {
+    if (requested && catalogPreparation(item) !== requested) return false
+    return item.preparation !== 'fruit' ||
+        !/汁|乾|果醬|罐頭|\b(?:juice|dried|jam|canned|smoothie)\b/iu.test(name)
 }
 
 export function matchTfdaFood(name) {
+    name = name.normalize('NFKC').trim()
     const query = normalizeFoodName(name)
     if (!query) return { exact: null, candidates: [] }
-    const eligible = searchable.filter(({ item }) => preparationMatches(item, name))
+    const raw = rawMarker.test(name)
+    const cooked = cookedMarker.test(name.replace(uncookedMarker, ''))
+    if (raw && cooked) return { exact: null, candidates: [] }
+    const requested = raw ? 'raw' : cooked ? 'cooked' : null
+    const eligible = searchable.filter(({ item }) => preparationMatches(item, name, requested))
     const named = eligible.filter(({ names, suggestions }) => names.includes(query) || suggestions.includes(query))
     if (named.length === 1 && named[0].names.includes(query)) {
         const { item } = named[0]
-        const needsPreparationConfirmation = item.preparation === 'raw' && !/生|未煮|\braw\b/iu.test(name)
+        const needsPreparationConfirmation = catalogPreparation(item) === 'raw' && requested !== 'raw'
         if (!item.requiresMatchConfirmation && !needsPreparationConfirmation) {
             return { exact: item, candidates: [] }
         }
