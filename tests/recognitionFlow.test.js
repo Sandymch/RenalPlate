@@ -185,7 +185,7 @@ test('live cancellation keeps ready suggestions, same-UID re-login clears the dr
     }
 })
 
-test('live picker retains only a draft object URL while sample picker generates its existing thumbnail', async (t) => {
+test('live picker re-encodes uploads as JPEG while sample picker generates its existing thumbnail', async (t) => {
     const name = '__photoPickerFixture'
     globalThis[name] = { foodRecordApi: null, storageCopy: { photos: '' } }
     const prev = { Image: globalThis.Image, document: globalThis.document }
@@ -199,7 +199,11 @@ test('live picker retains only a draft object URL while sample picker generates 
     }
     globalThis.document = { createElement: () => {
         canvasCalls++
-        return { getContext: () => ({ drawImage() {} }), toDataURL: () => 'data:image/jpeg;base64,fixture' }
+        return {
+            getContext: () => ({ drawImage() {} }),
+            toDataURL: () => 'data:image/jpeg;base64,fixture',
+            toBlob: (callback, type) => callback(new Blob(['converted photo'], { type })),
+        }
     } }
     t.after(() => {
         delete globalThis[name]
@@ -216,12 +220,15 @@ test('live picker retains only a draft object URL while sample picker generates 
         const photos = reactive([])
         const { root, unmount } = mount(PhotoStep, { live, photos })
         try {
+            const before = canvasCalls
             const input = find(root, (node) => node.props['data-testid'] === 'choose-input')
             input.props.onChange({ target: { files: [new File(['fixture'], 'x.png', { type: 'image/png' })] } })
             await settle()
             assert.equal(photos.length, 1)
             assert.equal(photos[0].thumbnail === null, live)
-            assert.equal(canvasCalls, live ? 0 : 1)
+            assert.equal(canvasCalls - before, 1)
+            assert.equal(photos[0].file.type, live ? 'image/jpeg' : 'image/png')
+            if (live) assert.equal(await photos[0].file.text(), 'converted photo')
         } finally {
             for (const photo of photos) URL.revokeObjectURL(photo.url)
             unmount()
