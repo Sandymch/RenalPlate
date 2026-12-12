@@ -83,7 +83,7 @@ export default { props: ['items', 'errors'], render() {
     const { default: Flow } = await import(await componentUrl('../src/components/food/FoodEntryFlow.vue', {
         'vue-router': bindings(name, ['useRoute', 'useRouter', 'onBeforeRouteLeave', 'onBeforeRouteUpdate']),
         '../../api/index.js': bindings(name, ['auth', 'dietaryNeeds', 'dietaryNeedsApi', 'foodRecords', 'goals', 'goalApi', 'foodRecordApi', 'ApiError']),
-        '../../services/reminders/index.js': moduleUrl('export const reminderRules = [], allowSampleRules = false;'),
+        '../../services/reminders/index.js': moduleUrl('export const loadReminderRules = async () => [], allowSampleRules = false;'),
         '../../services/recognition/index.js': recognition,
         '../../services/explore/index.js': moduleUrl('export const findExploreItem = () => null;'),
         '../ui/GlassCard.vue': glass,

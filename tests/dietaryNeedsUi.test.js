@@ -124,7 +124,7 @@ test('Food Review renders availability failure and can save the meal without an 
     }
     const originalWindow = globalThis.window
     globalThis.window = { addEventListener() {}, removeEventListener() {} }
-    const reminders = moduleUrl('export const reminderRules = [], allowSampleRules = false;')
+    const reminders = moduleUrl('export const allowSampleRules = false; export async function loadReminderRules() { throw new Error("fixture unavailable") }')
     const recognition = moduleUrl('export const recognizer = {}, sampleScenario = null, SAMPLE_SCENARIOS = [], SAMPLE_SOURCE = null;')
     const editor = moduleUrl(`import { h } from ${JSON.stringify(import.meta.resolve('vue'))};
 export default { props: ['items'], render() { return h('button', {
@@ -151,6 +151,7 @@ export default { props: ['items'], render() { return h('button', {
         await settle()
         const text = textOf(root)
         assert.match(text, /Dietary needs could not be loaded right now/)
+        assert.match(text, /Food reminders are unavailable right now/)
         assert.match(text, /has not automatically checked/)
         assert.match(text, /does not mean this food has been checked for safety/)
         assert.doesNotMatch(text, /recorded no known food allergies|allergy status is not recorded/)

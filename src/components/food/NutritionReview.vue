@@ -22,7 +22,9 @@ const props = defineProps({
     dietaryNeeds: { type: Object, default: null },
     dietaryNeedsUnavailable: { type: Boolean, default: false },
     editingId: { type: String, default: null },
-    reminderRules: { type: Array, default: () => [] }, // teammate's reviewed rules; sample in mock and demo
+    reminderItems: { type: Array, default: () => [] },
+    reminderRules: { type: Array, default: () => [] },
+    remindersUnavailable: { type: Boolean, default: false },
     allowSampleRules: { type: Boolean, default: false },
 })
 const emit = defineEmits(['review-foods'])
@@ -95,7 +97,7 @@ const partialNotes = computed(() => NUTRIENTS.map((n) => {
 
 // ---- general CKD reminders (DH-SPEC-001 §11, DH-SPEC-002 §4.8): amber, only from a rule that
 // matches a confirmed food name; never changes, removes or rejects anything ----
-const reminders = computed(() => matchReminders(props.items, props.reminderRules, { allowSamples: props.allowSampleRules })
+const reminders = computed(() => matchReminders(props.reminderItems, props.reminderRules, { allowSamples: props.allowSampleRules })
     .map(({ rule, foods, terms }) => ({
         id: rule.id,
         sample: rule.status === 'sample',
@@ -199,7 +201,8 @@ const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit
             </div>
         </section>
 
-        <section v-if="reminders.length" class="review-section reminders" aria-labelledby="reminders-title">
+        <p v-if="remindersUnavailable" class="info-bar" role="status">Food reminders are unavailable right now.</p>
+        <section v-else-if="reminders.length" class="review-section reminders" aria-labelledby="reminders-title">
             <h3 id="reminders-title" class="review-section__title">
                 <i class="pi pi-book" aria-hidden="true"></i>
                 Food information to consider
