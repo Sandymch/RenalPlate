@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 from functools import lru_cache
 from math import isfinite
 from os import getenv
@@ -12,6 +13,7 @@ PositiveNumber = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 NutrientValue = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 NutritionState = Literal["available", "missing", "conflict"]
 PortionUnit = Literal["piece", "bowl", "serving", "ml", "plate", "cup", "tbsp", "tsp"]
+NUTRIENT_PRECISION = Decimal("0.000001")
 
 
 class FoodNutritionRequest(BaseModel):
@@ -121,11 +123,17 @@ def calculate_tfda_nutrition(request: FoodNutritionRequest):
         if portion is None:
             code = "SERVING_UNAVAILABLE" if request.unit == "serving" else "PORTION_UNAVAILABLE"
             raise FoodNutritionError(422, code, "This food has no documented conversion for that unit.")
-    grams = request.quantity * (portion.grams if portion else 1)
-    totals = {
-        nutrient: None if value is None else value * (grams / 100)
-        for nutrient, value in food.per100g
-    }
+    with localcontext() as context:
+        # A quantity, portion weight, and nutrient can each carry 17 digits as floats.
+        context.prec = 54
+        edible_grams = Decimal(str(request.quantity)) * (Decimal(str(portion.grams)) if portion else 1)
+        grams = float(edible_grams)
+        totals = {}
+        for nutrient, value in food.per100g:
+            total = None if value is None else Decimal(str(value)) * edible_grams / 100
+            if total is not None and total.as_tuple().exponent < NUTRIENT_PRECISION.as_tuple().exponent:
+                total = total.quantize(NUTRIENT_PRECISION, rounding=ROUND_HALF_UP)
+            totals[nutrient] = None if total is None else float(total)
     if grams <= 0 or not isfinite(grams) or any(value is not None and not isfinite(value) for value in totals.values()):
         raise FoodNutritionError(422, "QUANTITY_OUT_OF_RANGE", "Quantity is out of range.")
     return {

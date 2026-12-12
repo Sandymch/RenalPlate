@@ -5,6 +5,7 @@ import { reactive } from 'vue'
 import catalog from '../backend/data/tfda_first_batch.json' with { type: 'json' }
 import { blankItem, confirmItemCheck, draftFromItem, toRecordItem } from '../src/utils/foodDraft.js'
 import { matchTfdaFood, tfdaUnitOptions } from '../src/services/tfdaFoodCatalog.js'
+import { formatGrams, formatKcal } from '../src/utils/format.js'
 import { bindings, click, componentUrl, mount, settle, textOf } from './vueHarness.js'
 
 let fixture = 0
@@ -80,6 +81,18 @@ test('fruit samples need confirmation and cooked queries do not suggest raw leaf
     assert.equal(matchTfdaFood('未煮菠菜').exact.id, 'E5000101')
 })
 
+test('explicit preparation filters both exact and fuzzy matches before candidate selection', () => {
+    const empty = { exact: null, candidates: [] }
+    for (const name of ['raw egg', 'raw tea egg', '生雞蛋', '茶葉蛋（生）', 'cooked spinach', '熟菠菜',
+        'raw banana', 'cooked banana', 'raw cooked egg']) {
+        assert.deepEqual(matchTfdaFood(name), empty, name)
+    }
+    assert.deepEqual(matchTfdaFood('cooked egg').candidates.map(({ id }) => id), ['K0122101'])
+    assert.deepEqual(matchTfdaFood('熟雞蛋').candidates.map(({ id }) => id), ['K0112101', 'K0122101'])
+    assert.equal(matchTfdaFood('未煮菠菜').exact.id, 'E5000101')
+    assert.ok(matchTfdaFood('花生').candidates.length)
+})
+
 test('reference bowls appear only on supported produce and include the portion preparation', () => {
     const cases = [
         ['banana', 'sliced'], ['Fuji apple', 'sliced'], ['watermelon', 'diced'],
@@ -115,6 +128,36 @@ test('later responses cannot replace a newer portion or a manually entered nutri
         await settle()
         assert.deepEqual([item.energyKcal, item.proteinG], ['', '5.25'])
         assert.equal(Object.hasOwn(toRecordItem(item), 'tfda'), false)
+    } finally {
+        close()
+    }
+})
+
+test('changing a name invalidates a selected candidate and late results even for the same normalized name', async () => {
+    const item = reactive({ ...blankItem(), name: 'egg', quantity: '55', unit: 'g' })
+    const { calls, root, close } = await mountMatch(item)
+    try {
+        click(root, 'Poached chicken egg')
+        await waitForCalls(calls, 1)
+        calls[0].resolve(55, 80.85, 6.38)
+        await settle()
+        assert.deepEqual([item.energyKcal, item.proteinG], ['80.85', '6.38'])
+        assert.deepEqual([toRecordItem(item).energyKcal, toRecordItem(item).proteinG], ['80.85', '6.38'])
+        assert.deepEqual([formatKcal(80.85), formatGrams(6.38)], ['81', '6.4'])
+
+        item.proteinG = '5.25'
+        item.tfda.manual.proteinG = true
+        item.quantity = '60'
+        await waitForCalls(calls, 2)
+        item.name = 'Egg'
+        await settle()
+        assert.equal(item.tfda.food, null)
+        assert.equal(item.tfda.selection, null)
+        assert.deepEqual([item.energyKcal, item.proteinG], ['', '5.25'])
+        calls[1].resolve(60, 88.2, 6.96)
+        await settle()
+        assert.deepEqual([item.energyKcal, item.proteinG], ['', '5.25'])
+        assert.match(textOf(root), /Choose the catalog food/)
     } finally {
         close()
     }

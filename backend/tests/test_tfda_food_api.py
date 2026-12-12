@@ -124,6 +124,9 @@ class IntegrationCatalogTests(unittest.TestCase):
             response = client.post(URL, json=request)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["nutrition"], {"energyKcal": 274.5, "crudeProteinG": 4.65})
+            poached = client.post(URL, json=request | {"foodId": "K0122101", "quantity": 55})
+            self.assertEqual(poached.status_code, 200)
+            self.assertEqual(poached.json()["data"]["nutrition"], {"energyKcal": 80.85, "crudeProteinG": 6.38})
             self.assertEqual(client.post(URL, json=request | {"unit": "serving"}).status_code, 422)
             for (food_id, version), food in items.items():
                 with self.subTest(food_id=food_id):
