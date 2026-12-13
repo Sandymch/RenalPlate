@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { personalReminders } from '../src/services/reminders/personal.js'
 import { createMockApi } from '../src/api/mockApi.js'
 import { buildDemoData, enterDemo, exitDemo } from '../src/prototype/demoPersona.js'
 import { DEMO_STORE_KEY, DEMO_HEALTH_CONTEXT_KEY, MODE_KEY, PERSONAL_DATA_KEYS, scopeKeys, readMode } from '../src/prototype/dataScope.js'
@@ -32,6 +33,9 @@ test('builds a coherent fictional dataset under demo keys only', async () => {
     assert.equal(profile.ckdStage, 'G3b')
     const diet = (await api.getDietaryNeeds()).data
     assert.equal(diet.allergies.status, 'specified')
+    const hits = personalReminders([{ name: 'Peanuts' }, { name: 'Very spicy food' }], diet)
+    assert.deepEqual(hits.allergies.map((hit) => hit.label), ['Peanuts'])
+    assert.deepEqual(hits.avoid.map((hit) => hit.label), ['Very spicy food'])
     assert.equal(diet.restrictions[0].source, 'care_team')
     const context = loadHealthContext(s, { key: DEMO_HEALTH_CONTEXT_KEY })
     assert.equal(context.weightMeasuredOn, addDays(today, -7))

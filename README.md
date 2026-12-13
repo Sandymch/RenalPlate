@@ -2,6 +2,12 @@
 
 This template should help get you started developing with Vue 3 in Vite.
 
+## Personal Dietary Needs reminders in Food Review
+
+This feature is separate from the four general food reminders. It uses the current session's saved allergy entries and foods to avoid, or the Demo profile in Demo mode. Restrictions and food preferences never create allergy entries. The check is local to the draft. It adds no fields to saved meals and does not block saving when unavailable.
+
+The matcher uses the displayed name, structured ingredients and declared allergens for unchanged Explore foods, a limited bilingual vocabulary and unambiguous exact TFDA catalogue names and aliases. It ignores search suggestions, possible AI ingredients and alternative candidates. Unconfirmed AI names produce possible matches only. Renaming or removing a food invalidates its earlier matches. Reopened meals have only the saved names available. No result establishes absence of allergens.
+
 ## Nutrition reference and goal comparison
 
 The preview and save paths must agree on the formula version. The backend recalculates from the saved profile. Historical goals retain their original values and weight basis.

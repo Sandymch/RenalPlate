@@ -4,6 +4,7 @@ import { projectTotals, itemTotals, goalDifference } from '../../services/foodTo
 import { energyText, proteinText, formatKcal, formatGrams, formatLongDate, plural } from '../../utils/format.js'
 import { matchReminders, sourceLink } from '../../services/reminders/match.js'
 import { learnArticles, articleForReminder } from '../../services/learn/index.js'
+import PersonalReminders from './PersonalReminders.vue'
 import ArticleDialog from '../learn/ArticleDialog.vue'
 import { goalNutrientText } from '../../utils/goalDisplay.js'
 
@@ -113,10 +114,11 @@ const reminders = computed(() => matchReminders(props.reminderItems, props.remin
     })))
 const articleDialog = ref(null)
 
-// ---- ingredient and allergy information (DH-SPEC-002 §4.9): what is recorded, never a check ----
+// ---- ingredient and allergy information (DH-SPEC-002 §4.9): recorded status and personal matches ----
 const recorded = computed(() => {
-    if (props.dietaryNeedsUnavailable) return ['Dietary needs could not be loaded right now.']
+    if (props.dietaryNeedsUnavailable) return ['Dietary needs could not be loaded right now. Unable to check allergies and foods to avoid.']
     const needs = props.dietaryNeeds
+    if (!needs) return ['Checking Dietary Needs…']
     const out = []
     const allergies = needs?.allergies
     if (!allergies || allergies.status === 'unanswered') {
@@ -125,7 +127,7 @@ const recorded = computed(() => {
         out.push('You recorded that you are not sure whether you have food allergies.')
     } else if (allergies.status === 'specified') {
         out.push(`You have recorded ${plural(allergies.items.length, 'food allergy', 'food allergies')} in Dietary Needs.`)
-    } else {
+    } else if (allergies.status === 'none_known') {
         out.push('You have recorded no known food allergies.')
     }
     const avoid = needs?.avoidFoods?.length ?? 0
@@ -234,15 +236,12 @@ const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit
         <section class="review-section" aria-labelledby="allergy-title">
             <h3 id="allergy-title" class="review-section__title">Ingredient and allergy information</h3>
             <div class="allergy-note">
-                <p>
-                    RenalPlate has not automatically checked this food against your recorded allergies or foods to avoid.
-                    Please review ingredients yourself.
-                </p>
+                <PersonalReminders v-if="dietaryNeeds && !dietaryNeedsUnavailable" :items="reminderItems" :needs="dietaryNeeds" />
+                <p>Please check the ingredients yourself. No reminder does not mean a food is free from your recorded allergens or suitable for you.</p>
                 <ul class="allergy-note__recorded">
                     <li v-for="line in recorded" :key="line">{{ line }}</li>
                 </ul>
             </div>
-            <p class="checks__scope">Not seeing a reminder does not mean this food has been checked for safety.</p>
         </section>
 
         <section class="review-section" aria-labelledby="foods-title">
@@ -462,12 +461,6 @@ const value = (n, format, unit) => (typeof n === 'number' ? `${format(n)} ${unit
 .allergy-note__recorded {
     margin: 0;
     padding-left: 1.25rem;
-    font-size: 0.875rem;
-}
-
-.checks__scope {
-    margin: 0;
-    color: var(--rp-muted);
     font-size: 0.875rem;
 }
 
