@@ -7,6 +7,8 @@
  * adds a second meal. No Vue imports, so the backend can reuse this module.
  */
 
+import { shownKcal, shownGrams } from '../utils/format.js'
+
 const NUTRIENTS = ['energyKcal', 'proteinG']
 
 const round1 = (n) => Math.round(n * 10) / 10
@@ -77,16 +79,16 @@ export function projectTotals(records, draft, editingId = null) {
  * "X of Y" and, if above, plain "Above your goal".
  * @param {number} sum
  * @param {{ kind: 'value', value: number } | { kind: 'range', min: number, max: number } | null} goal
+ * @param {'energyKcal'|'proteinG'} key
  * @returns {null | { target: object, above: boolean }}
  */
-export function compareWithGoal(sum, goal) {
+export function compareWithGoal(sum, goal, key) {
+    const shown = key === 'energyKcal' ? shownKcal : shownGrams
     if (!goal) return null
-    if (goal.kind === 'value' && Number.isFinite(goal.value)) return { target: goal, above: sum > goal.value }
-    if (goal.kind === 'range' && Number.isFinite(goal.max)) return { target: goal, above: sum > goal.max }
+    if (goal.kind === 'value' && Number.isFinite(goal.value)) return { target: goal, above: shown(sum) > shown(goal.value) }
+    if (goal.kind === 'range' && Number.isFinite(goal.max)) return { target: goal, above: shown(sum) > shown(goal.max) }
     return null
 }
-
-const DISPLAY_DECIMALS = { energyKcal: 0, proteinG: 1 }
 
 /**
  * Gentle Notice trigger (DH-FL-004, D-078 to D-080). Compares a projected nutrient total with
@@ -113,9 +115,8 @@ export function goalDifference(total, goal, key) {
     } else {
         return null
     }
-    const places = DISPLAY_DECIMALS[key] ?? 1
-    const factor = 10 ** places
-    const amount = Math.round((total.sum - reference) * factor) / factor
+    const shown = key === 'energyKcal' ? shownKcal : shownGrams
+    const amount = shown(shown(total.sum) - shown(reference))
     if (!(amount > 0)) return null
     return { amount, against, goal, partial: !total.complete, missingItems: total.missingItems }
 }

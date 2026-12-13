@@ -5,7 +5,7 @@
  * and they can never become a goal: nothing that reads them can save or activate anything.
  * The shape is the display shape from utils/referenceDisplay.js (the same one the live
  * spec v1 assessment is turned into), so the preview and the real card look identical. Example numbers follow spec v1's own worked
- * example (W = 60 kg) and are labelled illustrative wherever they appear.
+ * example (height 160 cm, W = 56.32 kg) and are labelled illustrative wherever they appear.
  */
 const freeze = (v) => {
     if (v && typeof v === 'object') {
@@ -61,14 +61,14 @@ export const REFERENCE_SCENARIOS = freeze([
         reasons: [],
         firstSection: null,
         reference: {
-            protein: { value: 48, unit: 'g/day' },
-            energy: { min: 1500, max: 2100, unit: 'kcal/day' },
-            weight: { kg: 60, basis: 'Current weight', measuredOn: '2026-11-15' },
+            protein: { value: 45.056, unit: 'g/day' },
+            energy: { min: 1408, max: 1971.2, unit: 'kcal/day' },
+            weight: { kg: 56.32, basis: 'BMI 22 reference weight', measuredOn: null },
             guidance: [
                 { nutrient: 'energy', label: 'KDOQI 2020 · Statement 3.1.1', name: 'KDOQI Clinical Practice Guideline for Nutrition in CKD' },
                 { nutrient: 'protein', label: 'KDIGO 2024 · Recommendation 3.3.1.1', name: 'KDIGO Clinical Practice Guideline for the Evaluation and Management of CKD' },
             ],
-            formulaVersion: 'renalplate-reference-v1.2 (illustrative)',
+            formulaVersion: 'renalplate-reference-v1.3 (illustrative)',
             notes: [],
         },
     },
