@@ -26,18 +26,18 @@ export function energyRange({ ibwKg, age, sex }, rules = defaultRules) {
     return { kind: 'range', min: ibwKg * low, max: ibwKg * high, coefficients: [low, high], band }
 }
 
-/** F3 + F4 for one factor. */
-export function proteinFromFactor(ibwKg, factor, rules = defaultRules) {
+/** F3 for one factor. */
+export function proteinFromFactor(ibwKg, factor) {
     const grams = ibwKg * factor
-    return { factor, grams, exchanges: grams / rules.protein.gramsPerExchange }
+    return { factor, grams }
 }
 
-function tableEntry(ibwKg, entry, rules) {
+function tableEntry(ibwKg, entry) {
     if (entry === null) return { kind: 'none' }
     if (Array.isArray(entry)) {
-        return { kind: 'multiple', options: entry.map((factor) => proteinFromFactor(ibwKg, factor, rules)) }
+        return { kind: 'multiple', options: entry.map((factor) => proteinFromFactor(ibwKg, factor)) }
     }
-    return { kind: 'value', ...proteinFromFactor(ibwKg, entry, rules) }
+    return { kind: 'value', ...proteinFromFactor(ibwKg, entry) }
 }
 
 /** Protein results for both workbook tables (A: reduce, B: no abnormality). */
@@ -46,8 +46,8 @@ export function proteinOptions({ ibwKg, ckdStage }, rules = defaultRules) {
     const { tableA, tableB } = rules.protein
     if (!(ckdStage in tableA)) return null
     return {
-        tableA: tableEntry(ibwKg, tableA[ckdStage], rules),
-        tableB: tableEntry(ibwKg, tableB[ckdStage], rules),
+        tableA: tableEntry(ibwKg, tableA[ckdStage]),
+        tableB: tableEntry(ibwKg, tableB[ckdStage]),
     }
 }
 

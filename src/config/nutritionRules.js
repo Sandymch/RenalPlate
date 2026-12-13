@@ -49,7 +49,6 @@ export const nutritionRules = deepFreeze({
 
     // F3, F4: workbook B13:G19, g protein per kg ideal body weight per day
     protein: {
-        gramsPerExchange: 7,
         // Table A, row 13: 抽血需減少蛋白質攝取 (blood test indicates reduce). DM and non-DM rows identical.
         tableA: { G1: 0.8, G2: 0.8, G3a: 0.8, G3b: 0.6, G4: 0.6, G5: 0.6 },
         // Table B, row 17: 無異常 (no abnormality). null = 不須特別限制 (no special restriction).

@@ -72,6 +72,16 @@ test('gentle notice: single value goal, above only (D-078, D-079)', () => {
     assert.equal(goalDifference(t(1600.4), { kind: 'value', value: 1600 }, 'energyKcal'), null) // rounds to 0 kcal
 })
 
+test('notice and comparison use the displayed endpoints before subtracting', () => {
+    const range = { kind: 'range', min: 1500, max: 2100.5 }
+    assert.equal(goalDifference(t(2101.4), range, 'energyKcal'), null)
+    assert.equal(compareWithGoal(2101.4, range, 'energyKcal').above, false)
+    assert.equal(goalDifference(t(2101.5), range, 'energyKcal').amount, 1)
+    const protein = { kind: 'value', value: 40.05 }
+    assert.equal(goalDifference(t(40.1), protein, 'proteinG'), null)
+    assert.equal(goalDifference(t(40.2), protein, 'proteinG').amount, 0.1)
+})
+
 test('gentle notice: range compares with the top only, never a midpoint (R-1)', () => {
     const goal = { kind: 'range', min: 1500, max: 1700 }
     assert.equal(goalDifference(t(1400), goal, 'energyKcal'), null) // below the lower end: no notice

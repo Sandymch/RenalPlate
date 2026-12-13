@@ -65,7 +65,7 @@ class GoalApiTests(unittest.TestCase):
             "requestId": "fe091644-fd1b-4cb8-875d-d927c6d49703",
             "sourceType": "calculated",
             "expectedActivePlanId": None,
-            "rulesVersion": "renalplate-reference-v1.2",
+            "rulesVersion": "renalplate-reference-v1.3",
             "expectedProfileVersion": 1,
             "timeZone": "Australia/Melbourne",
         }

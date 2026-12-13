@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMockApi } from '../src/api/mockApi.js'
+import { createMockApi, MOCK_STORE_KEY } from '../src/api/mockApi.js'
 import { ApiError, unavailable } from '../src/api/errors.js'
 import { FORMULA_VERSION } from '../src/config/calcSpecV1.js'
 import { assessReference } from '../src/services/referenceAssessment.js'
@@ -71,6 +71,25 @@ const confirm = (api, version, patch = {}) => api.createGoalPlan({
     rulesVersion: FORMULA_VERSION, expectedProfileVersion: version, ...patch,
 })
 
+test('opening a v1.2 plan and previewing v1.3 leaves the saved calculation intact', async () => {
+    const storage = memoryStorage()
+    const api = createMockApi({ storage, now: fixedNow(), loadContext: () => CONTEXT })
+    await api.putProfile(profile)
+    const store = JSON.parse(storage.getItem(MOCK_STORE_KEY))
+    const saved = {
+        id: RID, sourceType: 'calculated',
+        energy: { kind: 'range', min: 1500, max: 2100 },
+        protein: { kind: 'value', value: 48 },
+        calculation: {
+            formulaVersion: 'renalplate-reference-v1.2',
+            calculationWeight: { valueKg: 60, basis: 'current-weight', measurementDate: '2026-11-15' },
+        },
+    }
+    storage.setItem(MOCK_STORE_KEY, JSON.stringify({ ...store, goalPlans: [saved], activePlanId: RID }))
+    assert.equal((await previewOf(api)).data.calculationWeight.valueKg, 55.6182)
+    assert.deepEqual((await api.listGoalPlans()).data, { items: [saved], activePlanId: RID })
+})
+
 test('goal plan, calculated (D-129): backend request shape, recalculated, plan like build_goal_plan', async () => {
     const { api } = calcApi()
     await api.putProfile(profile)
@@ -79,11 +98,11 @@ test('goal plan, calculated (D-129): backend request shape, recalculated, plan l
     assert.equal(typeof meta.profileVersion, 'number')
     const { data: plan } = await confirm(api, meta.profileVersion, { energy: 99999 })
     assert.equal(plan.id, RID)
-    assert.deepEqual(plan.energy, { kind: 'range', min: 1500, max: 2100 })
-    assert.ok(Math.abs(plan.protein.value - 48) < 1e-9)
+    assert.deepEqual(plan.energy, { kind: 'range', min: 1390.455, max: 1946.637 })
+    assert.ok(Math.abs(plan.protein.value - 44.49456) < 1e-9)
     assert.deepEqual(plan.nutrientSources, { energy: 'calculated', protein: 'calculated' })
     assert.equal(plan.calculation.formulaVersion, FORMULA_VERSION)
-    assert.deepEqual(plan.calculation.calculationWeight, { valueKg: 60, basis: 'current-weight', measurementDate: '2026-11-15' })
+    assert.deepEqual(plan.calculation.calculationWeight, { valueKg: 55.6182, basis: 'bmi-22', measurementDate: null })
     assert.equal(plan.sourceVersion, meta.profileVersion)
     assert.equal((await api.listGoalPlans()).data.activePlanId, RID)
     // a retry with the same requestId returns the same plan, never a second one
@@ -112,7 +131,7 @@ test('goal plan, calculated: changed details, rules or current goal give 409; no
     box.context.weightMeasuredOn = '2026-11-16'
     await assert.rejects(confirm(api, second), (e) => e.code === 'CONFLICT')
     const third = (await previewOf(api)).meta.profileVersion
-    await assert.rejects(confirm(api, third, { rulesVersion: 'calc-spec-v1' }), (e) => e.code === 'CONFLICT' && /rules have changed/.test(e.message))
+    await assert.rejects(confirm(api, third, { rulesVersion: 'renalplate-reference-v1.2' }), (e) => e.code === 'CONFLICT' && /rules have changed/.test(e.message))
     await assert.rejects(confirm(api, third, { expectedActivePlanId: 'gp-other' }), (e) => e.code === 'CONFLICT' && /current goal has changed/.test(e.message))
     assert.equal((await api.listGoalPlans()).data.items.length, 0)
 })

@@ -17,18 +17,18 @@ const codes = (r) => r.messages.map((m) => `${m.code}:${m.field}`)
 const close = (a, b) => Math.abs(a - b) < 1e-9
 
 test('the backend formula version and status order (D-129)', () => {
-    assert.equal(FORMULA_VERSION, 'renalplate-reference-v1.2')
+    assert.equal(FORMULA_VERSION, 'renalplate-reference-v1.3')
     assert.deepEqual(calcSpecV1.statusOrder, ['invalid-input', 'outside-v1-scope', 'review-needed', 'incomplete'])
 })
 
-test('eligible, W = 60 kg: backend shape, 1500–2100 kcal and 48 g with sources', () => {
+test('eligible at 160 cm: BMI 22 reference weight and measured BMI', () => {
     const r = assess()
     assert.equal(r.status, 'reference-available')
     assert.equal(r.formulaVersion, FORMULA_VERSION)
-    assert.deepEqual(r.energyReference, { min: 1500, max: 2100, unit: 'kcal/day' })
-    assert.ok(close(r.proteinReference.value, 48))
+    assert.deepEqual(r.energyReference, { min: 1408, max: 1971.2, unit: 'kcal/day' })
+    assert.ok(close(r.proteinReference.value, 45.056))
     assert.equal(r.proteinReference.unit, 'g/day')
-    assert.deepEqual(r.calculationWeight, { valueKg: 60, basis: 'current-weight', measurementDate: '2026-11-15' })
+    assert.deepEqual(r.calculationWeight, { valueKg: 56.32, basis: 'bmi-22', measurementDate: null })
     assert.deepEqual(r.sources, {
         energy: { guidelineId: 'KDOQI', guidelineYear: 2020, section: '3.1.1' },
         protein: { guidelineId: 'KDIGO', guidelineYear: 2024, section: '3.3.1.1' },
@@ -39,11 +39,24 @@ test('eligible, W = 60 kg: backend shape, 1500–2100 kcal and 48 g with sources
     assert.deepEqual(r.profileSnapshot, ELIGIBLE)
 })
 
+test('fractional cm keeps full precision for every protein stage; only BMI follows measured kg', () => {
+    for (const ckdStage of ['G3a', 'G3b', 'G4', 'G5']) {
+        for (const weightKg of [60, 83.5]) {
+            const r = assess({ heightCm: 165.5, weightKg, ckdStage, age: 18 })
+            assert.equal(r.calculationWeight.valueKg, 60.25855)
+            assert.deepEqual(r.energyReference, { min: 1506.46375, max: 2109.04925, unit: 'kcal/day' })
+            assert.equal(r.proteinReference.value, 48.20684)
+            assert.ok(close(r.bmi, weightKg / 1.655 ** 2))
+            assert.equal(describeAssessment(r).reference.weight.measuredOn, null)
+        }
+    }
+})
+
 test('G1 and G2: energy range, no protein reference, an information message (D-129)', () => {
     for (const ckdStage of ['G1', 'G2']) {
         const r = assess({ ckdStage })
         assert.equal(r.status, 'reference-available', ckdStage)
-        assert.deepEqual(r.energyReference, { min: 1500, max: 2100, unit: 'kcal/day' })
+        assert.deepEqual(r.energyReference, { min: 1408, max: 1971.2, unit: 'kcal/day' })
         assert.equal(r.proteinReference, null)
         assert.equal(r.sources.protein, null)
         assert.deepEqual(codes(r), ['protein-reference-not-set:ckdStage'])
@@ -55,9 +68,9 @@ test('G1 and G2: energy range, no protein reference, an information message (D-1
     assert.deepEqual(shown.reasons, [])
 })
 
-test('no BMI 22 ideal weight, no age-65 switch, sex and diabetes type do not change the result', () => {
+test('measured weight, no age-65 switch, sex and diabetes type do not change the result', () => {
     const base = assess()
-    for (const patch of [{ age: 64 }, { age: 65 }, { age: 80 }, { sex: 'male' }, { sex: null }, { ckdStage: 'G4', diabetes: 'type2' }, { heightCm: 190 }, { diabetes: 'unknown' }]) {
+    for (const patch of [{ age: 64 }, { age: 65 }, { age: 80 }, { sex: 'male' }, { sex: null }, { ckdStage: 'G4', diabetes: 'type2' }, { weightKg: 85 }, { diabetes: 'unknown' }]) {
         const r = assess(patch)
         assert.equal(r.status, 'reference-available', JSON.stringify(patch))
         assert.deepEqual(r.energyReference, base.energyReference)
@@ -74,7 +87,7 @@ test('outside the automatic scope: under 18, dialysis, transplant, pregnant or b
         assert.deepEqual(codes(r), [code])
         assert.equal(r.energyReference, null)
         assert.equal(r.proteinReference, null)
-        assert.deepEqual(r.calculationWeight.valueKg, 60) // weight is information, as in the backend
+        assert.deepEqual(r.calculationWeight.valueKg, 56.32) // weight is information, as in the backend
     }
     assert.equal(assess({ age: 18 }).status, 'reference-available')
 })

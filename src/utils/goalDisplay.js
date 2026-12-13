@@ -7,7 +7,7 @@
  * A nutrient the plan has no value for is never filled in; it gets its own short reason.
  * No Vue imports.
  */
-import { SOURCE_LABELS, formatDate, formatTimestampDate, energyText, proteinText } from './format.js'
+import { shownKcal, shownGrams, SOURCE_LABELS, formatDate, formatTimestampDate, energyText, proteinText } from './format.js'
 
 export const GOAL_SOURCE_TITLES = Object.freeze({
     calculated: 'Calculated reference',
@@ -79,7 +79,7 @@ export function goalTarget(plan, key) {
 }
 
 // rounding as shown (D-036): energy to whole kcal, protein to one decimal
-const shown = { energy: (x) => Math.round(x), protein: (x) => Math.round(x * 10) / 10 }
+const shown = { energy: shownKcal, protein: shownGrams }
 
 const COMPARISON = Object.freeze({
     energy: {

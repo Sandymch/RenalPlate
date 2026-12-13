@@ -23,13 +23,30 @@ class NutritionCalculatorTests(unittest.TestCase):
             recentIllness="no",
         )
 
+    def test_fractional_height_and_measured_weight_have_distinct_roles(self):
+        for stage in ("G3a", "G3b", "G4", "G5"):
+            for kg in (60, 83.5):
+                with self.subTest(stage=stage, weight=kg):
+                    profile = self.make_profile(stage).model_copy(
+                        update={"age": 18, "heightCm": 165.5, "weightKg": kg}
+                    )
+                    result = calculate_reference(profile)
+                    self.assertEqual(result["calculationWeight"], {
+                        "basis": "bmi-22", "valueKg": 60.25855, "measurementDate": None,
+                    })
+                    self.assertEqual(result["energyReference"], {
+                        "min": 1506.46375, "max": 2109.04925, "unit": "kcal/day",
+                    })
+                    self.assertEqual(result["proteinReference"]["value"], 48.20684)
+                    self.assertAlmostEqual(result["bmi"], kg / 1.655 ** 2)
+
     def test_g1_provides_energy_without_protein_target(self):
         result = calculate_reference(self.make_profile("G1"))
 
         self.assertEqual(result["status"], "reference-available")
         self.assertEqual(
             result["energyReference"],
-            {"min": 1500.0, "max": 2100.0, "unit": "kcal/day"},
+            {"min": 1408.0, "max": 1971.2, "unit": "kcal/day"},
         )
         self.assertIsNone(result["proteinReference"])
         self.assertIsNone(result["sources"]["protein"])
@@ -45,7 +62,7 @@ class NutritionCalculatorTests(unittest.TestCase):
         self.assertEqual(result["status"], "reference-available")
         self.assertEqual(
             result["proteinReference"],
-            {"value": 48.0, "unit": "g/day"},
+            {"value": 45.056, "unit": "g/day"},
         )
         self.assertEqual(result["messages"], [])
 
@@ -71,7 +88,7 @@ class NutritionCalculatorTests(unittest.TestCase):
         self.assertEqual(result["status"], "reference-available")
         self.assertEqual(
             result["energyReference"],
-            {"min": 1500.0, "max": 2100.0, "unit": "kcal/day"},
+            {"min": 1408.0, "max": 1971.2, "unit": "kcal/day"},
         )
         self.assertIsNone(result["proteinReference"])
         self.assertIsNone(result["sources"]["protein"])
@@ -98,7 +115,7 @@ class NutritionCalculatorTests(unittest.TestCase):
         self.assertEqual(result["status"], "reference-available")
         self.assertEqual(
             result["proteinReference"],
-            {"value": 48.0, "unit": "g/day"},
+            {"value": 45.056, "unit": "g/day"},
         )
 
     def test_unknown_critical_answers_are_incomplete(self):
@@ -302,7 +319,7 @@ class NutritionCalculatorTests(unittest.TestCase):
 
         self.assertEqual(
             g3a["proteinReference"],
-            {"value": 48.0, "unit": "g/day"},
+            {"value": 45.056, "unit": "g/day"},
         )
         self.assertIsNone(g1["proteinReference"])
         self.assertIsNone(g1["sources"]["protein"])
@@ -310,7 +327,7 @@ class NutritionCalculatorTests(unittest.TestCase):
         # Calculating another result must not mutate the earlier result.
         self.assertEqual(
             g3a["proteinReference"],
-            {"value": 48.0, "unit": "g/day"},
+            {"value": 45.056, "unit": "g/day"},
         )
 
 

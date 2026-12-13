@@ -4,7 +4,7 @@ from typing import Literal, TypedDict
 from schemas import ProfileInput
 
 
-FORMULA_VERSION = "renalplate-reference-v1.2"
+FORMULA_VERSION = "renalplate-reference-v1.3"
 
 BlockingStatus = Literal[
     "invalid-input",
@@ -252,30 +252,21 @@ def calculate_reference(profile: ProfileInput) -> dict[str, object]:
 
     result["profileSnapshot"] = profile.model_dump(mode="json")
 
-    # 6. Weight and BMI can be shown independently of goal eligibility.
-    weight = (
-        Decimal(str(profile.weightKg))
-        if profile.weightKg is not None
-        else None
-    )
+    # BMI uses measured kg. Only the reference weight uses the project BMI of 22.
+    if profile.heightCm is None or profile.weightKg is None:
+        return result
 
-    if weight is not None:
-        if profile.weightMeasuredOn is not None:
-            result["calculationWeight"] = {
-                "valueKg": float(weight),
-                "basis": "current-weight",
-                "measurementDate": profile.weightMeasuredOn,
-            }
+    height_squared = (Decimal(str(profile.heightCm)) / 100) ** 2
+    result["bmi"] = float(Decimal(str(profile.weightKg)) / height_squared)
+    weight = Decimal("22") * height_squared
+    if profile.weightMeasuredOn is not None:
+        result["calculationWeight"] = {
+            "valueKg": float(weight),
+            "basis": "bmi-22",
+            "measurementDate": None,
+        }
 
-        if profile.heightCm is not None:
-            height_m = (
-                Decimal(str(profile.heightCm)) / Decimal("100")
-            )
-            result["bmi"] = float(
-                weight / (height_m * height_m)
-            )
-
-    if status != "reference-available" or weight is None:
+    if status != "reference-available":
         return result
 
     # 7. Energy reference for eligible G1–G5 profiles.

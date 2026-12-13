@@ -20,14 +20,14 @@ import DietaryNeedsCard from '../components/goals/DietaryNeedsCard.vue'
 import { api, goals, goalApi, auth, profileApi, ApiError, storage, dataMode, dataInBrowser } from '../api/index.js'
 import { FORMULA_VERSION } from '../config/calcSpecV1.js'
 import { assessReference } from '../services/referenceAssessment.js'
-import { describeAssessment, STATE_COPY } from '../utils/referenceDisplay.js'
+import { describeAssessment, STATE_COPY, WEIGHT_BASIS } from '../utils/referenceDisplay.js'
 import { goalNutrientText, isSpecV1Plan } from '../utils/goalDisplay.js'
 import { createUuid } from '../utils/id.js'
 import ReferenceState from '../components/goals/ReferenceState.vue'
 import { readGoalReview, submitGoalReview } from '../utils/goalReview.js'
 import { browserTimeZone, localToday, todayInTimeZone } from '../utils/dates.js'
 import {
-    energyText, proteinText, formatKcal, formatGrams, formatKg, formatExchanges, formatDate, formatDateTime, formatTimestampDate,
+    energyText, proteinText, formatKcal, formatGrams, formatKg, formatDate, formatDateTime, formatTimestampDate,
     nutrientStatusText, SOURCE_LABELS,
 } from '../utils/format.js'
 
@@ -595,7 +595,8 @@ const goalOptions = computed(() => {
             disabledReason: calculatedUsable ? '' : (r ? STATE_COPY[r.status].heading : 'Add your health details first.'),
             // an older workbook goal is never "current" for the new method, even with equal numbers
             isCurrent: Boolean(calculatedUsable && isSpecV1Plan(active) &&
-                (!goalApi || (active.calculation.formulaVersion === FORMULA_VERSION && active.sourceVersion === profileState.value?.meta.profileVersion)) &&
+                active.calculation.formulaVersion === FORMULA_VERSION &&
+                (!goalApi || active.sourceVersion === profileState.value?.meta.profileVersion) &&
                 energyText(active.energy) === energyText(referenceEnergy.value) &&
                 proteinText(active.protein) === proteinText(referenceProtein.value)),
         },
@@ -1357,8 +1358,6 @@ function historyLine(plan, nutrient) {
                                         <dt class="value-tile__label">Protein</dt>
                                         <dd class="value-tile__value tabular">{{ formatGrams(customGoal.proteinG) }}
                                             <small>g/day</small></dd>
-                                        <dd class="value-tile__source">About {{ formatExchanges(customGoal.proteinG) }}
-                                            exchanges (7 g each)</dd>
                                     </div>
                                 </dl>
                                 <p v-if="customGoal.note" class="record__note">{{ customGoal.note }}</p>
@@ -1543,9 +1542,9 @@ function historyLine(plan, nutrient) {
                                         Calculated reference ({{ plan.calculation.formulaVersion }})<template
                                             v-if="plan.calculation.calculationWeight">
                                             · weight used {{ formatKg(plan.calculation.calculationWeight.valueKg) }} kg,
-                                            current weight,
-                                            measured on {{
-                                                formatDate(plan.calculation.calculationWeight.measurementDate) }}</template>
+                                            {{ WEIGHT_BASIS[plan.calculation.calculationWeight.basis] }}<template
+                                                v-if="plan.calculation.calculationWeight.measurementDate">, measured on {{
+                                                    formatDate(plan.calculation.calculationWeight.measurementDate) }}</template></template>
                                     </p>
                                     <p v-else-if="plan.calculation?.version && plan.sourceType === 'calculated'">
                                         Earlier workbook method ({{ plan.calculation.version }}) · {{

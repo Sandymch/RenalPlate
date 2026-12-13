@@ -99,7 +99,7 @@ class GoalServiceTests(unittest.TestCase):
         self.request = {
             "requestId": "fe091644-fd1b-4cb8-875d-d927c6d49703",
             "sourceType": "calculated", "expectedActivePlanId": None, "timeZone": "UTC",
-            "rulesVersion": "renalplate-reference-v1.2",
+            "rulesVersion": "renalplate-reference-v1.3",
             "expectedProfileVersion": 1,
         }
         self.patcher = patch(
@@ -115,7 +115,7 @@ class GoalServiceTests(unittest.TestCase):
     def test_calculated_plan_and_active_pointer_saved_together(self):
         plan, replayed = self.confirm()
         self.assertFalse(replayed)
-        self.assertEqual(plan["protein"], {"kind": "value", "value": 48.0})
+        self.assertEqual(plan["protein"], {"kind": "value", "value": 45.056})
         self.assertEqual(plan["sourceVersion"], 1)
         self.assertNotIn("version", plan["calculation"]["profileSnapshot"])
         self.assertNotIn("requestFingerprint", plan)
@@ -240,7 +240,7 @@ class GoalServiceTests(unittest.TestCase):
 
     def test_rule_version_conflict(self):
         with self.assertRaises(GoalServiceError) as error:
-            self.confirm(self.request | {"rulesVersion": "old"})
+            self.confirm(self.request | {"rulesVersion": "renalplate-reference-v1.2"})
         self.assertEqual(error.exception.status_code, 409)
 
     def test_invalid_saved_profile_returns_field_errors(self):
