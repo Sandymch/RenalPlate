@@ -1,4 +1,5 @@
 import catalog from '../../../backend/data/tfda_first_batch.json' with { type: 'json' }
+import { foodWordKey } from './foodWords.js'
 import { nameConfirmed } from '../../utils/suggestions.js'
 
 // Dietary Needs codes come from allergenCategories.js. Explore uses two different keys.
@@ -12,16 +13,16 @@ const categories = {
     mango: [['mango', 'mangoes', '芒果']],
     sesame: [['sesame', '芝麻'], ['black sesame', '黑芝麻'], ['white sesame', '白芝麻']],
     fish: [['fish', '魚', '鱼'], ['salmon', '鮭魚', '鲑鱼'], ['tuna', '鮪魚', '金枪鱼']],
-    crustaceans: [['crustaceans'], ['shrimp', 'shrimps', 'prawn', 'prawns', '蝦', '虾'], ['crab', 'crabs', '螃蟹']],
+    crustaceans: [['crustacean', 'crustaceans'], ['shrimp', 'shrimps', 'prawn', 'prawns', '蝦', '虾'], ['crab', 'crabs', '螃蟹']],
     tree_nuts: [['tree nuts', 'tree nut'], ['almond', 'almonds', '扁桃仁'], ['walnut', 'walnuts', '核桃'], ['cashew', 'cashews', '腰果'], ['pistachio', 'pistachios', '開心果']],
     gluten: [['gluten', '麩質', '麸质'], ['wheat', '小麥', '小麦'], ['barley', '大麥', '大麦'], ['rye', '黑麥', '黑麦']],
     sulphites: [['sulphites', 'sulfites', 'sulphite', 'sulfite', '亞硫酸鹽', '亚硫酸盐']],
 }
 const synonyms = new Map()
 for (const group of Object.values(categories).flat()) {
-    for (const name of group) synonyms.set(name, group)
+    for (const name of group) synonyms.set(foodWordKey(name), group)
 }
-const normalize = (text) => String(text ?? '').normalize('NFKC').toLowerCase()
+const normalize = (text) => foodWordKey(String(text ?? '').normalize('NFKC').toLowerCase())
     .replace(/[\s‐‑–—-]+/gu, ' ').trim()
 
 // Only unambiguous full names on approved records. Search suggestions,
@@ -83,10 +84,12 @@ function matches(entries, foods) {
         const aliases = synonyms.get(term)
         const terms = category ? categories[category].flat() : aliases ?? [term]
         for (const food of foods) {
-            const declared = food.declared.some((code) => category ? category === code : categories[code]?.[0].includes(term))
+            const declared = food.declared.some((code) => category
+                ? category === code
+                : aliases && categories[code]?.[0] === aliases)
             if (!declared && !terms.some((word) => food.parts.some((part) => contains(part, word)))) continue
             const key = JSON.stringify([category ? categories[category][0][0] : aliases?.[0] ?? term, normalize(food.name)])
-            if (!hits.has(key) || !food.pending) hits.set(key, { key, label, name: food.name, pending: food.pending })
+            if (!hits.has(key) || (hits.get(key).pending && !food.pending)) hits.set(key, { key, label, name: food.name, pending: food.pending })
         }
     }
     return [...hits.values()]

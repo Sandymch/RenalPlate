@@ -9,6 +9,12 @@ import { componentUrl, moduleUrl, mount, settle, textOf } from './vueHarness.js'
 // fictional rules for the matcher only; not nutrition content
 const rule = (over = {}) => ({ id: 'r1', version: '1', status: 'approved', title: 'T', statement: 'S', terms: ['test food'], source: null, ...over })
 
+test('general rules accept singular stored plurals and deduplicate plural variants', () => {
+    const [match] = matchReminders([{ name: 'Pickled vegetable' }, { name: 'Pickled vegetables' }], FOOD_REMINDER_RULES)
+    assert.deepEqual(match.foods, ['Pickled vegetable'])
+    assert.equal(matchReminders([{ name: 'Peaches' }], [rule({ terms: ['peach'] })]).length, 1)
+})
+
 test('matches whole words in confirmed names, in order, with a plural s', () => {
     const items = [{ name: 'Big Test Foods' }, { name: 'contest food' }, { name: 'food test' }, { name: '  ' }]
     const [m] = matchReminders(items, [rule()])

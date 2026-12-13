@@ -16,6 +16,39 @@ const needs = {
 const match = (...names) => personalReminders(names.map((name) => ({ name })), needs)
 const none = { allergies: [], avoid: [] }
 
+test('personal reminders match singular and plural food names both ways', () => {
+    for (const [one, many] of [['kiwi', 'kiwis'], ['hot dog', 'hot dogs'], ['tomato', 'tomatoes'],
+        ['strawberry', 'strawberries'], ['peach', 'peaches'], ['cookie', 'cookies']]) {
+        for (const [label, name] of [[one, many], [many, one]]) {
+            const profile = { allergies: { status: 'specified', items: [{ code: 'other', custom: true, label }] }, avoidFoods: [{ label }] }
+            const hits = personalReminders([{ name }], profile)
+            assert.equal(hits.avoid.length, 1, label + ' vs ' + name)
+            assert.equal(hits.allergies.length, 1, label + ' vs ' + name)
+        }
+    }
+})
+
+test('plural matches keep original text, deduplicate, and respect exclusions and ingredients', () => {
+    const profile = { avoidFoods: [{ label: 'Tomato' }, { label: 'Tomatoes' }, { label: 'Pea' }] }
+    const hits = personalReminders([{ name: 'Fresh tomatoes' }, { name: 'Fresh tomato' }], profile)
+    assert.equal(hits.avoid.length, 1)
+    assert.equal(hits.avoid[0].name, 'Fresh tomatoes')
+    assert.deepEqual(personalReminders([{ name: 'Peanuts' }, { name: 'Tomato-free' }, { name: 'No tomatoes' }], profile), none)
+    assert.deepEqual(match('Kiwis-free', 'Eggplants', 'Soy milks', 'Does not contain kiwis'), none)
+    assert.equal(match('Kiwi', 'Kiwis').allergies.length, 1)
+    const dish = exploreDraftItem({ title: 'Dish', ingredients: [{ name: 'Tomatoes' }] })
+    setExploreChanges(dish, 'no')
+    assert.equal(personalReminders([dish], profile).avoid.length, 1)
+})
+
+test('onions with egg separates the onion avoidance from the egg allergy', () => {
+    const dish = { name: 'onions with egg' }
+    const hits = personalReminders([dish], { ...needs, avoidFoods: [{ label: 'onion' }] })
+    assert.deepEqual(hits.avoid.map((hit) => hit.label), ['onion'])
+    assert.deepEqual(hits.allergies.map((hit) => hit.label), ['Eggs'])
+    assert.equal(hits.avoid[0].name, dish.name)
+})
+
 test('personal lists stay independent, support custom labels and deduplicate names', () => {
     const hits = match('Kiwi', 'Groundnuts', '  GROUNDNUTS ', 'Shrimp', 'Rice', 'Walnut', '茶葉蛋')
     assert.deepEqual(hits.allergies.map((x) => x.label).sort(), ['Eggs', 'Kiwi', 'Peanuts'])
