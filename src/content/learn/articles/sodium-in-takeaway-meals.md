@@ -16,6 +16,9 @@ sources:
   - organisation: Taiwan Society of Nephrology
     code: TW08
     title: 臺灣慢性腎臟病臨床指引專書_2025更新版_v1203
+    language: zh-Hant
+    titleEn: Taiwan Chronic Kidney Disease Clinical Practice Guideline, 2025 update
+    kind: Clinical guideline for health professionals (PDF)
     url: https://www.tsn.org.tw/archive/20251203/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b.pdf
     version: "2025 update, v1203"
     published: null
@@ -23,6 +26,9 @@ sources:
   - organisation: Taiwan Society of Nephrology
     code: TW09
     title: 護腎知識
+    language: zh-Hant
+    titleEn: Kidney care knowledge
+    kind: Patient education page
     url: https://www.ckd-tsn.org.tw/topic.php?sn=2
     published: null
     verified: false

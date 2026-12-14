@@ -55,10 +55,14 @@ const split = computed(() => {
             <component :is="sub" :id="`${titleId}-sources`" class="article__meta-title">Trusted Sources</component>
             <ul class="sources">
                 <li v-for="(s, n) in article.sources" :key="n">
-                    <a v-if="s.url" :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}<span class="sr-only"> (opens in a new tab)</span></a>
-                    <span v-else class="sources__title">{{ s.title }}</span>
+                    <a v-if="s.url" :href="s.url" :lang="s.language" target="_blank" rel="noopener noreferrer">{{ s.title }}<span class="sr-only" lang="en"> (opens in a new tab)</span></a>
+                    <span v-else class="sources__title" :lang="s.language">{{ s.title }}</span>
+                    <!-- a source in Chinese: its English title and the language, so readers know before they open it (D-164) -->
+                    <span v-if="s.language === 'zh-Hant'" class="sources__lang">
+                        <template v-if="s.titleEn">English title: <span class="sources__en">{{ s.titleEn }}</span> · </template>In Traditional Chinese
+                    </span>
                     <span class="sources__detail">
-                        {{ s.organisation }}<template v-if="s.internal"> · internal product brief</template><template v-if="s.section"> · {{ s.section }}</template><template v-if="s.version"> · {{ s.version }}</template><template v-if="s.published"> · Published {{ formatDate(s.published) }}</template><template v-if="s.updated"> · Updated {{ formatDate(s.updated) }}</template>
+                        {{ s.organisation }}<template v-if="s.kind"> · {{ s.kind }}</template><template v-if="s.internal"> · internal product brief</template><template v-if="s.section"> · {{ s.section }}</template><template v-if="s.version"> · {{ s.version }}</template><template v-if="s.published"> · Published {{ formatDate(s.published) }}</template><template v-if="s.updated"> · Updated {{ formatDate(s.updated) }}</template>
                     </span>
                     <span v-if="s.note" class="sources__note">{{ s.note }}</span>
                 </li>
@@ -168,6 +172,16 @@ const split = computed(() => {
 
 .sources__title {
     font-weight: 600;
+}
+
+.sources__lang {
+    display: block;
+    color: var(--rp-text);
+    font-size: 0.875rem;
+}
+
+.sources__en {
+    font-style: italic;
 }
 
 .sources__detail,

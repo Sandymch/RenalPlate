@@ -16,6 +16,9 @@ sources:
   - organisation: Health Promotion Administration
     code: TW01
     title: 慢性腎臟病健康管理手冊
+    language: zh-Hant
+    titleEn: Chronic Kidney Disease Health Management Handbook
+    kind: Patient handbook (PDF)
     url: https://health99.hpa.gov.tw/media/public/pdf/21687.pdf
     version: "2018-01, 2nd ed."
     published: null
@@ -23,6 +26,9 @@ sources:
   - organisation: Health Promotion Administration
     code: TW02
     title: 慢性腎臟病患者飲食禁忌多，是不是少吃點就不會有問題?
+    language: zh-Hant
+    titleEn: With so many dietary restrictions for CKD, is eating less the answer?
+    kind: Q&A page
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=127&pid=14504
     published: 2021-10-14
     updated: 2026-10-05
@@ -30,6 +36,9 @@ sources:
   - organisation: National Health Insurance Administration
     code: TW07
     title: 慢性腎臟病防治
+    language: zh-Hant
+    titleEn: Chronic kidney disease prevention and care
+    kind: National Health Insurance information page
     url: https://www.nhi.gov.tw/ch/cp-12251-7c5c3-3428-1.html
     published: null
     verified: false

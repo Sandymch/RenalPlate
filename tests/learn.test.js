@@ -117,7 +117,7 @@ test('internal preview: the 18 pack articles, three per topic in order, only in 
 
     const p = all.find((a) => a.id === 'protein-food-serving')
     assert.equal(p.ref, 'EDU-PORTION-001')
-    assert.ok(p.blocks[1].inlines[0].value.startsWith('Taiwan’s exchange table estimates about 7 g of protein'))
+    assert.ok(p.blocks[1].inlines[0].value.startsWith('In Taiwan’s food exchange system, one exchange from the beans, fish, eggs and meat group provides about 7 g of protein.'))
     // the five cards exactly as specified (LEARN-HUB-001 table, unchanged in the pack)
     assert.deepEqual(p.cards.map((c) => [c.name, c.weight, c.protein, c.energy]), [
         ['Egg', '55 g', 'About 7 g', 'About 75 kcal'],
@@ -133,6 +133,24 @@ test('internal preview: the 18 pack articles, three per topic in order, only in 
     assert.equal(isPreviewable({ ...p, status: 'draft' }), false)
     assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], weight: '' }] }), false)
     assert.equal(isPreviewable({ ...p, cards: [{ ...p.cards[0], illustration: 'cake' }] }), false)
+})
+
+test('sources in Chinese say so and carry an English title (D-164)', () => {
+    const pack = bundled().filter((a) => a.ref)
+    const zh = pack.flatMap((a) => a.sources).filter((s) => s.language === 'zh-Hant')
+    assert.ok(zh.length >= 20)
+    for (const s of pack.flatMap((a) => a.sources)) {
+        if (/^[\u3400-\u9fff0-9]/.test(s.title)) assert.ok(s.language === 'zh-Hant' && s.titleEn && !/[\u3400-\u9fff]/.test(s.titleEn), s.title)
+        if (s.language) assert.ok(s.kind, `${s.title}: says what kind of source it is`)
+    }
+    // the Taiwan government, society and hospital pages are all marked
+    assert.ok(pack.flatMap((a) => a.sources).filter((s) => /\.gov\.tw|tsn\.org\.tw|ckd-tsn\.org\.tw/.test(s.url ?? '')).every((s) => s.language === 'zh-Hant'))
+    const a = pack.find((x) => x.ref === 'RP01')
+    const tw01 = a.sources.findIndex((s) => s.code === 'TW01')
+    const without = (k) => ({ ...a, sources: a.sources.map((s, i) => (i === tw01 ? { ...s, [k]: undefined } : s)) })
+    assert.ok(contentProblems(without('titleEn')).some((x) => x.includes('a Chinese title needs language: zh-Hant and titleEn')))
+    assert.ok(contentProblems(without('language')).some((x) => x.includes('a Chinese title needs')))
+    assert.ok(contentProblems({ ...a, sources: [{ ...a.sources[0], language: 'zh-TW' }] }).some((x) => x.includes('language must be zh-Hant')))
 })
 
 test('pack fields: ref, order, drawings and internal briefs are checked (D-158)', () => {

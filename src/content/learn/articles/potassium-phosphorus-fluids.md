@@ -7,7 +7,7 @@ topic: understanding-nutrients
 order: 3
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-13
 sketch:
   - report
   - cup
@@ -16,6 +16,9 @@ sources:
   - organisation: Health Promotion Administration
     code: TW01
     title: 慢性腎臟病健康管理手冊
+    language: zh-Hant
+    titleEn: Chronic Kidney Disease Health Management Handbook
+    kind: Patient handbook (PDF)
     url: https://health99.hpa.gov.tw/media/public/pdf/21687.pdf
     version: "2018-01, 2nd ed."
     published: null
@@ -23,6 +26,9 @@ sources:
   - organisation: Taiwan Society of Nephrology
     code: TW08
     title: 臺灣慢性腎臟病臨床指引專書_2025更新版_v1203
+    language: zh-Hant
+    titleEn: Taiwan Chronic Kidney Disease Clinical Practice Guideline, 2025 update
+    kind: Clinical guideline for health professionals (PDF)
     url: https://www.tsn.org.tw/archive/20251203/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b.pdf
     version: "2025 update, v1203"
     published: null
@@ -30,6 +36,9 @@ sources:
   - organisation: Taichung Veterans General Hospital
     code: TW11
     title: 聰明選擇過個鉀上人生
+    language: zh-Hant
+    titleEn: Making smart choices about potassium
+    kind: Hospital patient education
     url: https://ihealth.vghtc.gov.tw/media/182
     published: null
     verified: false
@@ -59,7 +68,7 @@ relatedReminderIds: []
 ---
 ## Quick Answer
 
-Potassium, phosphorus and fluids are three separate topics. Your care team may consider blood tests and the type of kidney care you receive when deciding whether any of these need attention. Ask which, if any, apply to you.
+Potassium, phosphorus and fluids are three separate topics. Not everyone with CKD needs to limit; your care team may consider blood tests and the type of kidney care you receive when deciding whether any of these need attention. Ask which, if any, apply to you.
 
 ## Understand More
 

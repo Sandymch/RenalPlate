@@ -24,6 +24,9 @@ sources:
     title: Eating Right for Chronic Kidney Disease
     url: https://www.niddk.nih.gov/...
     code: TW01                     # optional: the pack's source code (not shown)
+    language: zh-Hant              # optional: the source is in Traditional Chinese (shown, D-164)
+    titleEn: Chronic Kidney Disease Health Management Handbook   # required when the title is in Chinese
+    kind: Patient handbook (PDF)   # optional: what kind of source it is (shown)
     section: Step 2                # optional
     version: "2018-01, 2nd ed."    # optional free text when the source gives a version, not a full date
     published: null                # YYYY-MM-DD only if the page states it, else null

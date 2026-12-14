@@ -7,7 +7,7 @@ topic: everyday-food-decisions
 order: 2
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-13
 sketch:
   - bento
   - note
@@ -15,6 +15,8 @@ sketchCaption: A lunchbox can be described by the parts you recognise.
 sources:
   - organisation: Taiwan Society of Nephrology
     title: Kidney care education
+    language: zh-Hant
+    kind: Patient education page
     url: https://www.ckd-tsn.org.tw/topic.php?sn=2
     section: salt, soy sauce and soup examples
     published: null
@@ -42,4 +44,4 @@ Start with the parts you can recognise. A note about the rice, main dish, sides 
 
 ## Understand More
 
-For example, you might write “rice, braised tofu, greens and some sauce.” Note what you ate and what you left. Two lunches with the same name may use different portions and seasonings, so leave unknown amounts open.
+For example, you might write “rice, braised tofu, greens and some sauce.” Note what you ate and what you left. Two lunches with the same name may use different portions and seasonings, so do not invent precise amounts when you are unsure.

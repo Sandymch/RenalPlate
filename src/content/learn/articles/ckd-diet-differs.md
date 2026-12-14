@@ -16,6 +16,9 @@ sources:
   - organisation: Health Promotion Administration
     code: TW02
     title: 慢性腎臟病患者飲食禁忌多，是不是少吃點就不會有問題?
+    language: zh-Hant
+    titleEn: With so many dietary restrictions for CKD, is eating less the answer?
+    kind: Q&A page
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=127&pid=14504
     published: 2021-10-14
     updated: 2026-10-05
@@ -23,6 +26,9 @@ sources:
   - organisation: Taiwan Society of Nephrology
     code: TW08
     title: 臺灣慢性腎臟病臨床指引專書_2025更新版_v1203
+    language: zh-Hant
+    titleEn: Taiwan Chronic Kidney Disease Clinical Practice Guideline, 2025 update
+    kind: Clinical guideline for health professionals (PDF)
     url: https://www.tsn.org.tw/archive/20251203/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b.pdf
     version: "2025 update, v1203"
     published: null
@@ -30,6 +36,9 @@ sources:
   - organisation: Taipei Veterans General Hospital, Nursing Department
     code: TW10
     title: 腎臟病日常生活保健
+    language: zh-Hant
+    titleEn: Everyday self-care for kidney disease
+    kind: Hospital patient education
     url: https://ihealth.vghtpe.gov.tw/media/1059
     published: null
     verified: false

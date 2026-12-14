@@ -49,6 +49,8 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
   - TW08: Low, graded clinical recommendations.
   - TW10: Medium, checklist and quiz with dense targets. Publication date unconfirmed.
   - PC01: High, explicit scenarios. Supplied.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Quick Answer and Understand More. Her comment: keep protein's role, lower intake is not always better, separate dialysis needs, separate protein grams from food weight, no universal target. Her review is not recorded yet.
+- 14 Dec: added one sentence to Understand More for Sandy's comment on protein grams and food weight: "Protein is counted in grams of protein, which is not the same as the weight of the food." Approved by Lenina; Sandy to check it in the review package.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -60,6 +62,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
   - TW02: High, single question and short answer.
   - TW08: Low, graded clinical recommendations.
   - PC01: High, explicit scenarios. Supplied.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Quick Answer. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -73,6 +76,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
   - TW11: Medium, familiar foods with technical detail. Publication date unconfirmed.
   - AU01: High, short sections and linked factsheets. Publication date unconfirmed.
   - INT01: Low, technical clinical language.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Quick Answer. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -82,6 +86,8 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
 
 - File: `articles/protein-food-serving.md`
 - Reviewer note: Carry forward CR2-01–04. Confirm food identity, raw weights, edition discrepancy, applicability and illustration cues.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Quick Answer and Understand More; card preview follows the new Quick Answer. Her review is not recorded yet.
+- 14 Dec: Understand More now says "Each card shows one reference exchange" (was "Each row"; the app shows cards). Approved by Lenina, review package question answered.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -89,6 +95,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
 
 - File: `articles/serving-vs-portion.md`
 - Reviewer note: Check that the example avoids implying exact nutrient estimates for mixed dishes.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Understand More. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -96,6 +103,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
 
 - File: `articles/raw-and-cooked-weights.md`
 - Reviewer note: Confirm the raw/cooked wording and avoid introducing a generic conversion factor.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Quick Answer and Understand More; card preview follows the new Quick Answer. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -116,6 +124,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
 
 - File: `articles/noticing-a-lunchbox.md`
 - Reviewer note: Use this as a descriptive example without assigning nutrient totals or endorsing a meal.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Understand More. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -137,6 +146,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
 - Reviewer note: Product QA against empty, partial and estimated states. Clinical review pending for interpretation wording.
 - Source readability (from the pack):
   - PC01: High, explicit scenarios. Supplied.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Understand More. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 
@@ -154,6 +164,7 @@ recorded in its front matter (`review.editorial`, `review.clinical`).
 
 - File: `articles/unsure-of-a-portion.md`
 - Reviewer note: Confirm current entry controls and wording for missing values against the app.
+- Sandy's edits in Review Package v0.3 (12 Dec) applied on 13 Dec: Understand More. Her review is not recorded yet.
 - [ ] Editorial review
 - [ ] Clinical review
 

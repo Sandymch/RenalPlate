@@ -7,7 +7,7 @@ topic: understanding-nutrients
 order: 1
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-14
 sketch:
   - egg
   - plan
@@ -16,6 +16,9 @@ sources:
   - organisation: Health Promotion Administration
     code: TW02
     title: 慢性腎臟病患者飲食禁忌多，是不是少吃點就不會有問題?
+    language: zh-Hant
+    titleEn: With so many dietary restrictions for CKD, is eating less the answer?
+    kind: Q&A page
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=127&pid=14504
     published: 2021-10-14
     updated: 2026-10-05
@@ -23,6 +26,9 @@ sources:
   - organisation: Taiwan Society of Nephrology
     code: TW08
     title: 臺灣慢性腎臟病臨床指引專書_2025更新版_v1203
+    language: zh-Hant
+    titleEn: Taiwan Chronic Kidney Disease Clinical Practice Guideline, 2025 update
+    kind: Clinical guideline for health professionals (PDF)
     url: https://www.tsn.org.tw/archive/20251203/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b.pdf
     version: "2025 update, v1203"
     published: null
@@ -30,6 +36,9 @@ sources:
   - organisation: Taipei Veterans General Hospital, Nursing Department
     code: TW10
     title: 腎臟病日常生活保健
+    language: zh-Hant
+    titleEn: Everyday self-care for kidney disease
+    kind: Hospital patient education
     url: https://ihealth.vghtpe.gov.tw/media/1059
     published: null
     verified: false
@@ -52,8 +61,8 @@ relatedReminderIds: []
 ---
 ## Quick Answer
 
-Your body uses protein to maintain and repair tissues, including muscles. Your protein needs can vary with your nutrition, health and kidney treatment. The grams in Food Log show the estimated protein in the foods you recorded.
+Your body uses protein to maintain and repair tissues, including muscles. With CKD, the right amount depends on your kidney function, treatment and nutritional needs. Eating less protein is not always better.
 
 ## Understand More
 
-Foods such as fish, chicken and tofu contain protein. Some people are advised to adjust the amount they eat under professional guidance. People receiving dialysis can have different needs. If you have a protein goal, ask your care team what amount they recommend, and how it could fit your usual meals.
+Foods such as fish, chicken and tofu contain protein. Protein is counted in grams of protein, which is not the same as the weight of the food. Some people with CKD who are not receiving dialysis may be advised to moderate their intake, while people receiving dialysis may need more. Poor appetite, unintentional weight loss or muscle loss are also important to discuss with your care team. Ask your care team or a renal dietitian how much protein is appropriate for you and how it can fit your usual meals.

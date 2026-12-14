@@ -16,12 +16,18 @@ sources:
   - organisation: Taiwan Food and Drug Administration
     code: TW05
     title: 食品標示法規指引手冊
+    language: zh-Hant
+    titleEn: Food Labelling Regulations Guidance Handbook
+    kind: Regulatory guidance (PDF)
     url: https://www.fda.gov.tw/tc/includes/GetFile.ashx?id=f639057139719594572&type=2
     published: null
     verified: false
   - organisation: Ministry of Health and Welfare
     code: TW06
     title: 公告修正「包裝食品營養標示應遵行事項」部分規定
+    language: zh-Hant
+    titleEn: Amendments to the rules on nutrition labelling of packaged food
+    kind: Government announcement
     url: https://www.mohw.gov.tw/cp-16-70142-1.html
     published: null
     verified: false

@@ -22,6 +22,9 @@ sources:
     verified: false
   - organisation: Taichung Veterans General Hospital
     title: 聰明選擇過個鉀上人生
+    language: zh-Hant
+    titleEn: Making smart choices about potassium
+    kind: Hospital patient education
     url: https://ihealth.vghtc.gov.tw/media/182
     section: conclusion on individual potassium review
     published: null

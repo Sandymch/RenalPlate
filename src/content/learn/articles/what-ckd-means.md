@@ -16,6 +16,9 @@ sources:
   - organisation: Health Promotion Administration
     code: TW01
     title: 慢性腎臟病健康管理手冊
+    language: zh-Hant
+    titleEn: Chronic Kidney Disease Health Management Handbook
+    kind: Patient handbook (PDF)
     url: https://health99.hpa.gov.tw/media/public/pdf/21687.pdf
     version: "2018-01, 2nd ed."
     published: null
@@ -23,6 +26,9 @@ sources:
   - organisation: Health Promotion Administration
     code: TW03
     title: "3成三高患者腎功能亮紅燈 掌握8招「腎」健康"
+    language: zh-Hant
+    titleEn: "3 in 10 people with high blood pressure, blood sugar or cholesterol show kidney warning signs: 8 tips for kidney health"
+    kind: News release
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=4878&pid=18931
     published: 2025-03-07
     updated: 2025-03-07

@@ -26,6 +26,9 @@ export const TOPICS = Object.freeze([
 /** Food illustrations a serving card may use (components/learn/FoodIllustration.vue). */
 export const ILLUSTRATIONS = Object.freeze(['egg', 'traditional-tofu', 'soft-tofu', 'fish-fillet', 'chicken-breast'])
 
+/** Languages a source may be in besides English (shown next to the source, D-164). */
+export const SOURCE_LANGUAGES = Object.freeze(['zh-Hant'])
+
 /** Small drawings an article may show after its quick answer, two at a time (components/learn/ArticleSketch.vue, D-158). */
 export const SKETCHES = Object.freeze(['kidney', 'report', 'plan', 'question', 'bento', 'bowl', 'egg', 'cup', 'tofu', 'scale', 'fish', 'pan', 'pack', 'sauce', 'note', 'bars', 'sun'])
 const TOPIC_KEYS = TOPICS.map((t) => t.key)
@@ -96,6 +99,11 @@ export function contentProblems(article) {
         if (s?.internal === true ? s?.url != null && !isRealUrl(s.url) : !isRealUrl(s?.url)) problems.push(`source ${n + 1}: a real http(s) link (no placeholder)`)
         if (s?.published != null && !isDate(s.published)) problems.push(`source ${n + 1}: published must be YYYY-MM-DD or blank`)
         if (s?.updated != null && !isDate(s.updated)) problems.push(`source ${n + 1}: updated must be YYYY-MM-DD or blank`)
+        // a source in Chinese says so, and one with a Chinese title carries an English title too (D-164)
+        if (s?.language != null && !SOURCE_LANGUAGES.includes(s.language)) problems.push(`source ${n + 1}: language must be ${SOURCE_LANGUAGES.join(' or ')}`)
+        if (/^[\u3400-\u9fff0-9]/.test(String(s?.title ?? '').trim()) && (s?.language !== 'zh-Hant' || !isText(s?.titleEn)))
+            problems.push(`source ${n + 1}: a Chinese title needs language: zh-Hant and titleEn (its English title)`)
+        if (s?.kind != null && !isText(s.kind)) problems.push(`source ${n + 1}: kind is a short description, e.g. Patient handbook (PDF)`)
     })
     if (a.review?.clinical?.disclose === true && !isText(a.review?.clinical?.designation)) problems.push('review.clinical: designation is needed to disclose it')
     if (a.blocks?.[0]?.type !== 'h2' || a.blocks[0].text.toLowerCase() !== 'quick answer') problems.push('body: start with "## Quick answer"')

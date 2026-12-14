@@ -7,7 +7,7 @@ topic: records-and-goals
 order: 3
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-13
 sketch:
   - pack
   - note
@@ -21,6 +21,8 @@ sources:
     verified: false
   - organisation: Taiwan Ministry of Health and Welfare
     title: Packaged-food nutrition labelling announcement
+    language: zh-Hant
+    kind: Government announcement
     url: https://www.mohw.gov.tw/cp-16-70142-1.html
     section: serving basis
     published: null
@@ -42,4 +44,4 @@ Record what you know. A food name and a simple description can help you remember
 
 ## Understand More
 
-“Half the package” can be helpful when the package is available. For a takeaway meal, “some broth left” may be all you know. If the app allows you to leave a quantity blank or add a note, use that option. Keep unknown values separate from known zero values.
+“Half the package” can be helpful when the package is available. For a takeaway meal, “some broth left” may be all you know. Share these details with your care team rather than inventing an exact amount. In Food Log, energy and protein can be left blank when unknown. A missing value is different from zero.

@@ -2,12 +2,12 @@
 id: protein-food-serving
 ref: EDU-PORTION-001
 title: What Does One Protein Food Serving Look Like?
-summary: Taiwan’s exchange table estimates about 7 g of protein for one exchange in the beans, fish, eggs and meat group.
+summary: In Taiwan’s food exchange system, one exchange from the beans, fish, eggs and meat group provides about 7 g of protein.
 topic: food-portions-exchanges
 order: 1
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-14
 cardsNote: Illustrations are for reference. Use the listed weights to compare portions.
 cards:
   - name: Egg
@@ -53,12 +53,16 @@ cards:
 sources:
   - organisation: Taiwan Health Promotion Administration
     title: Food Exchange Table (食物代換表)
+    language: zh-Hant
+    kind: Reference table (PDF)
     url: https://www.hpa.gov.tw/Pages/ashx/GetFile.ashx?lang=c&sid=15d1defce77a46f58ffbe78fe2f635ea&type=1
     section: pp. 1, 3 and 5
     published: null
     verified: false
   - organisation: Taiwan Health Promotion Administration
     title: Healthy Eating Standards (健康飲食標準)
+    language: zh-Hant
+    kind: Government guidance page
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=543&pid=8382&sid=8365
     section: food group 2
     published: null
@@ -76,8 +80,8 @@ relatedReminderIds: []
 ---
 ## Quick Answer
 
-Taiwan’s exchange table estimates about 7 g of protein for one exchange in the beans, fish, eggs and meat group. The food weight differs from one example to another.
+In Taiwan’s food exchange system, one exchange from the beans, fish, eggs and meat group provides about 7 g of protein. The amount of food needed for one exchange varies. An exchange is a comparison unit, not your personal meal or daily target.
 
 ## Understand More
 
-Each row shows one reference exchange. The weight is for the edible portion before cooking. Compare the egg and soft tofu first. Their weights differ even though their estimated protein is the same. A personal nutrition goal comes from your own care plan.
+Each card shows one reference exchange. The weight is for the edible portion before cooking. Compare the egg and soft tofu first. Their weights differ even though their estimated protein is the same. A personal nutrition goal comes from your own care plan. Food Log calculates nutrients using the selected food data and amount, so its results may differ from these rounded exchange values.

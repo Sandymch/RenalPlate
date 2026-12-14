@@ -15,6 +15,8 @@ sketchCaption: Bring your report and ask what the results mean for your care.
 sources:
   - organisation: Taiwan Health Promotion Administration
     title: Chronic Kidney Disease Health Management Handbook
+    language: zh-Hant
+    kind: Patient handbook (PDF)
     url: https://health99.hpa.gov.tw/media/public/pdf/21687.pdf
     section: printed pp. 7–9 and 15
     published: null

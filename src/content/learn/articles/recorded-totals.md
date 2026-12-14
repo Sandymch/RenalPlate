@@ -7,7 +7,7 @@ topic: records-and-goals
 order: 1
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-13
 sketch:
   - note
   - bars
@@ -36,4 +36,4 @@ A daily total adds up the values available for the foods you recorded. A missing
 
 ## Understand More
 
-Imagine you log lunch and dinner and leave breakfast blank. The daily total describes the logged foods with available values. If an entry says Demo Estimate, treat that number as an approximation. On a day with an empty log, the app has no food records to add up.
+Imagine you log lunch and dinner and leave breakfast blank. The daily total describes the logged foods with available values. If an entry says Demo Estimate, it uses sample values for demonstration, not verified nutrition information for your meal. On a day with an empty log, the app has no food records to add up.

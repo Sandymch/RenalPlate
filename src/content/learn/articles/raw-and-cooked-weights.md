@@ -2,12 +2,12 @@
 id: raw-and-cooked-weights
 ref: EDU-PORTION-003
 title: Why can raw and cooked weights differ?
-summary: A food’s weight can change during cooking.
+summary: Food can gain or lose water and fat during cooking, changing its weight.
 topic: food-portions-exchanges
 order: 3
 status: pending-review
 preview: true
-updated: 2026-12-02
+updated: 2026-12-13
 sketch:
   - fish
   - pan
@@ -15,6 +15,8 @@ sketchCaption: When comparing weights, check whether the reference describes raw
 sources:
   - organisation: Taiwan Health Promotion Administration
     title: Food Exchange Table (食物代換表)
+    language: zh-Hant
+    kind: Reference table (PDF)
     url: https://www.hpa.gov.tw/Pages/ashx/GetFile.ashx?lang=c&sid=15d1defce77a46f58ffbe78fe2f635ea&type=1#page=5
     section: p. 5, raw and cooked columns
     published: null
@@ -32,8 +34,8 @@ relatedReminderIds: []
 ---
 ## Quick Answer
 
-A food’s weight can change during cooking. Check whether your reference uses raw or cooked weight before comparing it with your portion.
+Food can gain or lose water and fat during cooking, changing its weight. Check whether your nutrition reference uses raw or cooked weight before recording your portion.
 
 ## Understand More
 
-The HPA exchange table has separate columns for raw and cooked edible weights and provides both for some foods. If you weighed a piece of fish after cooking, look for a cooked entry that matches the fish. Where there is no matching entry, keep the measurement basis visible instead of applying a general conversion.
+Rice absorbs water as it cooks, while meat often loses water and some fat. This means 100 g of raw food is not necessarily equivalent to 100 g of the cooked food. In Food Log, choose an entry that matches the food and how it was prepared. If you weighed it after cooking, use a suitable cooked-food entry. Do not apply one general raw-to-cooked conversion to every food.
