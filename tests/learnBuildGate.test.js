@@ -41,20 +41,18 @@ test('a published article and every preview build ship the file as it is (D-160)
 })
 
 test('normal build: an unapproved comic ships only its id and status, and no pictures (D-160)', () => {
-    const hub = JSON.parse(normal.load(`${root}/src/assets/learning/comics/intro/manifest.json`))
-    assert.deepEqual(hub, { comicId: 'COMIC-HUB-001', reviewStatus: 'pending' })
-    for (const folder of readdirSync(`${root}/src/assets/learning/comics`, { withFileTypes: true }).filter((d) => d.isDirectory())) {
-        for (const f of readdirSync(join(`${root}/src/assets/learning/comics`, folder.name))) {
-            const out = normal.load(`${root}/src/assets/learning/comics/${folder.name}/${f}`)
-            if (f === 'manifest.json') assert.deepEqual(Object.keys(JSON.parse(out)).sort().filter((k) => !['comicId', 'topicId', 'reviewStatus'].includes(k)), [])
-            else if (/\.(png|jpe?g|webp|svg)$/.test(f)) assert.equal(out, 'export default ""', `${folder.name}/${f}`)
-        }
-        assert.equal(preview.load(`${root}/src/assets/learning/comics/${folder.name}/manifest.json`), null)
-    }
-    // once approved, the comic ships whole
+    // Use a draft fixture so the gate stays covered after the production comics ship.
     const dir = mkdtempSync(join(tmpdir(), 'gate-'))
     const c = join(dir, 'src/assets/learning/comics/topic-09')
     mkdirSync(c, { recursive: true })
+    const draft = { comicId: 'X', reviewStatus: 'pending_clinical_review' }
+    writeFileSync(join(c, 'manifest.json'), JSON.stringify({ ...draft, captions: ['Unreleased'] }))
+    assert.deepEqual(JSON.parse(normal.load(`${c}/manifest.json`)), draft)
+    assert.equal(preview.load(`${c}/manifest.json`), null)
+    for (const ext of ['png', 'webp', 'svg', 'jpg']) {
+        assert.equal(normal.load(`${c}/panel.${ext}`), 'export default ""')
+    }
+    // once approved, the comic ships whole
     writeFileSync(join(c, 'manifest.json'), JSON.stringify({ comicId: 'X', reviewStatus: 'approved' }))
     assert.equal(normal.load(`${c}/manifest.json`), null)
     assert.equal(normal.load(`${c}/panel.png`), null)

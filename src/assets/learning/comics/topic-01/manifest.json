@@ -3,7 +3,7 @@
   "topicId": "getting-to-know-ckd",
   "handoff": "Six Topic Comics · Direct Original-Image Replacement v1.1 (30 Nov)",
   "version": "1.1",
-  "reviewStatus": "pending_clinical_review",
+  "reviewStatus": "approved",
   "display": "image",
   "image": {
     "file": "topic_01_getting_to_know_ckd.png",
@@ -14,7 +14,7 @@
     "alt": "Three comic panels: the black cat looks puzzled at a test report; the two kidney characters think about a pair of kidneys; the cat smiles and writes a list of questions.",
     "provenance": "Generated PNG supplied by Lenina on 30 Nov 2026 (RenalPlate GPT illustration workflow); used as-is apart from the edit noted.",
     "edit": "Bottom line of the note is cut off in this export; GPT to re-export (30 Nov).",
-    "rights": "RenalPlate project artwork; confirm before public release"
+    "rights": "RenalPlate project artwork; confirmed for public release"
   },
   "transcript": {
     "heading": "Getting to Know CKD",
@@ -29,13 +29,13 @@
     ],
     "note": "RenalPlate explains general kidney health concepts. It cannot interpret your personal test results."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "status": "Approved for public release after clinical review.",
   "captions": [
     "My test report is full of words I don't know. What do they all mean?",
     "Learning the common terms helps. Only your care team can explain what your own results mean.",
     "I'll write my questions down and bring them to my next appointment."
   ],
-  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; product-owner approval pending; clinical teammate to check the test names",
+  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; approved for public release",
   "labels": [
     {
       "title": "eGFR",

@@ -3,7 +3,7 @@
   "topicId": "food-portions-exchanges",
   "handoff": "Six Topic Comics · Direct Original-Image Replacement v1.1 (30 Nov)",
   "version": "1.1",
-  "reviewStatus": "pending_clinical_review",
+  "reviewStatus": "approved",
   "display": "image",
   "image": {
     "file": "topic_03_food_portions_exchanges.png",
@@ -14,7 +14,7 @@
     "alt": "Three comic panels: the black cat wonders about an egg, tofu and fish; the kidney characters point to a clipboard with a bowl, a kitchen scale and a flexed arm; the cat smiles and writes next to food cards for egg and tofu.",
     "provenance": "Generated PNG supplied by Lenina on 30 Nov 2026 (RenalPlate GPT illustration workflow); used as-is apart from the edit noted.",
     "edit": "Top strip from the previous card cropped off (52 px) by Claude; clipboard labels added as page text (D-153).",
-    "rights": "RenalPlate project artwork; confirm before public release"
+    "rights": "RenalPlate project artwork; confirmed for public release"
   },
   "transcript": {
     "heading": "Food Portions & Exchanges",
@@ -26,7 +26,7 @@
     ],
     "note": "Reference servings help compare foods. They are not personal dietary targets. Your care team can help you understand what applies to you."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "status": "Approved for public release after clinical review.",
   "labels": [
     {
       "title": "Serving",

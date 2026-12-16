@@ -15,12 +15,17 @@ test('a comic shows in a normal build only when approved; preview builds show dr
     assert.equal(isComicShown(null, { preview: false }), false)
 })
 
-test('no comic is approved yet, so a normal build shows none of them, Hub included (D-159)', () => {
+test('the approved Hub and six topic comics have published artwork (D-159)', () => {
     const folders = readdirSync(comics, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
-    assert.ok(folders.includes('intro'))
-    for (const f of folders) assert.equal(isComicShown(manifest(f), { preview: false }), false, f)
-    // the Hub comic's own record still says rights and approval are open
-    const hub = manifest('intro')
-    assert.equal(hub.reviewStatus, 'pending')
-    assert.ok(hub.panels.every((p) => /to confirm/.test(p.rights)))
+    assert.deepEqual(folders.sort(), ['intro', 'topic-01', 'topic-02', 'topic-03', 'topic-04', 'topic-05', 'topic-06'])
+    for (const folder of folders) {
+        const comic = manifest(folder)
+        assert.equal(isComicShown(comic, { preview: false }), true, folder)
+        const images = folder === 'intro' ? comic.panels : [comic.image]
+        assert.equal(images.length, folder === 'intro' ? 3 : 1)
+        for (const image of images) {
+            assert.ok(readFileSync(new URL(`${folder}/${image.file}`, comics)).length > 0)
+            if (folder === 'intro') assert.equal(image.reviewStatus, 'approved')
+        }
+    }
 })

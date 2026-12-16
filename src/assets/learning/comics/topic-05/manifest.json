@@ -3,7 +3,7 @@
   "topicId": "records-and-goals",
   "handoff": "Six Topic Comics · Direct Original-Image Replacement v1.1 (30 Nov)",
   "version": "1.1",
-  "reviewStatus": "pending_clinical_review",
+  "reviewStatus": "approved",
   "display": "image",
   "image": {
     "file": "topic_05_records_and_goals.png",
@@ -14,7 +14,7 @@
     "alt": "Three comic panels: the black cat looks worried at a Food Log with one item not ticked; the kidney characters think about a full bowl and an outlined, unrecorded bowl; the cat smiles holding a My Goals checklist.",
     "provenance": "Generated PNG supplied by Lenina on 30 Nov 2026 (RenalPlate GPT illustration workflow); used as-is apart from the edit noted.",
     "edit": "Used as supplied.",
-    "rights": "RenalPlate project artwork; confirm before public release"
+    "rights": "RenalPlate project artwork; confirmed for public release"
   },
   "transcript": {
     "heading": "Understanding My Records & Goals",
@@ -29,13 +29,13 @@
     ],
     "note": "Missing records do not mean zero intake. Calculated references and care-team recommendations have different meanings."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "status": "Approved for public release after clinical review.",
   "captions": [
     "I didn't record my dinner. Did I do something wrong?",
     "A meal that isn't recorded is unknown, not zero. Totals only show what was logged.",
     "A calculated reference and a care-team goal come from different places, and mean different things."
   ],
-  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; product-owner approval pending",
+  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; approved for public release",
   "labels": [
     {
       "title": "Breakfast",

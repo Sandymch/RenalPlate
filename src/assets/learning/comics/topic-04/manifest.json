@@ -3,7 +3,7 @@
   "topicId": "everyday-food-decisions",
   "handoff": "Six Topic Comics · Direct Original-Image Replacement v1.1 (30 Nov)",
   "version": "1.1",
-  "reviewStatus": "pending_clinical_review",
+  "reviewStatus": "approved",
   "display": "image",
   "image": {
     "file": "topic_04_everyday_food_decisions.png",
@@ -14,7 +14,7 @@
     "alt": "Three comic panels: the black cat compares two snack bags in a shop; the kidney characters point to a nutrition facts label; the cat smiles with a shopping basket.",
     "provenance": "Generated PNG supplied by Lenina on 30 Nov 2026 (RenalPlate GPT illustration workflow); used as-is apart from the edit noted.",
     "edit": "Top strip from the previous card cropped off (52 px) by Claude.",
-    "rights": "RenalPlate project artwork; confirm before public release"
+    "rights": "RenalPlate project artwork; confirmed for public release"
   },
   "transcript": {
     "heading": "Everyday Food Decisions",
@@ -28,13 +28,13 @@
     ],
     "note": "Comparing nutrition information helps you understand food choices. It does not determine whether a food is appropriate for everyone."
   },
-  "status": "Visual integration candidate for internal review. Embedded English text and disclaimers are not clinically approved.",
+  "status": "Approved for public release after clinical review.",
   "captions": [
     "These two snacks look alike. How can I tell them apart?",
     "Start with the serving size. Every number on the label depends on it.",
     "Comparing labels helps me understand my choices when I shop."
   ],
-  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; product-owner approval pending",
+  "copyStatus": "captions and the words filled into the picture drafted by Claude (1 Dec) to match the picture; approved for public release",
   "labels": [
     {
       "title": "Serving size",

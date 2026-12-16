@@ -219,7 +219,7 @@ const COMIC_IMAGES = {
     'topic-06': ['living-with-care-plan', 'topic_06_living_with_care_plan.png'],
 }
 
-test('each topic shows its own complete comic picture, with a transcript; none approved (Image Replacement v1.1, D-153)', () => {
+test('each topic shows its own complete comic picture, with a transcript; all approved (Image Replacement v1.1, D-153)', () => {
     const base = new URL('../src/assets/learning/comics/', import.meta.url)
     const dirs = readdirSync(base).filter((d) => d.startsWith('topic-')).sort()
     assert.deepEqual(dirs, Object.keys(COMIC_IMAGES))
@@ -233,7 +233,7 @@ test('each topic shows its own complete comic picture, with a transcript; none a
         assert.ok(readdirSync(new URL(`${d}/`, base)).includes(file), `${d}: file present`)
         assert.ok(m.image.alt.length > 40 && m.image.provenance && m.image.rights && m.image.edit, d)
         assert.equal(m.image.size.length, 2)
-        assert.notEqual(m.reviewStatus, 'approved', d)
+        assert.equal(m.reviewStatus, 'approved', d)
         assert.ok(m.transcript.heading && m.transcript.subtitle && m.transcript.note, `${d}: transcript`)
         assert.ok(!('panels' in m), `${d}: no separate panels or captions on top of the picture`)
         // one story line per panel under the picture (D-154), no numbers
