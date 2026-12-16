@@ -7,14 +7,29 @@
  * A nutrient the plan has no value for is never filled in; it gets its own short reason.
  * No Vue imports.
  */
-import { shownKcal, shownGrams, SOURCE_LABELS, formatDate, formatTimestampDate, energyText, proteinText } from './format.js'
+import { shownKcal, shownGrams, formatDate, formatTimestampDate, energyText, proteinText } from './format.js'
 
 export const GOAL_SOURCE_TITLES = Object.freeze({
-    calculated: 'Calculated reference',
-    care_team: 'Care team recommendation',
-    custom: 'Your own goal',
+    calculated: 'Calculated Reference',
+    care_team: 'Care Team Recommendation',
+    custom: 'Your Own Goal',
     legacy: 'Earlier goal',
 })
+
+/** Label for one nutrient of a saved plan, e.g. "Care Team Recommendation" or "Not provided by care team". */
+export function nutrientStatusText(plan, nutrient) {
+    const value = plan?.[nutrient]
+    if (!value) return null
+    if (value.kind === 'pending') return 'Pending confirmation'
+    if (value.kind === 'none') {
+        if (plan.sourceType === 'care_team') return 'Not provided by care team'
+        // G1, G2: the calculated reference sets no protein target (D-129)
+        if (plan.sourceType === 'calculated' && nutrient === 'protein') return GOAL_SOURCE_TITLES.calculated
+        return 'Not available'
+    }
+    const source = plan.nutrientSources?.[nutrient]
+    return GOAL_SOURCE_TITLES[source] ?? GOAL_SOURCE_TITLES[plan.sourceType] ?? null
+}
 
 /** True for a calculated plan saved with the v1 reference rules (its calculation names a formulaVersion, D-129). */
 export const isSpecV1Plan = (plan) => plan?.sourceType === 'calculated' && typeof plan.calculation?.formulaVersion === 'string'
@@ -33,7 +48,7 @@ export function goalSourceInfo(plan) {
     }
     if (plan.effectiveAt) dates.push({ label: 'Active since', value: formatTimestampDate(plan.effectiveAt) })
     return {
-        title: GOAL_SOURCE_TITLES[plan.sourceType] ?? SOURCE_LABELS[plan.sourceType] ?? 'Goal',
+        title: GOAL_SOURCE_TITLES[plan.sourceType] ?? 'Goal',
         note: plan.sourceType === 'calculated' ? calculatedNote(plan) : '',
         dates,
     }

@@ -21,11 +21,11 @@
     "subtitle": "Understand what CKD is and why it matters for your health.",
     "words": [
       "eGFR",
-      "Urine albumin",
+      "BUN",
       "Creatinine",
-      "What do my results mean?",
-      "Should I change what I eat?",
-      "When is my next test?"
+      "Are my blood test results improving?",
+      "How much protein should I eat daily?",
+      "Can I take this new supplement?"
     ],
     "note": "RenalPlate explains general kidney health concepts. It cannot interpret your personal test results."
   },
@@ -49,7 +49,7 @@
       "bg": "#fcfcfd"
     },
     {
-      "title": "Urine albumin",
+      "title": "BUN",
       "detail": "",
       "top": 72.9,
       "left": 23.2,
@@ -71,7 +71,7 @@
       "bg": "#fcfcfd"
     },
     {
-      "title": "What do my results mean?",
+      "title": "Are my blood test results improving?",
       "detail": "",
       "top": 54.1,
       "left": 86.65,
@@ -81,7 +81,7 @@
       "bg": "#fdf9f1"
     },
     {
-      "title": "Should I change what I eat?",
+      "title": "How much protein should I eat daily?",
       "detail": "",
       "top": 63.4,
       "left": 86.65,
@@ -91,7 +91,7 @@
       "bg": "#fef9f1"
     },
     {
-      "title": "When is my next test?",
+      "title": "Can I take this new supplement?",
       "detail": "",
       "top": 72.6,
       "left": 86.65,

@@ -1,3 +1,4 @@
+import { foodWordKey } from './foodWords.js'
 import { nameConfirmed } from '../../utils/suggestions.js'
 
 const normalize = (text) => String(text ?? '').normalize('NFKD').toLowerCase()
@@ -11,19 +12,17 @@ const flavourSuffix = /^(?:[\s-]+(?:flavou?r(?:ed|ing)?\b|style\b)|\s*(?:風味|
 const imitationPrefix = /\b(?:mock|imitation|artificial|plant[- ]based|vegan)[\s-]+$|(?:仿製|仿制|仿|純素|纯素|素)$/u
 
 function termPattern(term) {
-    const text = normalize(term)
+    const text = foodWordKey(normalize(term))
     if (/\p{Script=Han}/u.test(text)) return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gu')
     const words = text.match(/[a-z0-9]+/g)
-    return words?.length ? new RegExp(`\\b${words.map((word) =>
-        word.length > 2 && !word.endsWith('s') ? `${word}s?` : word,
-    ).join('[^a-z0-9]+')}\\b`, 'gu') : null
+    return words?.length ? new RegExp(`\\b${words.join('[^a-z0-9]+')}\\b`, 'gu') : null
 }
 
 function matchingTerms(name, rule) {
     const clauses = normalize(name).split(clauseSeparator)
         .filter((clause) => rule.checkIngredients || !uncertainty.test(clause))
         .map((clause) => {
-            let eligible = clause.split(negation, 1)[0]
+            let eligible = foodWordKey(clause.split(negation, 1)[0])
             for (const exclusion of rule.excludeTerms ?? []) {
                 const pattern = termPattern(exclusion)
                 if (pattern) eligible = eligible.replace(pattern, ' ')
@@ -63,7 +62,7 @@ export function matchReminders(items, rules, { allowSamples = false } = {}) {
         for (const name of names) {
             const hit = matchingTerms(name, rule)
             if (hit.length) {
-                const key = normalize(name).replace(/[^\p{L}\p{N}]/gu, '')
+                const key = foodWordKey(normalize(name)).replace(/[^\p{L}\p{N}]/gu, '')
                 if (!seenFoods.has(key)) foods.push(name)
                 seenFoods.add(key)
                 hit.forEach((t) => terms.add(t))

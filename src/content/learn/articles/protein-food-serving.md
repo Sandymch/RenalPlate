@@ -1,11 +1,13 @@
 ---
 id: protein-food-serving
+ref: EDU-PORTION-001
 title: What Does One Protein Food Serving Look Like?
-summary: Compare five reference exchanges from Taiwan's food exchange table by edible weight and estimated protein.
+summary: In Taiwan’s food exchange system, one exchange from the beans, fish, eggs and meat group provides about 7 g of protein.
 topic: food-portions-exchanges
+order: 1
 status: pending-review
 preview: true
-updated: 2026-11-29
+updated: 2026-12-14
 cardsNote: Illustrations are for reference. Use the listed weights to compare portions.
 cards:
   - name: Egg
@@ -51,14 +53,18 @@ cards:
 sources:
   - organisation: Taiwan Health Promotion Administration
     title: Food Exchange Table (食物代換表)
+    language: zh-Hant
+    kind: Reference table (PDF)
     url: https://www.hpa.gov.tw/Pages/ashx/GetFile.ashx?lang=c&sid=15d1defce77a46f58ffbe78fe2f635ea&type=1
-    section: p. 1 exchange definitions; pp. 3 and 5 food values
+    section: pp. 1, 3 and 5
     published: null
     verified: false
   - organisation: Taiwan Health Promotion Administration
     title: Healthy Eating Standards (健康飲食標準)
+    language: zh-Hant
+    kind: Government guidance page
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=543&pid=8382&sid=8365
-    section: Food group 2; the Food Exchange Table is also attached on this page
+    section: food group 2
     published: null
     verified: false
 review:
@@ -72,13 +78,10 @@ review:
     disclose: false
 relatedReminderIds: []
 ---
-## Quick answer
+## Quick Answer
 
-Taiwan’s food exchange table uses about 7 g of protein as the estimate for one exchange in the beans, fish, eggs and meat group. An egg and a piece of tofu can each represent one exchange even though the foods weigh different amounts.
+In Taiwan’s food exchange system, one exchange from the beans, fish, eggs and meat group provides about 7 g of protein. The amount of food needed for one exchange varies. An exchange is a comparison unit, not your personal meal or daily target.
 
-## Understand more
+## Understand More
 
-- **Reference exchange serving:** a reference amount from one food group in the exchange table. It helps compare foods, but it is not an amount you are told to eat.
-- **Edible food weight:** how much the part you eat weighs before cooking, without shell or bones.
-- **Estimated protein:** the exchange table’s average estimate for that amount. The food on your plate may differ a little.
-- **Personal nutrition goal:** an amount you are working toward, if your care team has set one. Ask them how exchanges and recorded grams fit your goal.
+Each card shows one reference exchange. The weight is for the edible portion before cooking. Compare the egg and soft tofu first. Their weights differ even though their estimated protein is the same. A personal nutrition goal comes from your own care plan. Food Log calculates nutrients using the selected food data and amount, so its results may differ from these rounded exchange values.
