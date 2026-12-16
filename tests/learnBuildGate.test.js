@@ -16,8 +16,11 @@ test('normal build: an unpublished article ships as an empty draft stub, none of
     for (const f of readdirSync(`${root}/src/content/learn/articles`)) {
         const name = f.replace(/\.md$/, '')
         const source = readFileSync(`${root}/src/content/learn/articles/${f}`, 'utf8')
-        assert.notEqual(articleStatus(source), 'published', `${name} is not published yet`)
         const out = normal.load(article(name))
+        if (articleStatus(source) === 'published') {
+            assert.equal(out, null, name)
+            continue
+        }
         assert.equal(out, `export default ${JSON.stringify(articleStub(name))}`)
         // the stub is a hidden draft with the same id, and nothing else
         const a = readArticle(articleStub(name), name)

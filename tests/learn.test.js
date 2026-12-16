@@ -74,17 +74,25 @@ test('reminders link only to published articles (§5.8)', () => {
 
 const bundled = () => readdirSync(ARTICLES).filter((f) => f.endsWith('.md')).map((f) => readArticle(readFileSync(new URL(f, ARTICLES), 'utf8'), f.replace(/\.md$/, '')))
 
-test('bundled article files are readable, and none is published before review', () => {
+const released = [
+    'what-ckd-means', 'ckd-diet-differs', 'why-protein-matters', 'noticing-a-lunchbox', 'does-advice-apply',
+]
+
+test('only the reviewed articles are visible in the release', () => {
     const all = bundled()
     assert.ok(all.length >= 3)
     for (const a of all) {
         assert.deepEqual(a._readProblems, [], a.fileId)
         assert.equal(a.id, a.fileId)
+        if (released.includes(a.id)) {
+            assert.deepEqual(publicationProblems(a), [], a.id)
+            continue
+        }
         assert.ok(['draft', 'pending-review'].includes(a.status), `${a.fileId} is ${a.status}`)
         assert.equal(isPublished(a), false, a.fileId)
         assert.ok(a.sources.every((s) => s.verified === false), `${a.fileId}: sources are verified by a person, not by the draft`)
     }
-    assert.deepEqual(visibleArticles(all), [], 'nothing is visible without preview')
+    assert.deepEqual(visibleArticles(all).map((a) => a.id), released)
     const starFruit = all.find((article) => article.id === 'star-fruit-and-kidney-disease')
     assert.deepEqual(starFruit.relatedReminderIds, ['ckd-star-fruit'])
     assert.equal(articleForReminder(all, { id: 'ckd-star-fruit', learnArticleId: starFruit.id }), null)
@@ -100,20 +108,21 @@ const PACK = {
     'living-with-care-plan': ['RP10', 'EDU-CARE-001', 'EDU-CARE-002'],
 }
 
-test('internal preview: the 18 pack articles, three per topic in order, only in a preview build (D-145, D-158)', () => {
+test('internal preview: the 18 pack articles, three per topic in order, including published articles (D-145, D-158)', () => {
     const all = bundled()
     const visible = visibleArticles(all, { preview: true })
     assert.deepEqual(topicGroups(visible).map((g) => g.articles.map((a) => a.ref)), Object.values(PACK))
     for (const a of visible) {
         assert.deepEqual(contentProblems(a), [], a.id)
-        assert.equal(a.status, 'pending-review', a.id)
-        assert.ok(isPreviewable(a), a.id)
+        const published = released.includes(a.id)
+        assert.equal(a.status, published ? 'published' : 'pending-review', a.id)
+        assert.equal(isPreviewable(a), !published, a.id)
         assert.deepEqual(a.blocks.filter((b) => b.type === 'h2').map((b) => b.text), ['Quick Answer', 'Understand More'], `${a.id}: the pack's two sections`)
         // the card preview is the start of the quick answer
         assert.ok(a.blocks[1].inlines[0].value.startsWith(a.summary), `${a.id}: summary is the quick answer's first sentence`)
         // every article shows either the serving cards or two small drawings with a sentence
         assert.ok(a.cards?.length || (a.sketch?.length === 2 && a.sketchCaption), `${a.id}: illustration`)
-        assert.ok(a.sources.length >= 1 && a.sources.every((s) => s.verified === false))
+        assert.ok(a.sources.length >= 1 && a.sources.every((s) => s.verified === published))
     }
     // the older outlines stay unpublished drafts
     assert.deepEqual(all.filter((a) => !a.ref).map((a) => a.status).filter((s) => s !== 'draft'), [])

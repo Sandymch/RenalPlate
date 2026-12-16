@@ -5,9 +5,9 @@ title: Why does protein matter when I have CKD?
 summary: Your body uses protein to maintain and repair tissues, including muscles.
 topic: understanding-nutrients
 order: 1
-status: pending-review
-preview: true
-updated: 2026-12-14
+status: published
+preview: false
+updated: 2026-12-16
 sketch:
   - egg
   - plan
@@ -22,17 +22,7 @@ sources:
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=127&pid=14504
     published: 2021-10-14
     updated: 2026-10-05
-    verified: false
-  - organisation: Taiwan Society of Nephrology
-    code: TW08
-    title: 臺灣慢性腎臟病臨床指引專書_2025更新版_v1203
-    language: zh-Hant
-    titleEn: Taiwan Chronic Kidney Disease Clinical Practice Guideline, 2025 update
-    kind: Clinical guideline for health professionals (PDF)
-    url: https://www.tsn.org.tw/archive/20251203/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b/4b7b9dd5-ba8d-405f-bea8-cf6868ba054b.pdf
-    version: "2025 update, v1203"
-    published: null
-    verified: false
+    verified: true
   - organisation: Taipei Veterans General Hospital, Nursing Department
     code: TW10
     title: 腎臟病日常生活保健
@@ -41,20 +31,21 @@ sources:
     kind: Hospital patient education
     url: https://ihealth.vghtpe.gov.tw/media/1059
     published: null
-    verified: false
+    updated: 2026-10-06
+    verified: true
   - organisation: RenalPlate project team
     code: PC01
     title: PC-EDU-001 · RenalPlate — Product Vision, Target Users & UX Context
     internal: true
     published: null
-    verified: false
+    verified: true
 review:
   editorial:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
   clinical:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
     designation: null
     disclose: false
 relatedReminderIds: []

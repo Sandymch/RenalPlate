@@ -5,9 +5,9 @@ title: How can I tell whether diet advice applies to me?
 summary: Check who the advice was written for and which treatment or test results it assumes.
 topic: living-with-care-plan
 order: 3
-status: pending-review
-preview: true
-updated: 2026-12-02
+status: published
+preview: false
+updated: 2026-12-16
 sketch:
   - pack
   - question
@@ -19,14 +19,14 @@ sources:
     url: https://www.kidney.org/kidney-topics/creating-kidney-friendly-plate
     section: “About a kidney friendly plate” and “Changes to my diet”
     published: null
-    verified: false
+    verified: true
 review:
   editorial:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
   clinical:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
     designation: null
     disclose: false
 relatedReminderIds: []

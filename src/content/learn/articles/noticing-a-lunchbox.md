@@ -5,9 +5,9 @@ title: What can I notice in a Taiwanese lunchbox?
 summary: Start with the parts you can recognise.
 topic: everyday-food-decisions
 order: 2
-status: pending-review
-preview: true
-updated: 2026-12-13
+status: published
+preview: false
+updated: 2026-12-16
 sketch:
   - bento
   - note
@@ -20,20 +20,20 @@ sources:
     url: https://www.ckd-tsn.org.tw/topic.php?sn=2
     section: salt, soy sauce and soup examples
     published: null
-    verified: false
+    verified: true
   - organisation: RenalPlate project team
     title: PC-EDU-001 · RenalPlate — Product Vision, Target Users & UX Context
     internal: true
     section: Food Log
     published: null
-    verified: false
+    verified: true
 review:
   editorial:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
   clinical:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
     designation: null
     disclose: false
 relatedReminderIds: []

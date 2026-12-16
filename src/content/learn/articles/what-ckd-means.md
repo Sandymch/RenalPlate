@@ -5,9 +5,9 @@ title: What does CKD mean for me?
 summary: CKD stands for chronic kidney disease.
 topic: getting-to-know-ckd
 order: 1
-status: pending-review
-preview: true
-updated: 2026-12-10
+status: published
+preview: false
+updated: 2026-12-16
 sketch:
   - kidney
   - report
@@ -19,10 +19,10 @@ sources:
     language: zh-Hant
     titleEn: Chronic Kidney Disease Health Management Handbook
     kind: Patient handbook (PDF)
-    url: https://health99.hpa.gov.tw/media/public/pdf/21687.pdf
+    url: https://www.tsn.org.tw/archive/20210906/9f72cc0a-57e8-4158-8311-4ec202f31d92/9f72cc0a-57e8-4158-8311-4ec202f31d92.pdf
     version: "2018-01, 2nd ed."
     published: null
-    verified: false
+    verified: true
   - organisation: Health Promotion Administration
     code: TW03
     title: "3成三高患者腎功能亮紅燈 掌握8招「腎」健康"
@@ -32,21 +32,21 @@ sources:
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=4878&pid=18931
     published: 2025-03-07
     updated: 2025-03-07
-    verified: false
+    verified: true
   - organisation: KDIGO
     code: INT01
     title: Executive summary of the KDIGO 2024 Clinical Practice Guideline for the Evaluation and Management of Chronic Kidney Disease
     url: https://kdigo.org/wp-content/uploads/2017/02/KDIGO-2024-CKD-Guideline-Executive-Summary.pdf
     version: "2024"
     published: null
-    verified: false
+    verified: true
 review:
   editorial:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
   clinical:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
     designation: null
     disclose: false
 relatedReminderIds: []
