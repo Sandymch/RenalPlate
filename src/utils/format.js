@@ -34,28 +34,6 @@ export function proteinText(protein) {
     return null
 }
 
-export const SOURCE_LABELS = Object.freeze({
-    calculated: 'Calculated reference',
-    care_team: 'Care team',
-    custom: 'User-defined',
-    legacy: 'Earlier goal',
-})
-
-/** Label for one nutrient of a saved plan, e.g. "Care team" or "Not provided by care team". */
-export function nutrientStatusText(plan, nutrient) {
-    const value = plan?.[nutrient]
-    if (!value) return null
-    if (value.kind === 'pending') return 'Pending confirmation'
-    if (value.kind === 'none') {
-        if (plan.sourceType === 'care_team') return 'Not provided by care team'
-        // G1, G2: the calculated reference sets no protein target (D-129)
-        if (plan.sourceType === 'calculated' && nutrient === 'protein') return 'Calculated reference'
-        return 'Not available'
-    }
-    const source = plan.nutrientSources?.[nutrient]
-    return SOURCE_LABELS[source] ?? SOURCE_LABELS[plan.sourceType] ?? null
-}
-
 /** A calendar date ('YYYY-MM-DD'), e.g. "Nov 19, 2026". For timestamps use formatTimestampDate. */
 export function formatDate(isoDate) {
     if (!isoDate) return null

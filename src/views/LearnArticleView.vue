@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import ArticleContent from '../components/learn/ArticleContent.vue'
-import { findArticle } from '../services/learn/index.js'
+import { findArticle, findTopic } from '../services/learn/index.js'
 
 /**
  * One Learn article on its own page (DH-SPEC-002 §5.3). An id that isn't published (draft,
@@ -11,11 +11,19 @@ import { findArticle } from '../services/learn/index.js'
  */
 const route = useRoute()
 const article = computed(() => findArticle(String(route.params.id)))
+// a clear way back to the topic and to the Hub (D-158)
+const topic = computed(() => (article.value ? findTopic(article.value.topic) : null))
 </script>
 
 <template>
     <ScreenLayout>
-        <RouterLink class="back-link" to="/learning">
+        <nav v-if="topic" class="crumbs" aria-label="Breadcrumb">
+            <ol>
+                <li><RouterLink to="/learning">Learning</RouterLink></li>
+                <li><RouterLink :to="`/learning/topics/${topic.key}`">{{ topic.label }}</RouterLink></li>
+            </ol>
+        </nav>
+        <RouterLink v-else class="back-link" to="/learning">
             <i class="pi pi-arrow-left" aria-hidden="true"></i>
             Back to Learning
         </RouterLink>
@@ -33,6 +41,27 @@ const article = computed(() => findArticle(String(route.params.id)))
 </template>
 
 <style scoped>
+.crumbs ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    list-style: none;
+    font-weight: 650;
+}
+
+.crumbs li + li::before {
+    content: '/';
+    margin-right: 0.5rem;
+    color: var(--rp-muted);
+    font-weight: 400;
+}
+
+.crumbs a {
+    color: var(--rp-lavender-strong);
+}
+
 .back-link {
     display: inline-flex;
     align-items: center;
