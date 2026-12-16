@@ -19,7 +19,7 @@ export const ONBOARDING_KEY = 'renalplate:onboarding:v1'
 export const ACCOUNT_SESSION_KEY = 'renalplate:account-session:v1' // email only, http mode (D-123)
 export const DEMO_STORE_KEY = 'renalplate:demo:mock-api:v2'
 export const DEMO_HEALTH_CONTEXT_KEY = 'renalplate:demo:health-context:v1'
-// Explore Food saved items, kept in this browser in every mode until the teammate's contract exists (D-135)
+// Explore Food saved items, local and Demo lists remain separate from account bookmarks (D-135)
 export const SAVED_FOODS_KEY = 'renalplate:explore-saved:v1'
 export const DEMO_SAVED_FOODS_KEY = 'renalplate:demo:explore-saved:v1'
 

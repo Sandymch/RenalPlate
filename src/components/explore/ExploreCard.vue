@@ -13,6 +13,8 @@ const props = defineProps({
     item: { type: Object, required: true },
     query: { type: Object, default: () => ({}) },
     saved: { type: Boolean, default: false },
+    saveDisabled: Boolean,
+    saving: Boolean,
 })
 defineEmits(['toggle-save'])
 const titleId = computed(() => `explore-card-${props.item.id}`)
@@ -48,9 +50,9 @@ const allergens = computed(() => allergenText(allergenDeclaration(props.item)))
             </RouterLink>
             <!-- one accessible name; the state is aria-pressed (REC-C) -->
             <button type="button" :class="['secondary', 'save-toggle', { 'is-saved': saved }]" :aria-label="`Save ${item.title}`"
-                :aria-pressed="saved ? 'true' : 'false'" @click="$emit('toggle-save')">
+                :disabled="saveDisabled" :aria-busy="saving" :aria-pressed="saved ? 'true' : 'false'" @click="$emit('toggle-save')">
                 <i :class="['pi', saved ? 'pi-bookmark-fill' : 'pi-bookmark']" aria-hidden="true"></i>
-                {{ saved ? 'Saved' : 'Save' }}
+                {{ saving ? (saved ? 'Removing…' : 'Saving…') : saved ? 'Saved' : 'Save' }}
             </button>
         </div>
     </article>

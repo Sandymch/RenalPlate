@@ -8,13 +8,13 @@
  * listed (services/explore). Filters live in the address (?type, q, cat, pmin, pmax, emin, emax)
  * so Back from a food keeps them.
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ScreenLayout from '../components/ScreenLayout/ScreenLayout.vue'
 import ModuleTabs from '../components/ui/ModuleTabs.vue'
 import ExploreCard from '../components/explore/ExploreCard.vue'
 import { exploreItems, findExploreItem } from '../services/explore/index.js'
-import { savedEntries, isSaved, toggleSaved } from '../services/explore/saved.js'
+import { useSaved } from '../services/explore/saved.js'
 import { isSample } from '../services/explore/catalog.js'
 import { TYPE_FILTERS, filterItems, parseRange, availableCategories } from '../utils/exploreFilters.js'
 import { plural } from '../utils/format.js'
@@ -65,14 +65,8 @@ function showAll() {
     f.type = 'all'
 }
 
-const feedback = ref('')
-const feedbackError = ref(false)
-function onToggle(id) {
-    const { ok, message } = toggleSaved(id)
-    feedback.value = message
-    feedbackError.value = !ok
-}
-const removeUnavailable = (id) => onToggle(id)
+const { savedEntries, isSaved, toggleSaved, ready, busy, phase, feedback, feedbackError, start } = useSaved()
+
 </script>
 
 <template>
@@ -83,7 +77,7 @@ const removeUnavailable = (id) => onToggle(id)
         </header>
 
         <!-- nothing published (and no samples in this build) -->
-        <section v-if="!exploreItems.length" class="empty glass" aria-labelledby="explore-preparing">
+        <section v-if="!exploreItems.length && ready && !savedEntries.length" class="empty glass" aria-labelledby="explore-preparing">
             <span class="icon-tile" aria-hidden="true"><i class="pi pi-compass"></i></span>
             <h2 id="explore-preparing">Food ideas are being prepared</h2>
             <p>We're preparing recipes and snack information with verified ingredients, nutrition details and sources.</p>
@@ -153,22 +147,25 @@ const removeUnavailable = (id) => onToggle(id)
 
                 <section class="results" aria-labelledby="explore-results-title">
                     <h2 id="explore-results-title" :class="inSaved ? 'results__title' : 'sr-only'">{{ inSaved ? 'Saved foods' : 'Results' }}</h2>
-                    <p class="results__count" role="status">{{ plural(results.length, 'food') }}</p>
-                    <p :class="['results__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}</p>
+                    <p v-if="!inSaved || ready" class="results__count" role="status">{{ plural(results.length, 'food') }}</p>
+                    <p :class="['results__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}
+                        <button v-if="phase === 'failed' || phase === 'offline'" type="button" class="link-button" @click="start">Retry</button>
+                    </p>
                     <ul v-if="results.length" class="results__list">
                         <li v-for="item in results" :key="item.id">
-                            <ExploreCard :item="item" :query="query" :saved="isSaved(item.id)" @toggle-save="onToggle(item.id)" />
+                            <ExploreCard :item="item" :query="query" :saved="isSaved(item.id)"
+                                :save-disabled="!ready || busy(item.id)" :saving="busy(item.id)" @toggle-save="toggleSaved(item.id)" />
                         </li>
                     </ul>
                     <!-- nothing saved yet (§11.3) -->
-                    <div v-else-if="inSaved && !savedEntries.length" class="no-match glass">
+                    <div v-else-if="inSaved && ready && !savedEntries.length" class="no-match glass">
                         <h3>No saved foods yet.</h3>
                         <p>Save recipes or snacks you'd like to revisit.</p>
                         <div class="no-match__actions">
                             <button type="button" class="primary" @click="showAll">Explore foods</button>
                         </div>
                     </div>
-                    <div v-else-if="!(inSaved && !savedItems.length && !filtersActive)" class="no-match glass">
+                    <div v-else-if="(!inSaved || ready) && !(inSaved && !savedItems.length && !filtersActive)" class="no-match glass">
                         <h3>No matching foods</h3>
                         <p>Try adjusting your filters or search terms.</p>
                         <div class="no-match__actions">
@@ -182,7 +179,7 @@ const removeUnavailable = (id) => onToggle(id)
                             <article class="gone glass">
                                 <h3>Saved food not available</h3>
                                 <p>It may have been removed or is waiting for its information to be checked again.</p>
-                                <button type="button" class="secondary" @click="removeUnavailable(e.itemId)">Remove from saved</button>
+                                <button type="button" class="secondary" :disabled="!ready || busy(e.itemId)" @click="toggleSaved(e.itemId, true)">Remove from saved</button>
                             </article>
                         </li>
                     </ul>

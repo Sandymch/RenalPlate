@@ -128,6 +128,18 @@ async function initializeFoodRecordApi() {
 export const foodRecordApi = await initializeFoodRecordApi()
 export const foodRecords = foodRecordApi ?? mockApi
 
+async function initializeExploreSavedApi() {
+    const mode = import.meta.env.VITE_EXPLORE_SAVED_MODE ?? 'local'
+    if (dataMode === 'demo' || mode === 'local') return null
+    if (mode !== 'firestore' || !auth.available) {
+        throw new Error('Firestore Explore saves require VITE_AUTH_MODE=firebase.')
+    }
+    const { createFirestoreExploreSavedApi } = await import('./firestoreExploreSavedApi.js')
+    return createFirestoreExploreSavedApi({ auth })
+}
+
+export const exploreSavedApi = await initializeExploreSavedApi()
+
 async function initializeDietaryNeedsApi() {
     const mode = import.meta.env.VITE_DIETARY_NEEDS_MODE ?? 'mock'
     if (dataMode === 'demo' || mode === 'mock') return null

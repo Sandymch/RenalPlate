@@ -66,6 +66,31 @@ npm run dev
 npm run build
 ```
 
+### Explore saved items
+
+Each Firebase account has five slots in `users/{uid}/settings/savedExploreItems`.
+The document contains newest-first unique `itemIds` and a server `updatedAt`.
+A transaction adds or removes one ID. Rules enforce the limit, ownership and
+single-item changes. Unavailable items still use a slot until removed.
+Only IDs are saved, including sample IDs when the catalog offers them.
+
+For local cloud testing set `VITE_AUTH_MODE=firebase`, `VITE_FIREBASE_EMULATORS=local`
+and `VITE_EXPLORE_SAVED_MODE=firestore`. Run the following from the repository root.
+
+```sh
+firebase emulators:exec --only firestore --config firebase.emulator.json --project demo-renalplate "node --test tests/firestore-explore-saved.rules.test.js"
+```
+
+The release defaults to Firestore. Demo and local mode keep separate browser
+lists. No existing favorites are uploaded or trimmed. If more than five were
+saved locally, remove items until fewer than five remain before adding another.
+
+Before enabling the release, compare the live Rules with the previous revision
+and deploy `firebase deploy --only firestore:rules --project renalplate-ff553`.
+Verify the Rules before deploying Hosting. To roll back, restore the previous
+Hosting version first, then restore the previous Rules if required. Keep the
+saved documents. Older clients show the browser's previous local list.
+
 ### Publish the frontend to Firebase Hosting
 
 Use a Firebase CLI account that can deploy Hosting in `renalplate-ff553`.

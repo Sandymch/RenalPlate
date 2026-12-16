@@ -30,6 +30,7 @@ const defaults = {
     VITE_PROFILE_MODE: 'firestore',
     VITE_GOAL_PLAN_MODE: 'firestore',
     VITE_FOOD_RECORD_MODE: 'firestore',
+    VITE_EXPLORE_SAVED_MODE: 'firestore',
     VITE_DIETARY_NEEDS_MODE: 'firestore',
     VITE_RECOGNITION_MODE: 'live',
     VITE_RECOGNITION_TIMEOUT_MS: '960000',

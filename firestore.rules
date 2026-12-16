@@ -263,6 +263,36 @@ service cloud.firestore {
         && d.items is list && validFoodItems(d.items);
     }
 
+    function savedItemId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+
+    function validSavedItems(data) {
+      let ids = data.itemIds;
+      return data.keys().hasOnly(['itemIds', 'updatedAt'])
+        && data.updatedAt == request.time
+        && ids is list && ids.size() <= 5 && ids.toSet().size() == ids.size()
+        && (ids.size() < 1 || savedItemId(ids[0]))
+        && (ids.size() < 2 || savedItemId(ids[1]))
+        && (ids.size() < 3 || savedItemId(ids[2]))
+        && (ids.size() < 4 || savedItemId(ids[3]))
+        && (ids.size() < 5 || savedItemId(ids[4]));
+    }
+
+    // A write adds one new first item or removes one existing item, never replaces the list.
+    function savedItemsChanged(before, after) {
+      return (after.size() == before.size() + 1 && after == [after[0]].concat(before))
+        || (after.size() + 1 == before.size() && before.removeAll(before.removeAll(after)) == after);
+    }
+
+    match /users/{uid}/settings/savedExploreItems {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && validSavedItems(request.resource.data)
+        && request.resource.data.itemIds.size() == 1;
+      allow update: if isOwner(uid) && validSavedItems(request.resource.data)
+        && savedItemsChanged(resource.data.itemIds, request.resource.data.itemIds);
+    }
+
     match /users/{uid}/foodRecords/{recordId} {
       allow get, list, delete: if isOwner(uid);
       allow create: if isOwner(uid) && foodId(recordId)

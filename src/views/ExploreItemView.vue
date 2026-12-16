@@ -20,7 +20,7 @@ import { EXPLORE_CATEGORIES, HEALTH_TOPICS, isSample, visibleHealthConsideration
 import { nutrientRows } from '../utils/nutritionInsights.js'
 import { typeLabel } from '../utils/exploreFilters.js'
 import { formatDate, formatGrams, formatKcal } from '../utils/format.js'
-import { isSaved, toggleSaved } from '../services/explore/saved.js'
+import { useSaved } from '../services/explore/saved.js'
 
 const route = useRoute()
 const item = computed(() => findExploreItem(String(route.params.id ?? '')))
@@ -69,13 +69,7 @@ const status = computed(() => {
 })
 
 const saved = computed(() => Boolean(item.value) && isSaved(item.value.id))
-const feedback = ref('')
-const feedbackError = ref(false)
-function onToggle() {
-    const { ok, message } = toggleSaved(item.value.id)
-    feedback.value = message
-    feedbackError.value = !ok
-}
+const { isSaved, toggleSaved, ready, busy, phase, feedback, feedbackError, start } = useSaved()
 
 const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolean).join(' ')
 </script>
@@ -140,12 +134,14 @@ const ingredientText = (ing) => [ing.quantity, ing.unit, ing.name].filter(Boolea
                         Add to Food Log
                     </RouterLink>
                     <button type="button" :class="['secondary', 'save-toggle', { 'is-saved': saved }]" aria-label="Save for later"
-                        :aria-pressed="saved ? 'true' : 'false'" @click="onToggle">
+                        :aria-pressed="saved ? 'true' : 'false'" :disabled="!ready || busy(item.id)" :aria-busy="busy(item.id)" @click="toggleSaved(item.id)">
                         <i :class="['pi', saved ? 'pi-bookmark-fill' : 'pi-bookmark']" aria-hidden="true"></i>
-                        {{ saved ? 'Saved for later' : 'Save for later' }}
+                        {{ busy(item.id) ? (saved ? 'Removing…' : 'Saving…') : saved ? 'Saved for later' : 'Save for later' }}
                     </button>
                 </div>
-                <p :class="['actions__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}</p>
+                <p :class="['actions__feedback', { 'is-error': feedbackError }]" aria-live="polite">{{ feedback }}
+                    <button v-if="phase === 'failed' || phase === 'offline'" type="button" class="link-button" @click="start">Retry</button>
+                </p>
                 <p class="actions__note">Saving doesn't add anything to your Food Log.</p>
             </section>
 
