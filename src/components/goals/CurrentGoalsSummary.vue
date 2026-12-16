@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { energyText, proteinText, formatExchanges, nutrientStatusText, formatDate, formatDateTime } from '../../utils/format.js'
+import { GOAL_SOURCE_TITLES, nutrientStatusText } from '../../utils/goalDisplay.js'
+import { energyText, proteinText, formatExchanges, formatDate, formatDateTime } from '../../utils/format.js'
 
 const props = defineProps({
     plan: { type: Object, default: null }, // GoalPlan v2 or null
@@ -20,7 +21,7 @@ const note = computed(() => {
     const plan = props.plan
     if (!plan) return 'Set your goals to see your daily targets here.'
     if (plan.sourceType === 'care_team' && plan.sourceRef?.recommendedOn) {
-        return `Care team recommendation from ${formatDate(plan.sourceRef.recommendedOn)}`
+        return `${GOAL_SOURCE_TITLES.care_team} from ${formatDate(plan.sourceRef.recommendedOn)}`
     }
     return `Set on ${formatDateTime(plan.effectiveAt)}`
 })

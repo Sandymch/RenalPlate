@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { recentFoods } from '../src/services/foodHistory.js'
-import { goalSourceInfo, goalNutrientText } from '../src/utils/goalDisplay.js'
+import { nutrientStatusText, goalSourceInfo, goalNutrientText } from '../src/utils/goalDisplay.js'
 
 // Fictional sample foods only.
 const item = (id, name) => ({ id, name, quantity: 1, unit: 'bowl', energyKcal: 100, proteinG: 5 })
@@ -30,15 +30,24 @@ test('recentFoods: same names are kept apart; ties are stable; empty input', () 
 test('goalSourceInfo: same rules as the Food Log goal card', () => {
     assert.equal(goalSourceInfo(null), null)
     const care = goalSourceInfo({ sourceType: 'care_team', sourceRef: { recommendedOn: '2026-11-12' }, effectiveAt: '2026-11-13T01:00:00.000Z' })
-    assert.equal(care.title, 'Care team recommendation')
+    assert.equal(care.title, 'Care Team Recommendation')
     assert.deepEqual(care.dates.map((d) => d.label), ['Recommended on', 'Active since'])
     const calc = goalSourceInfo({ sourceType: 'calculated', effectiveAt: '2026-11-13T01:00:00.000Z' })
     // a goal saved before spec v1 keeps its workbook label; it is never recalculated (DH-SPEC-001 §7.4)
+    assert.equal(calc.title, 'Calculated Reference')
     assert.equal(calc.note, 'Reference only, set with the earlier workbook method.')
     const v1 = goalSourceInfo({ sourceType: 'calculated', calculation: { formulaVersion: 'renalplate-reference-v1.2' }, effectiveAt: '2026-11-13T01:00:00.000Z' })
     assert.equal(v1.note, 'Reference only. Check it with your care team.')
     assert.deepEqual(calc.dates.map((d) => d.label), ['Active since'])
-    assert.equal(goalSourceInfo({ sourceType: 'custom' }).title, 'Your own goal')
+    assert.equal(goalSourceInfo({ sourceType: 'custom' }).title, 'Your Own Goal')
+})
+
+test('nutrient labels use the same goal titles, including mixed legacy sources', () => {
+    const plan = { sourceType: 'legacy', nutrientSources: { energy: 'custom', protein: 'care_team' },
+        energy: { kind: 'value' }, protein: { kind: 'value' } }
+    assert.equal(nutrientStatusText(plan, 'energy'), 'Your Own Goal')
+    assert.equal(nutrientStatusText(plan, 'protein'), 'Care Team Recommendation')
+    assert.equal(nutrientStatusText({ sourceType: 'calculated', protein: { kind: 'none' } }, 'protein'), 'Calculated Reference')
 })
 
 test('goalNutrientText: values, ranges, and a reason instead of an invented number', () => {

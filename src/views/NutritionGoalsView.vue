@@ -21,14 +21,13 @@ import { api, goals, goalApi, auth, profileApi, ApiError, storage, dataMode, dat
 import { FORMULA_VERSION } from '../config/calcSpecV1.js'
 import { assessReference } from '../services/referenceAssessment.js'
 import { describeAssessment, STATE_COPY } from '../utils/referenceDisplay.js'
-import { goalNutrientText, isSpecV1Plan } from '../utils/goalDisplay.js'
+import { GOAL_SOURCE_TITLES, nutrientStatusText, goalNutrientText, isSpecV1Plan } from '../utils/goalDisplay.js'
 import { createUuid } from '../utils/id.js'
 import ReferenceState from '../components/goals/ReferenceState.vue'
 import { readGoalReview, submitGoalReview } from '../utils/goalReview.js'
 import { browserTimeZone, localToday, todayInTimeZone } from '../utils/dates.js'
 import {
     energyText, proteinText, formatKcal, formatGrams, formatKg, formatExchanges, formatDate, formatDateTime, formatTimestampDate,
-    nutrientStatusText, SOURCE_LABELS,
 } from '../utils/format.js'
 
 const today = () => localToday() // local calendar day, not the UTC day (D-073)
@@ -543,7 +542,7 @@ function saveCustomGoal() {
         const options = goalApi ? { ...sourceEdit, timeZone: browserTimeZone() } : undefined
         const result = await goals.putCustomGoal(draft.value, options)
         if (!scope || scope.isCurrent()) customGoal.value = result.data
-    }, 'Your own goal saved. Review it below to make it your current goal.')
+    }, `${GOAL_SOURCE_TITLES.custom} saved. Review it below to make it your current goal.`)
 }
 
 // ---- Set current goal: choose, preview, confirm (D-022, D-041, D-050) ----
@@ -587,7 +586,7 @@ const goalOptions = computed(() => {
     return [
         {
             value: 'calculated',
-            title: 'Calculated reference',
+            title: GOAL_SOURCE_TITLES.calculated,
             energy: calculatedUsable ? energyText(referenceEnergy.value) : null,
             protein: calculatedUsable ? proteinText(referenceProtein.value) : null,
             proteinNote: calculatedUsable && !referenceProtein.value ? 'Not set by this tool' : null, // G1, G2 (D-129)
@@ -601,7 +600,7 @@ const goalOptions = computed(() => {
         },
         {
             value: 'care_team',
-            title: 'Care team recommendation',
+            title: GOAL_SOURCE_TITLES.care_team,
             energy: care?.energyKcal != null ? formatKcal(care.energyKcal) : null,
             protein: care?.proteinG != null ? formatGrams(care.proteinG) : null,
             proteinNote: care && care.proteinG == null ? 'Not provided by care team' : null,
@@ -618,10 +617,10 @@ const goalOptions = computed(() => {
         {
             value: 'custom',
             sourceVersion: custom ? (goalApi ? custom.version : custom.version ?? 1) : null,
-            title: 'Your own goal',
+            title: GOAL_SOURCE_TITLES.custom,
             energy: custom ? formatKcal(custom.energyKcal) : null,
             protein: custom ? formatGrams(custom.proteinG) : null,
-            meta: custom ? `User-defined · saved ${formatTimestampDate(custom.updatedAt)}` : '',
+            meta: custom ? `Saved ${formatTimestampDate(custom.updatedAt)}` : '',
             disabledReason: custom ? '' : 'Add your own goal first.',
             isCurrent: Boolean(custom && active?.sourceType === 'custom' &&
                 (goalApi ? active.sourceVersion === custom.version :
@@ -1047,9 +1046,7 @@ function historyLine(plan, nutrient) {
                 <div v-if="isLegacyCurrent" class="info-bar legacy-notice">
                     <i class="pi pi-info-circle" aria-hidden="true"></i>
                     <span>
-                        Your current goal was set with the previous method. You can keep it, or choose a calculated
-                        reference,
-                        a care team recommendation or your own goal.
+                        Your current goal was set with the previous method. You can keep it, or choose {{ GOAL_SOURCE_TITLES.calculated }}, {{ GOAL_SOURCE_TITLES.care_team }} or {{ GOAL_SOURCE_TITLES.custom }}.
                     </span>
                     <button class="secondary" type="button" @click="goToSetGoal">Review options</button>
                 </div>
@@ -1107,7 +1104,7 @@ function historyLine(plan, nutrient) {
                     <p v-if="!selectedMethod" class="inset-note">Select a source to see its details and use it as your
                         goal.</p>
                     <template v-else-if="selectedMethod === 'calculated'">
-                        <GlassCard icon="pi-calculator" title="Calculated reference"
+                        <GlassCard icon="pi-calculator" :title="GOAL_SOURCE_TITLES.calculated"
                             subtitle="Estimated from your health details. Reference only.">
                             <section v-if="referenceConflict" class="reference-conflict"
                                 aria-labelledby="reference-conflict-title">
@@ -1170,11 +1167,11 @@ function historyLine(plan, nutrient) {
                         <ReferencePreview v-if="showReferencePreview" @go="goTo" />
                     </template>
                     <template v-else-if="selectedMethod === 'care_team'">
-                        <GlassCard icon="pi-users" title="Care team recommendation"
+                        <GlassCard icon="pi-users" :title="GOAL_SOURCE_TITLES.care_team"
                             subtitle="Dated targets or notes from your care team, newest first.">
                             <template #actions>
                                 <button v-if="!editing.startsWith('care')" id="care-add-button" class="secondary"
-                                    type="button" aria-label="Add care team recommendation" @click="editCareTeam(null)">
+                                    type="button" :aria-label="`Add ${GOAL_SOURCE_TITLES.care_team}`" @click="editCareTeam(null)">
                                     <i class="pi pi-plus" aria-hidden="true"></i>
                                     Add
                                 </button>
@@ -1289,11 +1286,11 @@ function historyLine(plan, nutrient) {
                         </GlassCard>
                     </template>
                     <template v-else-if="selectedMethod === 'custom'">
-                        <GlassCard icon="pi-sliders-h" title="Your own goal"
+                        <GlassCard icon="pi-sliders-h" :title="GOAL_SOURCE_TITLES.custom"
                             subtitle="Targets you set yourself. Both energy and protein are needed.">
                             <template #actions>
                                 <button v-if="editing !== 'custom'" class="secondary" type="button"
-                                    :aria-label="customGoal ? 'Edit your own goal' : 'Add your own goal'"
+                                    :aria-label="`${customGoal ? 'Edit' : 'Add'} ${GOAL_SOURCE_TITLES.custom}`"
                                     @click="editCustomGoal">
                                     <i :class="['pi', customGoal ? 'pi-pencil' : 'pi-plus']" aria-hidden="true"></i>
                                     {{ customGoal ? 'Edit' : 'Add' }}
@@ -1301,8 +1298,7 @@ function historyLine(plan, nutrient) {
                             </template>
 
                             <form v-if="editing === 'custom'" novalidate @submit.prevent="saveCustomGoal">
-                                <p class="form-hint">If your care team gave you these numbers, add them under Care team
-                                    recommendation instead, so
+                                <p class="form-hint">If your care team gave you these numbers, add them under {{ GOAL_SOURCE_TITLES.care_team }} instead, so
                                     the date is kept.</p>
                                 <div class="fields fields--two">
                                     <div class="field">
@@ -1340,7 +1336,7 @@ function historyLine(plan, nutrient) {
                                 </div>
                                 <div class="form-actions">
                                     <button class="primary" :disabled="saving === 'custom'">{{ saving === 'custom' ?
-                                        'Saving…' : 'Save own goal'
+                                        'Saving…' : `Save ${GOAL_SOURCE_TITLES.custom}`
                                         }}</button>
                                     <button class="secondary" type="button" :disabled="Boolean(goalApi && saving)" @click="cancelEdit">Cancel</button>
                                 </div>
@@ -1434,7 +1430,7 @@ function historyLine(plan, nutrient) {
                                         </tr>
                                         <tr>
                                             <th scope="row">Source</th>
-                                            <td>{{ previewCurrent ? SOURCE_LABELS[previewCurrent.sourceType] : 'None' }}</td>
+                                            <td>{{ previewCurrent ? GOAL_SOURCE_TITLES[previewCurrent.sourceType] : 'None' }}</td>
                                             <td><strong>{{ reviewedOption.title }}</strong><br><small>{{
                                                     reviewedOption.meta }}</small></td>
                                         </tr>
@@ -1530,7 +1526,7 @@ function historyLine(plan, nutrient) {
                                     <strong>{{ formatDateTime(plan.effectiveAt) }}</strong>
                                     <span v-if="plan.id === plans.activePlanId" class="pill">Current</span>
                                 </div>
-                                <p class="history-item__source">{{ SOURCE_LABELS[plan.sourceType] }}</p>
+                                <p class="history-item__source">{{ GOAL_SOURCE_TITLES[plan.sourceType] }}</p>
                                 <p class="tabular">{{ historyLine(plan, 'energy') }}</p>
                                 <p class="tabular">{{ historyLine(plan, 'protein') }}</p>
 
@@ -1540,7 +1536,7 @@ function historyLine(plan, nutrient) {
                                         formatDate(plan.sourceRef.recommendedOn)
                                         }}</p>
                                     <p v-if="isSpecV1Plan(plan)">
-                                        Calculated reference ({{ plan.calculation.formulaVersion }})<template
+                                        {{ GOAL_SOURCE_TITLES.calculated }} ({{ plan.calculation.formulaVersion }})<template
                                             v-if="plan.calculation.calculationWeight">
                                             · weight used {{ formatKg(plan.calculation.calculationWeight.valueKg) }} kg,
                                             current weight,
