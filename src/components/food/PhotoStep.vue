@@ -35,6 +35,7 @@ let cameraStream = null
 let cameraRequest = 0
 
 const THUMB_SIZE = 240
+const photoAccept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif'
 let disposed = false
 const pendingUrls = new Set()
 onMounted(() => globalThis.addEventListener?.('pagehide', closeCamera))
@@ -131,15 +132,9 @@ async function capturePhoto() {
     const request = cameraRequest
     cameraBusy.value = true
     try {
-        const canvas = document.createElement('canvas')
-        const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight))
-        canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
-        canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
-        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+        const file = await encodeJpeg(video, video.videoWidth, video.videoHeight, 'camera-photo.jpg')
         if (request !== cameraRequest) return
-        if (!blob) throw new Error('Could not create a camera image')
-        capturedFile = new File([blob], 'camera-photo.jpg', { type: blob.type })
+        capturedFile = file
         capturedUrl.value = URL.createObjectURL(capturedFile)
     } catch {
         if (request === cameraRequest) failCamera('The photo could not be captured. Try again or upload a photo.')
@@ -166,6 +161,17 @@ const loadImage = (url) => new Promise((resolve) => {
     img.src = url
 })
 
+async function encodeJpeg(source, width, height, name) {
+    const canvas = document.createElement('canvas')
+    const scale = Math.min(1, 1920 / Math.max(width, height))
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
+    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (blob?.type !== 'image/jpeg') throw new Error('JPEG conversion failed')
+    return new File([blob], name, { type: blob.type })
+}
+
 /** Small JPEG preview of the photo, or null if the browser cannot make one. */
 function makeThumbnail(img) {
     try {
@@ -180,13 +186,15 @@ function makeThumbnail(img) {
     }
 }
 
-function check(file) {
-    if (!FOOD_LIMITS.photoTypes.includes(file.type)) return `${file.name}: use a JPEG, PNG or WebP photo.`
-    if (file.size > FOOD_LIMITS.maxPhotoBytes) return `${file.name}: the photo is larger than 10 MiB.`
-    return ''
-}
-
-async function toPhoto(file) {
+async function toPhoto(file, { nativeCapture = false, normalize = false } = {}) {
+    const heif = /^image\/hei[cf](?:-sequence)?$/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
+    const convert = nativeCapture || heif || normalize
+    if (!nativeCapture && !heif && !FOOD_LIMITS.photoTypes.includes(file.type)) {
+        return { error: `${file.name}: use a JPEG, PNG or WebP photo.` }
+    }
+    if (file.size > FOOD_LIMITS.maxPhotoBytes) {
+        return { error: `${file.name}: the photo is larger than 10 MiB.` }
+    }
     const url = URL.createObjectURL(file)
     pendingUrls.add(url)
     const img = await loadImage(url)
@@ -194,7 +202,32 @@ async function toPhoto(file) {
     if (disposed) return null
     if (!img) {
         URL.revokeObjectURL(url)
-        return { error: `${file.name}: this photo could not be opened. Try another one.` }
+        if (convert) {
+            try {
+                const { heicTo, isHeic } = await import('heic-to/csp')
+                if (disposed) return null
+                if (await isHeic(file)) {
+                    const blob = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.9 })
+                    if (disposed) return null
+                    return await toPhoto(new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: blob.type }))
+                }
+            } catch {
+                // The picker can still offer a JPEG, PNG or WebP photo.
+            }
+        }
+        return { error: convert
+            ? `${file.name}: this browser could not open the photo. Upload a JPEG, PNG or WebP photo.`
+            : `${file.name}: this photo could not be opened. Try another one.` }
+    }
+    if (convert) {
+        try {
+            const jpeg = await encodeJpeg(img, img.naturalWidth, img.naturalHeight, file.name.replace(/\.[^.]+$/, '') + '.jpg')
+            return disposed ? null : await toPhoto(jpeg)
+        } catch {
+            return { error: `${file.name}: could not convert this photo to JPEG. Upload a JPEG, PNG or WebP photo.` }
+        } finally {
+            URL.revokeObjectURL(url)
+        }
     }
     if (props.live && img.naturalWidth * img.naturalHeight > 20_000_000) {
         URL.revokeObjectURL(url)
@@ -209,7 +242,7 @@ async function toPhoto(file) {
     }
 }
 
-async function addFiles(fileList) {
+async function addFiles(fileList, options) {
     const files = [...(fileList ?? [])]
     if (!files.length) return // the picker was cancelled: stay on this step
     const found = []
@@ -219,12 +252,7 @@ async function addFiles(fileList) {
             found.push(`You can add up to ${FOOD_LIMITS.maxPhotos} photos. ${file.name} was not added.`)
             continue
         }
-        const error = check(file)
-        if (error) {
-            found.push(error)
-            continue
-        }
-        const result = await toPhoto(file)
+        const result = await toPhoto(file, options)
         if (!result || disposed) {
             if (result?.photo) URL.revokeObjectURL(result.photo.url)
             return
@@ -243,7 +271,7 @@ async function addFiles(fileList) {
 }
 
 function onPicked(event) {
-    addFiles(event.target.files)
+    addFiles(event.target.files, { nativeCapture: event.target === takeInput.value, normalize: props.live })
     event.target.value = '' // the same file can be picked again
 }
 
@@ -265,12 +293,7 @@ async function onReplacePicked(event) {
     const index = photos.value.findIndex((p) => p.id === id)
     replacingId.value = null
     if (!file || index === -1) return
-    const error = check(file)
-    if (error) {
-        problems.value = [error]
-        return
-    }
-    const result = await toPhoto(file)
+    const result = await toPhoto(file, { normalize: props.live })
     if (!result || disposed) {
         if (result?.photo) URL.revokeObjectURL(result.photo.url)
         return
@@ -310,9 +333,9 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
             </button>
             <input ref="takeInput" class="sr-only" type="file" accept="image/*" capture="environment" tabindex="-1"
                 aria-hidden="true" data-testid="take-input" @change="onPicked">
-            <input ref="chooseInput" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple
+            <input ref="chooseInput" class="sr-only" type="file" :accept="photoAccept" multiple
                 tabindex="-1" aria-hidden="true" data-testid="choose-input" @change="onPicked">
-            <input ref="replaceInput" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp"
+            <input ref="replaceInput" class="sr-only" type="file" :accept="photoAccept"
                 tabindex="-1" aria-hidden="true" data-testid="replace-input" @change="onReplacePicked">
         </div>
         <section v-if="cameraOpen" class="camera-panel" aria-label="Food camera" @keydown.esc.stop="closeCamera">
@@ -332,7 +355,7 @@ const full = () => photos.value.length >= FOOD_LIMITS.maxPhotos
         </section>
         <p v-if="cameraError" class="camera-error" role="alert">{{ cameraError }}</p>
         <p class="photo-step__limits">
-            JPEG, PNG or WebP, up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MiB each.
+            JPEG, PNG, WebP, HEIF or HEIC. Up to {{ FOOD_LIMITS.maxPhotos }} photos, 10 MiB each.
             {{ props.live ? 'Photos are sent for analysis and are not saved with your meal.' : storageCopy.photos }}
             <span class="sr-only">{{ photos.length }} of {{ FOOD_LIMITS.maxPhotos }} added.</span>
         </p>

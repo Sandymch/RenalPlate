@@ -105,13 +105,24 @@ export default { props: ['groupLabel'], render() { return h('button', { onClick:
     }
 })
 
-test('Food Review renders availability failure and can save the meal without an allergy conclusion', async () => {
-    const key = '__foodReviewFixture'
+let reviewFixtureId = 0
+async function withFoodReview(getDietaryNeeds, check) {
+    const key = '__foodReviewFixture' + ++reviewFixtureId
     const route = reactive({ query: {} })
     const router = { push({ query }) { route.query = query } }
-    const dietaryNeeds = { async getDietaryNeeds() { throw new Error('offline') } }
-    const session = { isCurrent: () => true }
-    const auth = { account: { value: { uid: 'test-user' } }, captureSession: () => session, subscribeToSession: () => () => {} }
+    const dietaryNeeds = { getDietaryNeeds }
+    let epoch = 0
+    let listener
+    const auth = {
+        account: { value: { uid: 'test-user' } },
+        captureSession() { const version = epoch; return { isCurrent: () => version === epoch } },
+        subscribeToSession(fn) { listener = fn; fn(auth.account.value.uid); return () => { listener = null } },
+    }
+    const switchUser = (uid) => {
+        epoch++
+        auth.account.value = { uid }
+        listener(uid)
+    }
     const writes = []
     const foodRecords = {
         async listFoodRecords() { return { data: { items: [] } } },
@@ -124,12 +135,13 @@ test('Food Review renders availability failure and can save the meal without an 
     }
     const originalWindow = globalThis.window
     globalThis.window = { addEventListener() {}, removeEventListener() {} }
-    const reminders = moduleUrl('export const reminderRules = [], allowSampleRules = false;')
+    const reminders = moduleUrl('export const allowSampleRules = false; export async function loadReminderRules() { throw new Error("fixture unavailable") }')
     const recognition = moduleUrl('export const recognizer = {}, sampleScenario = null, SAMPLE_SCENARIOS = [], SAMPLE_SOURCE = null;')
     const editor = moduleUrl(`import { h } from ${JSON.stringify(import.meta.resolve('vue'))};
 export default { props: ['items'], render() { return h('button', {
     onClick: () => this.$emit('update:items', [{ ...this.items[0], name: 'Rice', quantity: '1', unit: 'bowl' }]),
 }, 'Enter test food'); } }`)
+    const personal = await componentUrl('../src/components/food/PersonalReminders.vue')
     const { default: Flow } = await import(await componentUrl('../src/components/food/FoodEntryFlow.vue', {
         'vue-router': bindings(key, ['useRoute', 'useRouter', 'onBeforeRouteLeave', 'onBeforeRouteUpdate']),
         '../../api/index.js': bindings(key, ['auth', 'dietaryNeeds', 'dietaryNeedsApi', 'foodRecords', 'goals', 'goalApi', 'foodRecordApi', 'ApiError']),
@@ -138,7 +150,9 @@ export default { props: ['items'], render() { return h('button', {
         '../../services/explore/index.js': moduleUrl('export const findExploreItem = () => null;'),
         '../ui/GlassCard.vue': glass,
         './FoodItemsEditor.vue': editor,
+        './PersonalReminders.vue': personal,
         './NutritionReview.vue': await componentUrl('../src/components/food/NutritionReview.vue', {
+            './PersonalReminders.vue': personal,
             // Learn articles are read with import.meta.glob, which only Vite provides
             '../../services/learn/index.js': moduleUrl('export const learnArticles = []; export const articleForReminder = () => null;'),
         }),
@@ -149,21 +163,69 @@ export default { props: ['items'], render() { return h('button', {
         await settle()
         await click(root, 'Continue to nutrition review')
         await settle()
-        const text = textOf(root)
-        assert.match(text, /Dietary needs could not be loaded right now/)
-        assert.match(text, /has not automatically checked/)
-        assert.match(text, /does not mean this food has been checked for safety/)
-        assert.doesNotMatch(text, /recorded no known food allergies|allergy status is not recorded/)
-        assert.equal(button(root, 'Confirm and save').props.disabled, false)
-        await click(root, 'Confirm and save')
-        assert.equal(writes.length, 1)
-        assert.equal(writes[0].items[0].name, 'Rice')
+        await check({ root, writes, switchUser })
     } finally {
         unmount()
         delete globalThis[key]
         if (originalWindow === undefined) delete globalThis.window
         else globalThis.window = originalWindow
     }
+}
+
+test('Food Review renders availability failure and can save the meal without an allergy conclusion', async () => {
+    await withFoodReview(async () => { throw new Error('offline') }, async ({ root, writes }) => {
+        const text = textOf(root)
+        assert.match(text, /Dietary needs could not be loaded right now/)
+        assert.match(text, /Food reminders are unavailable right now/)
+        assert.match(text, /Unable to check allergies and foods to avoid/)
+        const reminder = 'Please check the ingredients yourself. No reminder does not mean a food is free from your recorded allergens or suitable for you.'
+        assert.equal(text.split(reminder).length - 1, 1)
+        assert.doesNotMatch(text, /Not seeing a reminder|A missing reminder/)
+        assert.doesNotMatch(text, /recorded no known food allergies|allergy status is not recorded/)
+        assert.equal(button(root, 'Confirm and save').props.disabled, false)
+        await click(root, 'Confirm and save')
+        assert.equal(writes.length, 1)
+        assert.equal(writes[0].items[0].name, 'Rice')
+    })
+})
+
+test('switching sessions clears matches and ignores delayed reads, including a same-UID login', async () => {
+    let resolveLate
+    let delayNext = false
+    const read = async ({ expectedUid: uid }) => {
+        if (delayNext) {
+            delayNext = false
+            return new Promise((resolve) => { resolveLate = resolve })
+        }
+        const data = emptyDietaryNeeds()
+        if (uid === 'test-user') data.avoidFoods = [{ label: 'Rice' }]
+        if (uid === 'unsure') data.allergies.status = 'unknown'
+        return { data, meta: { uid } }
+    }
+    await withFoodReview(read, async ({ root, switchUser }) => {
+        assert.match(textOf(root), /Foods you avoid/)
+        assert.match(textOf(root), /allergy status is not recorded/)
+        delayNext = true
+        switchUser('delayed')
+        await settle()
+        assert.doesNotMatch(textOf(root), /Foods you avoid|recorded no known food allergies/)
+        switchUser('unsure')
+        await settle()
+        assert.match(textOf(root), /not sure whether you have food allergies/)
+        resolveLate({ data: { ...emptyDietaryNeeds(), avoidFoods: [{ label: 'Rice' }] }, meta: { uid: 'delayed' } })
+        await settle()
+        assert.doesNotMatch(textOf(root), /Foods you avoid|recorded no known food allergies/)
+        delayNext = true
+        switchUser('unsure')
+        await settle()
+        assert.doesNotMatch(textOf(root), /not sure whether you have food allergies/)
+        switchUser('unsure')
+        await settle()
+        resolveLate({ data: { ...emptyDietaryNeeds(), avoidFoods: [{ label: 'Rice' }] }, meta: { uid: 'unsure' } })
+        await settle()
+        assert.match(textOf(root), /not sure whether you have food allergies/)
+        assert.doesNotMatch(textOf(root), /Foods you avoid/)
+    })
 })
 
 test('Dietary Needs uses its own toggle and keeps personal browser and Demo stores out of Firestore', async () => {

@@ -2,7 +2,6 @@
  * Display formatting (D-035, D-036): rounding happens only here, never in calculations or storage.
  * Pure: no Vue.
  */
-import { nutritionRules } from '../config/nutritionRules.js'
 import { localToday } from './dates.js'
 
 // D-133 (DH-SPEC-002 §6): thousands separators for display only ("1,500"). The app is in
@@ -13,10 +12,11 @@ const upToOneDecimal = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 
 // round first (D-036), then group: 1499.96 → "1,500", 44.49 → "44.5", 48 → "48"
 const oneDecimal = (n) => upToOneDecimal.format(Number(n.toFixed(1)))
 
-export const formatKcal = (n) => whole.format(Math.round(n))
-export const formatGrams = (n) => oneDecimal(n)
+export const shownKcal = (n) => Math.round(n)
+export const shownGrams = (n) => Math.round(n * 10) / 10
+export const formatKcal = (n) => whole.format(shownKcal(n))
+export const formatGrams = (n) => upToOneDecimal.format(shownGrams(n))
 export const formatKg = (n) => oneDecimal(n)
-export const formatExchanges = (grams) => oneDecimal(grams / nutritionRules.protein.gramsPerExchange)
 
 /** Energy as shown to people: "1557–1669" or "1800", or null when there is no value. */
 export function energyText(energy) {

@@ -95,7 +95,7 @@ const OUTSIDE_TEXT = Object.freeze({
 const REVIEW_TEXT = Object.freeze({
     weightLoss: 'You mentioned recent unplanned weight loss.',
     appetiteReduced: 'You mentioned eating less than usual or a reduced appetite.',
-    swellingOrFluid: 'You mentioned swelling or fluid build-up, which can affect the weight used.',
+    swellingOrFluid: 'You mentioned swelling or fluid build-up.',
     frailtyTold: 'You mentioned being told about frailty, muscle loss or malnutrition.',
     recentIllness: 'You mentioned being recently unwell, in hospital, or having a flare-up.',
 })
@@ -123,7 +123,7 @@ const guidance = (nutrient, src) => src && {
     name: GUIDELINES[src.guidelineId]?.name ?? src.guidelineId,
 }
 
-const WEIGHT_BASIS = Object.freeze({ 'current-weight': 'Current weight' })
+export const WEIGHT_BASIS = Object.freeze({ 'current-weight': 'Current weight', 'bmi-22': 'BMI 22 reference weight' })
 
 /**
  * The display shape shared by live assessments and preview fixtures:

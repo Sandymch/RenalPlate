@@ -377,7 +377,7 @@ const restrictionText = (r) =>
 
         <p v-if="needs && !editing" class="info-bar needs-safety">
             <i class="pi pi-info-circle" aria-hidden="true"></i>
-            <span>RenalPlate does not automatically check foods against these entries. A missing warning does not mean a food is safe.</span>
+            <span>Food Review checks recorded allergies and foods to avoid against available food names and ingredients. A missing warning does not mean a food is safe.</span>
         </p>
 
         <button v-if="refreshPending && !loading" class="secondary" type="button" @click="load({ readOnly: true })">Refresh saved dietary needs</button>

@@ -1,16 +1,17 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import GlassCard from '../ui/GlassCard.vue'
 import ConfirmDialog from '../ui/ConfirmDialog.vue'
 import FoodItemsEditor from './FoodItemsEditor.vue'
+import PersonalReminders from './PersonalReminders.vue'
 import NutritionReview from './NutritionReview.vue'
 import PhotoStep from './PhotoStep.vue'
 import AnalysisStatus from './AnalysisStatus.vue'
 import RepeatHint from './RepeatHint.vue'
 import { recognizer, sampleScenario, SAMPLE_SCENARIOS, SAMPLE_SOURCE } from '../../services/recognition/index.js'
 import { draftFromSuggestion, findRepeatGroups, reviewState } from '../../utils/suggestions.js'
-import { reminderRules, allowSampleRules } from '../../services/reminders/index.js'
+import { loadReminderRules, allowSampleRules } from '../../services/reminders/index.js'
 import { PHOTOS_NOT_AVAILABLE } from '../../config/storageCopy.js'
 import { dietaryNeeds, dietaryNeedsApi, goals, goalApi, auth, foodRecords, foodRecordApi, ApiError } from '../../api/index.js'
 import { blankItem, draftFromItem, markBasis, validateDraftItems, draftSignature, toRecordItem, exploreDraftItem } from '../../utils/foodDraft.js'
@@ -104,6 +105,21 @@ const steps = computed(() => (!isEdit.value && props.method === 'photo'
     ? [{ key: 'photos', label: 'Photos' }, { key: 'items', label: 'Foods & portions' }, { key: 'review', label: 'Nutrition review' }]
     : [{ key: 'items', label: 'Foods & portions' }, { key: 'review', label: 'Nutrition review' }]))
 const step = computed(() => (steps.value.some((s) => s.key === route.query.step) ? route.query.step : steps.value[0].key))
+const reminderRules = ref([])
+const remindersUnavailable = ref(false)
+watch(step, async (current, _, onCleanup) => {
+    reminderRules.value = []
+    remindersUnavailable.value = false
+    if (current !== 'review') return
+    let active = true
+    onCleanup(() => { active = false })
+    try {
+        const rules = await loadReminderRules()
+        if (active) reminderRules.value = rules
+    } catch {
+        if (active) remindersUnavailable.value = true
+    }
+}, { immediate: true })
 const stepIndex = computed(() => steps.value.findIndex((s) => s.key === step.value))
 
 const title = computed(() => (isEdit.value ? 'Edit record' : props.method === 'photo' ? 'Food photo' : isExplore ? 'Add from Explore' : 'Manual log'))
@@ -134,34 +150,63 @@ function keepOriginalDate() {
     changingDate.value = false
 }
 
-// ---- context for the Nutrition Review: saved records of the dates involved, goal, dietary needs ----
-const context = ref({ loading: true, error: '', records: [], plan: null, dietaryNeeds: null, dietaryNeedsUnavailable: false })
+// Read only the active session's existing Dietary Needs. A slow or failed
+// lookup never holds up the meal. Discard late results even for same-UID sign-ins.
+const needs = ref(null)
+const needsUnavailable = ref(false)
+const sessionEpoch = ref(0)
+watch([step, sessionEpoch], async ([current], _, onCleanup) => {
+    needs.value = null
+    needsUnavailable.value = false
+    if (current === 'photos' || !foodCurrent()) return
+    let active = true
+    onCleanup(() => { active = false })
+    const uid = auth.account?.value?.uid
+    let session
+    try {
+        if (dietaryNeedsApi) {
+            if (!uid) {
+                needsUnavailable.value = true
+                return
+            }
+            session = auth.captureSession(uid)
+        }
+        const result = await dietaryNeeds.getDietaryNeeds(session ? { expectedUid: uid, session } : undefined)
+        if (!active || !foodCurrent() || (session && !session.isCurrent())) return
+        const data = result?.data
+        if (!Array.isArray(data?.allergies?.items) || !Array.isArray(data?.avoidFoods)
+            || (session && result.meta?.uid && result.meta.uid !== uid)) {
+            needsUnavailable.value = true
+            return
+        }
+        needs.value = data
+    } catch {
+        if (active && foodCurrent()) needsUnavailable.value = true
+    }
+}, { immediate: true, flush: 'sync' })
+
+// Saved records and goal for the Nutrition Review.
+const context = ref({ loading: true, error: '', records: [], plan: null })
 
 let contextRevision = 0
 async function loadContext() {
     const revision = ++contextRevision
     const uid = auth.account?.value?.uid
-    const session = dietaryNeedsApi && uid ? auth.captureSession(uid) : null
     const isCurrent = () => foodCurrent() && revision === contextRevision
-        && (!goalApi || auth.isCurrentAccount(uid)) && (!session || session.isCurrent())
+        && (!goalApi || auth.isCurrentAccount(uid))
     if (goalApi && !uid) return
     context.value = { ...context.value, loading: true, error: '' }
     try {
         const dates = [...new Set([entryDate.value, original.value?.date].filter(Boolean))]
-        const [lists, g, d] = await Promise.all([
+        const [lists, g] = await Promise.all([
             Promise.all(dates.map((date) => foodRecords.listFoodRecords({ date }))),
             goals.listGoalPlans(),
-            dietaryNeedsApi && !session
-                ? null
-                : dietaryNeeds.getDietaryNeeds(session ? { expectedUid: uid, session } : undefined).catch(() => null),
         ])
         if (!isCurrent()) return
         context.value = {
             loading: false, error: '',
             records: lists.flatMap((r) => r.data.items),
             plan: g.data.items.find((p) => p.id === g.data.activePlanId) ?? null,
-            dietaryNeeds: d?.data ?? null,
-            dietaryNeedsUnavailable: !d,
         }
     } catch (error) {
         if (!isCurrent()) return
@@ -171,10 +216,16 @@ async function loadContext() {
 }
 
 if (goalApi || dietaryNeedsApi) {
+    let initialized = false
     const stop = auth.subscribeToSession(() => {
+        if (!initialized) {
+            initialized = true
+            return
+        }
+        sessionEpoch.value++
         const hadContextRequest = contextRevision > 0
         contextRevision++
-        context.value = { ...context.value, plan: null, dietaryNeeds: null, dietaryNeedsUnavailable: Boolean(dietaryNeedsApi) }
+        context.value = { loading: true, error: '', records: [], plan: null }
         if (hadContextRequest && step.value === 'review') void loadContext()
     })
     onBeforeUnmount(stop)
@@ -724,6 +775,8 @@ onBeforeRouteLeave(guard)
 
                     <p v-if="livePhoto && tooManyFoods" class="field-error" role="alert">Review and remove extra suggestions before continuing. You can save up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
                     <p v-else-if="!livePhoto && foodRecordApi && items.length >= CLOUD_FOOD_ITEM_LIMIT" class="field-error" role="alert">Cloud records can hold up to {{ CLOUD_FOOD_ITEM_LIMIT }} foods.</p>
+                    <PersonalReminders v-if="needs" :items="items" :needs="needs" />
+                    <p v-else-if="needsUnavailable" class="info-bar" role="status">Unable to check your allergies and foods to avoid.</p>
                     <FoodItemsEditor v-model:items="items" :errors="errors" :checks="checks"
                         :max-items="hasItemLimit ? CLOUD_FOOD_ITEM_LIMIT : undefined" />
 
@@ -755,7 +808,8 @@ onBeforeRouteLeave(guard)
                         <button class="secondary" type="button" @click="loadContext">Try again</button>
                     </div>
                     <NutritionReview v-else :date="entryDate" :items="reviewItems" :records="context.records"
-                        :plan="context.plan" :dietary-needs="context.dietaryNeeds" :dietary-needs-unavailable="context.dietaryNeedsUnavailable" :reminder-rules="reminderRules" :allow-sample-rules="allowSampleRules"
+                        :plan="context.plan" :dietary-needs="needs" :dietary-needs-unavailable="needsUnavailable"
+                        :reminder-items="items" :reminder-rules="reminderRules" :reminders-unavailable="remindersUnavailable" :allow-sample-rules="allowSampleRules"
                         :editing-id="isEdit ? recordId : null" @review-foods="backToItems" />
 
                     <div v-if="saveError" ref="saveErrorEl" class="error-summary save-error" role="alert" tabindex="-1">

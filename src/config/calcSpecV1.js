@@ -19,13 +19,14 @@ const deepFreeze = (value) => {
 }
 
 // backend FORMULA_VERSION; sent back as `rulesVersion` when a calculated goal is confirmed
-export const FORMULA_VERSION = 'renalplate-reference-v1.2'
+export const FORMULA_VERSION = 'renalplate-reference-v1.3'
 
 export const calcSpecV1 = deepFreeze({
     version: FORMULA_VERSION,
 
-    // W is the current measured weight; BMI 22 × height² is not used
-    weightBasis: 'current-weight',
+    // Project convention for estimating reference weight from height.
+    referenceBmi: 22,
+    weightBasis: 'bmi-22',
 
     // KDOQI 2020, 3.1.1: W × 25 to W × 35 kcal/day, a range, never a midpoint (G1 to G5)
     energyKcalPerKg: { min: 25, max: 35 },

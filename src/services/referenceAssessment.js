@@ -166,21 +166,26 @@ export function assessReference(answers = {}, { today = null, spec = defaultSpec
 
     result.profileSnapshot = { ...answers }
 
-    // 6. weight and BMI, shown as information whatever the status
-    const W = answers.weightKg
-    if (typeof W === 'number') {
-        if (!blank(answers.weightMeasuredOn)) {
-            result.calculationWeight = { valueKg: W, basis: spec.weightBasis, measurementDate: answers.weightMeasuredOn }
-        }
-        if (typeof answers.heightCm === 'number') result.bmi = W / ((answers.heightCm / 100) ** 2)
-    }
-    if (status !== 'reference-available' || typeof W !== 'number') return result
+    if (typeof answers.heightCm !== 'number' || typeof answers.weightKg !== 'number') return result
 
-    // 7. energy for every eligible stage; 8. protein for G3a to G5 only
-    result.energyReference = { min: W * spec.energyKcalPerKg.min, max: W * spec.energyKcalPerKg.max, unit: 'kcal/day' }
+    // Validated heights have at most one decimal cm. Keep integer mm until
+    // the final division so decimal boundaries match the backend's Decimal.
+    const squareMm = Math.round(answers.heightCm * 10) ** 2
+    result.bmi = Math.round(answers.weightKg * 10) * 100000 / squareMm
+    const weightMicroKg = spec.referenceBmi * squareMm
+    if (!blank(answers.weightMeasuredOn)) {
+        result.calculationWeight = { valueKg: weightMicroKg / 1e6, basis: spec.weightBasis, measurementDate: null }
+    }
+    if (status !== 'reference-available') return result
+
+    result.energyReference = {
+        min: weightMicroKg * spec.energyKcalPerKg.min / 1e6,
+        max: weightMicroKg * spec.energyKcalPerKg.max / 1e6,
+        unit: 'kcal/day',
+    }
     let proteinSource = null
     if (spec.proteinStages.includes(answers.ckdStage)) {
-        result.proteinReference = { value: W * spec.proteinGPerKg, unit: 'g/day' }
+        result.proteinReference = { value: weightMicroKg * (spec.proteinGPerKg * 10) / 1e7, unit: 'g/day' }
         proteinSource = { ...spec.sources.protein }
     } else if (answers.ckdStage === 'G1' || answers.ckdStage === 'G2') {
         messages.push({

@@ -85,6 +85,9 @@ test('bundled article files are readable, and none is published before review', 
         assert.ok(a.sources.every((s) => s.verified === false), `${a.fileId}: sources are verified by a person, not by the draft`)
     }
     assert.deepEqual(visibleArticles(all), [], 'nothing is visible without preview')
+    const starFruit = all.find((article) => article.id === 'star-fruit-and-kidney-disease')
+    assert.deepEqual(starFruit.relatedReminderIds, ['ckd-star-fruit'])
+    assert.equal(articleForReminder(all, { id: 'ckd-star-fruit', learnArticleId: starFruit.id }), null)
 })
 
 // the six-topic article pack (D-158): three articles per topic, in the pack's order

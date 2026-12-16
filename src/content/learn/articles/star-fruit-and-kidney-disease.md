@@ -21,8 +21,8 @@ review:
     date: null
     designation: null
     disclose: false
-# proposed: link the star fruit reminder once its rule id exists
-relatedReminderIds: []
+relatedReminderIds:
+  - ckd-star-fruit
 ---
 ## Quick answer
 

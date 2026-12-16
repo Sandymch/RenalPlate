@@ -79,6 +79,29 @@ class UploadTests(unittest.TestCase):
             self.assertIn("error", response.json())
         self.assertEqual(self.proxy.recognize.call_count, 3)
 
+    def test_accepts_generic_photo_type_only_for_supported_image_bytes(self):
+        self.authorize()
+        photo = image_bytes("JPEG")
+        for mime in ("application/octet-stream", "image/jpg"):
+            self.assertEqual(self.upload(photo, mime).status_code, 200)
+            self.proxy.recognize.assert_awaited_with(photo, "image/jpeg")
+        self.assertEqual(self.upload(image_bytes("GIF"), "application/octet-stream").status_code, 415)
+
+    def test_decodes_heif_and_forwards_jpeg(self):
+        from pillow_heif import from_pillow
+
+        self.authorize()
+        with Image.new("RGB", (32, 24), "red") as image, BytesIO() as encoded:
+            from_pillow(image).save(encoded)
+            photo = encoded.getvalue()
+        for mime in ("image/heif", "image/heic", "application/octet-stream"):
+            response = self.upload(photo, mime, "meal.heif")
+            self.assertEqual(response.status_code, 200, response.text)
+            jpeg, forwarded_mime = self.proxy.recognize.await_args.args
+            self.assertEqual(forwarded_mime, "image/jpeg")
+            with Image.open(BytesIO(jpeg)) as converted:
+                self.assertEqual((converted.format, converted.size), ("JPEG", (32, 24)))
+
     def test_length_header_and_actual_stream_are_bounded(self):
         self.authorize()
         self.assertEqual(self.upload(b"x" * (MAX_PHOTO + 1)).status_code, 413)

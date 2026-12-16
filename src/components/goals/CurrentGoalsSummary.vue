@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { GOAL_SOURCE_TITLES, nutrientStatusText } from '../../utils/goalDisplay.js'
-import { energyText, proteinText, formatExchanges, formatDate, formatDateTime } from '../../utils/format.js'
+import { energyText, proteinText, formatDate, formatDateTime } from '../../utils/format.js'
 
 const props = defineProps({
     plan: { type: Object, default: null }, // GoalPlan v2 or null
@@ -14,8 +14,6 @@ const proteinNotSetByTool = computed(() => props.plan?.sourceType === 'calculate
 
 const energy = computed(() => energyText(props.plan?.energy))
 const protein = computed(() => proteinText(props.plan?.protein))
-const proteinExchanges = computed(() =>
-    props.plan?.protein?.kind === 'value' ? formatExchanges(props.plan.protein.value) : null)
 
 const note = computed(() => {
     const plan = props.plan
@@ -66,7 +64,6 @@ const note = computed(() => {
                     <template v-else>Not set</template>
                 </dd>
                 <dd v-if="proteinNotSetByTool" class="metric__hint">{{ G12_PROTEIN_NOTE }}</dd>
-                <dd v-if="proteinExchanges" class="metric__hint">About {{ proteinExchanges }} exchanges (7 g each)</dd>
                 <dd class="metric__source">
                     <span v-if="plan">{{ nutrientStatusText(plan, 'protein') }}</span>
                     <span v-else><span aria-hidden="true">–</span><span class="sr-only">No source</span></span>

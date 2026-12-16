@@ -38,13 +38,13 @@ test('T2 to T5 energy ranges match workbook E7:F11', () => {
     }
 })
 
-test('T6, T7 protein grams and exchanges match workbook', () => {
+test('T6, T7 protein grams match workbook', () => {
     const p08 = proteinFromFactor(IBW, 0.8)
     close(p08.grams, 44.49456, '0.8 grams')
-    close(p08.exchanges, 6.356365714, '0.8 exchanges')
+    assert.equal('exchanges' in p08, false)
     const p06 = proteinFromFactor(IBW, 0.6)
     close(p06.grams, 33.37092, '0.6 grams')
-    close(p06.exchanges, 4.767274286, '0.6 exchanges')
+    assert.equal('exchanges' in p06, false)
 })
 
 test('age band boundary: 64 under, 65 and 66 older (D-031)', () => {

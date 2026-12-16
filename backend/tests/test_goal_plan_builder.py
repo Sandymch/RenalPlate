@@ -37,16 +37,16 @@ class GoalPlanBuilderTests(unittest.TestCase):
         self.assertEqual(plan["sourceType"], "calculated")
         self.assertEqual(
             plan["energy"],
-            {"kind": "range", "min": 1500.0, "max": 2100.0},
+            {"kind": "range", "min": 1408.0, "max": 1971.2},
         )
         self.assertEqual(
             plan["protein"],
-            {"kind": "value", "value": 48.0},
+            {"kind": "value", "value": 45.056},
         )
         self.assertEqual(plan["computedBy"], "server")
         self.assertEqual(
             plan["calculation"]["formulaVersion"],
-            "renalplate-reference-v1.2",
+            "renalplate-reference-v1.3",
         )
 
     def test_g1_and_g2_keep_protein_target_unset(self):
@@ -103,7 +103,7 @@ class GoalPlanBuilderTests(unittest.TestCase):
         )
         self.assertEqual(
             plan["protein"],
-            {"kind": "value", "value": 48.0},
+            {"kind": "value", "value": 45.056},
         )
 
     def test_care_team_plan_preserves_missing_energy(self):

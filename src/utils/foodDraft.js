@@ -70,6 +70,8 @@ export function exploreDraftItem(source) {
         explore: {
             id: source.id, version: source.version ?? null, type: source.type, title: source.title,
             servingDescription: source.servingDescription, energyKcal: source.energyKcal, proteinG: source.proteinG,
+            ingredients: (source.ingredients ?? []).map((ingredient) => ingredient.name),
+            allergens: source.allergens ?? [],
             sample: source.status === 'sample', changes: null, valuesEdited: false,
         },
     }
