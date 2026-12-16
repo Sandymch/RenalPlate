@@ -5,9 +5,9 @@ title: Is one serving the same as what I ate?
 summary: A reference serving is a standard amount used for comparison.
 topic: food-portions-exchanges
 order: 2
-status: pending-review
-preview: true
-updated: 2026-12-13
+status: published
+preview: false
+updated: 2026-12-16
 sketch:
   - tofu
   - scale
@@ -20,7 +20,7 @@ sources:
     url: https://www.hpa.gov.tw/Pages/ashx/GetFile.ashx?lang=c&sid=15d1defce77a46f58ffbe78fe2f635ea&type=1
     section: Appendix 2-2
     published: null
-    verified: false
+    verified: true
   - organisation: Taiwan Health Promotion Administration
     title: Healthy Eating Standards (健康飲食標準)
     language: zh-Hant
@@ -28,20 +28,20 @@ sources:
     url: https://www.hpa.gov.tw/Pages/Detail.aspx?nodeid=543&pid=8382&sid=8365
     section: food group 2
     published: null
-    verified: false
+    verified: true
   - organisation: RenalPlate project team
     title: PC-EDU-001 · RenalPlate — Product Vision, Target Users & UX Context
     internal: true
     section: Food Log
     published: null
-    verified: false
+    verified: true
 review:
   editorial:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
   clinical:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
     designation: null
     disclose: false
 relatedReminderIds: []

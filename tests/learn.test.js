@@ -75,7 +75,8 @@ test('reminders link only to published articles (§5.8)', () => {
 const bundled = () => readdirSync(ARTICLES).filter((f) => f.endsWith('.md')).map((f) => readArticle(readFileSync(new URL(f, ARTICLES), 'utf8'), f.replace(/\.md$/, '')))
 
 const released = [
-    'what-ckd-means', 'ckd-diet-differs', 'why-protein-matters', 'noticing-a-lunchbox', 'does-advice-apply',
+    'what-ckd-means', 'ckd-diet-differs', 'why-protein-matters', 'serving-vs-portion',
+    'noticing-a-lunchbox', 'recorded-totals', 'does-advice-apply',
 ]
 
 test('only the reviewed articles are visible in the release', () => {

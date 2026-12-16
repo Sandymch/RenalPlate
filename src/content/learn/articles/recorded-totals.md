@@ -5,9 +5,9 @@ title: What do my recorded totals tell me?
 summary: A daily total adds up the values available for the foods you recorded.
 topic: records-and-goals
 order: 1
-status: pending-review
-preview: true
-updated: 2026-12-13
+status: published
+preview: false
+updated: 2026-12-16
 sketch:
   - note
   - bars
@@ -18,14 +18,14 @@ sources:
     title: PC-EDU-001 · RenalPlate — Product Vision, Target Users & UX Context
     internal: true
     published: null
-    verified: false
+    verified: true
 review:
   editorial:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
   clinical:
-    status: pending
-    date: null
+    status: done
+    date: 2026-12-16
     designation: null
     disclose: false
 relatedReminderIds: []
