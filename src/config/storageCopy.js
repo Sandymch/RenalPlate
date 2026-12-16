@@ -14,7 +14,7 @@
  */
 
 // health answers still kept only in this browser (prototype/healthContext.js), until the profile contract
-const LOCAL_ONLY = 'Some health details (weight measurement date, kidney transplant, recent health changes, diabetes, and pregnancy or breastfeeding) are still kept only in this browser. Foods you save in Explore are kept only in this browser too.'
+const LOCAL_ONLY = 'Some health details (weight measurement date, kidney transplant, recent health changes, diabetes, and pregnancy or breastfeeding) are still kept only in this browser.'
 
 const storageCopyByMode = {
     browser: {
@@ -37,13 +37,13 @@ const storageCopyByMode = {
     'cloud-profile': {
         beforeYouBegin: [
             'Health Details are saved in the cloud with your signed-in account.',
-            'Food records, dietary needs, nutrition goals and foods saved in Explore are kept in this browser.',
+            'Food records, dietary needs and nutrition goals are kept in this browser.',
         ],
         acknowledgement: 'I understand where my information is stored and that nutrition references are not medical prescriptions.',
         summary: 'Health Details are saved with your signed-in account. Data that still uses the prototype, including food records and nutrition goals, stays in this browser.',
         facts: [
             { icon: 'pi-cloud', title: 'Health Details in the cloud', text: 'The answers you save in Health Details are associated with your signed-in account.' },
-            { icon: 'pi-desktop', title: 'Other data in this browser', text: 'Food records, dietary needs, nutrition goals and foods saved in Explore remain in this browser. Someone else using this browser profile may be able to see them.' },
+            { icon: 'pi-desktop', title: 'Other data in this browser', text: 'Food records, dietary needs and nutrition goals remain in this browser. Someone else using this browser profile may be able to see them.' },
         ],
         photos: 'Small previews are kept in this browser so you can see them in your Food Log. The full photos are not saved.',
         deleteLabel: 'Clear local data',
@@ -102,23 +102,35 @@ export const STORAGE_COPY = Object.freeze({
         ...storageCopyByMode['cloud-profile'],
         beforeYouBegin: [
             'Health Details are saved in the cloud with your signed-in account.',
-            'Other features use connected services where available. Foods saved in Explore stay in this browser.',
+            'Other features use connected services where available.',
         ],
         summary: 'Health Details are saved with your signed-in account. Other features use connected services where available.',
         facts: [
             storageCopyByMode['cloud-profile'].facts[0],
-            { icon: 'pi-desktop', title: 'Explore saves in this browser', text: 'Foods you save in Explore stay in this browser.' },
         ],
         photos: storageCopyByMode['cloud-pending'].photos,
     },
 })
 
+// Explore has an independent storage setting, including in mixed API modes.
+export function withExploreStorage(copy, cloud) {
+    const text = cloud
+        ? 'Foods you save in Explore are stored with your account and available across devices.'
+        : 'Foods you save in Explore are stored only in this browser.'
+    const fact = { icon: cloud ? 'pi-cloud' : 'pi-desktop', title: 'Saved foods in Explore', text }
+    return {
+        ...copy,
+        ...(copy.beforeYouBegin && { beforeYouBegin: [...copy.beforeYouBegin, text] }),
+        facts: [...copy.facts, fact],
+    }
+}
+
 /** The mode whose words apply now. */
-export function storageMode({ inDemo, dataInBrowser, cloudVerified, cloudProfile }) {
+export function storageMode({ inDemo, dataInBrowser, cloudVerified, cloudProfile, cloudExplore }) {
     if (inDemo) return 'demo'
     if (cloudProfile && dataInBrowser) return 'cloud-profile'
     if (cloudProfile) return 'cloud-profile-http'
-    if (dataInBrowser) return 'browser'
+    if (dataInBrowser && !cloudExplore) return 'browser'
     return cloudVerified ? 'cloud' : 'cloud-pending'
 }
 

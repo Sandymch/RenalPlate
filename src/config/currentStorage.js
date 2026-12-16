@@ -1,18 +1,19 @@
 /** The storage words for the mode this build and tab are in (see storageCopy.js). */
-import { dataMode, dataInBrowser, profileApi, goalApi, foodRecordApi, dietaryNeedsApi } from '../api/index.js'
-import { STORAGE_COPY, storageMode } from './storageCopy.js'
+import { dataMode, dataInBrowser, profileApi, goalApi, foodRecordApi, dietaryNeedsApi, exploreSavedApi } from '../api/index.js'
+import { STORAGE_COPY, storageMode, withExploreStorage } from './storageCopy.js'
 
 export const currentStorageMode = storageMode({
     inDemo: dataMode === 'demo',
     dataInBrowser,
     cloudProfile: Boolean(profileApi),
+    cloudExplore: Boolean(exploreSavedApi),
     cloudVerified: import.meta.env.VITE_CLOUD_STORAGE_VERIFIED === 'true',
 })
 const baseCopy = STORAGE_COPY[currentStorageMode]
 const goalCloud = 'Health Details, goal sources, and confirmed goal history are saved with your signed-in account.'
 const otherStorage = dataInBrowser
-    ? 'Food records, dietary needs, and foods saved in Explore stay in this browser.'
-    : 'Food records and dietary needs use their existing services where available. Explore saves stay in this browser.'
+    ? 'Food records and dietary needs stay in this browser.'
+    : 'Food records and dietary needs use their existing services where available.'
 const goalsCopy = goalApi ? {
     ...baseCopy,
     beforeYouBegin: [goalCloud, otherStorage],
@@ -30,8 +31,8 @@ const cloudDetails = goalApi
     ? 'Health Details, goal sources, and confirmed goal history are also saved with your account.'
     : profileApi ? 'Health Details are also saved with your account.' : ''
 const remainingData = dataInBrowser
-    ? `Dietary needs, saved Explore foods${goalApi ? '' : ', and prototype nutrition goals'} stay in this browser.`
-    : 'Other features use their existing storage. Saved Explore foods remain in this browser.'
+    ? `Dietary needs${goalApi ? '' : ' and prototype nutrition goals'} stay in this browser.`
+    : 'Other features use their existing storage.'
 const deletion = 'Clearing browser data leaves your cloud food records and online account in place.'
 const existingCopy = foodRecordApi ? {
     ...goalsCopy,
@@ -60,16 +61,17 @@ const browserStorage = [
     dataInBrowser && !profileApi ? 'health details' : null,
     dataInBrowser && !goalApi ? 'prototype nutrition goals and goal history' : null,
     !foodRecordApi ? 'food records' : null,
-    'foods saved in Explore',
 ].filter(Boolean)
 const accountInfo = [
     dietaryCloud,
     signedInStorage.length ? `Also saved with your account: ${signedInStorage.join(', ')}.` : '',
 ].filter(Boolean).join(' ')
-const browserInfo = `Saved in this browser: ${browserStorage.join(', ')}. ${localDietary}`
+const browserInfo = browserStorage.length
+    ? `Saved in this browser: ${browserStorage.join(', ')}. ${localDietary}`
+    : localDietary
 const deletionScope = 'Your cloud dietary needs, any other cloud records, and your online account remain.'
 
-export const storageCopy = dietaryNeedsApi ? {
+const configuredCopy = dietaryNeedsApi ? {
     ...existingCopy,
     beforeYouBegin: [accountInfo, browserInfo],
     acknowledgement: 'I understand where my information is stored and that nutrition references are not medical prescriptions.',
@@ -79,3 +81,5 @@ export const storageCopy = dietaryNeedsApi ? {
     deleteText: `This clears applicable RenalPlate data in this browser. ${deletionScope}`,
     deleteScope: deletionScope,
 } : existingCopy
+
+export const storageCopy = withExploreStorage(configuredCopy, Boolean(exploreSavedApi))

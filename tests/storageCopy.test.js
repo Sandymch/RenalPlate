@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STORAGE_COPY, storageMode, PHOTOS_NOT_AVAILABLE } from '../src/config/storageCopy.js'
+import { STORAGE_COPY, storageMode, withExploreStorage, PHOTOS_NOT_AVAILABLE } from '../src/config/storageCopy.js'
 
 const all = (mode) => JSON.stringify(STORAGE_COPY[mode]).toLowerCase()
 const BANNED = ['secure', 'encrypted', 'fully synced', 'all your data is synced', 'hipaa', 'compliant', 'delete your account',
@@ -14,6 +14,8 @@ test('mode: demo, browser, cloud only when verified', () => {
 })
 
 test('approved wording (DH-SPEC-001 §12) and no overclaims in any mode', () => {
+    assert.equal(storageMode({ dataInBrowser: true, cloudExplore: true }), 'cloud-pending')
+    assert.equal(storageMode({ inDemo: true, cloudExplore: true }), 'demo')
     assert.equal(STORAGE_COPY.browser.summary, 'Your information is stored in this browser. It is not synchronised to an online account.')
     assert.equal(STORAGE_COPY.browser.deleteLabel, 'Delete my local data')
     assert.equal(STORAGE_COPY.cloud.deleteLabel, 'Clear local data')
@@ -31,9 +33,19 @@ test('approved wording (DH-SPEC-001 §12) and no overclaims in any mode', () => 
     assert.ok(!/demo/i.test(PHOTOS_NOT_AVAILABLE))
 })
 
-test('cloud modes say saved Explore foods stay in this browser (D-135)', () => {
-    for (const mode of ['cloud', 'cloud-pending']) {
-        assert.ok(STORAGE_COPY[mode].facts.some((f) => /Foods you save in Explore are kept only in this browser too\./.test(f.text)), mode)
+test('Welcome and Account describe the active Explore store independently of other cloud features', () => {
+    for (const [mode, base] of Object.entries(STORAGE_COPY)) {
+        for (const cloud of mode === 'demo' ? [false] : [false, true]) {
+            const copy = withExploreStorage(base, cloud)
+            const expected = cloud
+                ? 'Foods you save in Explore are stored with your account and available across devices.'
+                : 'Foods you save in Explore are stored only in this browser.'
+            const lines = copy.facts.map((fact) => fact.text)
+            assert.deepEqual(lines.filter((line) => line.includes('Explore')), [expected])
+            if (mode !== 'demo') {
+                assert.deepEqual(copy.beforeYouBegin.filter((line) => line.includes('Explore')), [expected])
+            }
+        }
     }
 })
 
