@@ -94,8 +94,10 @@ saved documents. Older clients show the browser's previous local list.
 ### Publish the frontend to Firebase Hosting
 
 Use a Firebase CLI account that can deploy Hosting in `renalplate-ff553`.
-The release reads only the six Firebase Web settings from `.env.local` or
-the build environment, and disables Learning preview and Firebase emulators.
+Firebase Hosting is the primary production site. Both production build commands
+validate the public settings in `.env.production`. Platform variables and
+`.env.local` cannot override them. Never put private credentials in this file.
+Development still uses local settings.
 Build from the reviewed source commit, then deploy:
 
 ```powershell
@@ -111,12 +113,11 @@ authorized by Firebase Authentication before testing live recognition.
 
 ### Publish the frontend to Deployxa
 
-Configure the Deployxa Free project to track `deploy/frontend` in this
-repository and use the Dockerfile generated on that branch. It builds the
-Vue/Vite `dist` and serves it with an SPA fallback. Set the six Firebase web
-configuration variables from `.env.example` in the project settings so the
-container receives them at startup. The default HTTP port is 3000.
-The release build disables Learning preview and Firebase emulators.
+The secondary Vue site tracks `main` with `npm run build` and output directory
+`dist`. Verify the source commit in Deployxa and test sign-in after deployment.
+
+For the optional Docker snapshot on `deploy/frontend`, the build includes
+`.env.production` and serves compiled assets on port 3000 by default.
 
 Commit frontend changes on your development branch, then run:
 

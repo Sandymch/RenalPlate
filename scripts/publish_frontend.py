@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 BRANCH = "refs/heads/deploy/frontend"
 FRONTEND_PATHS = (
-    "src", "public", "vite-plugins", "index.html", "vite.config.js",
+    ".env.production", "src", "public", "vite-plugins", "index.html", "vite.config.js",
     "package.json", "package-lock.json", "backend/data/tfda_first_batch.json",
     "scripts/build_frontend_release.mjs",
 )
@@ -35,12 +35,12 @@ def frontend_entries(commit):
         info, path = entry.split(b"\t", 1)
         mode, kind, blob = info.split()
         parts = PurePosixPath(os.fsdecode(path)).parts
-        if kind != b"blob" or mode not in (b"100644", b"100755") or any(
+        if kind != b"blob" or mode not in (b"100644", b"100755") or (path != b".env.production" and any(
             SENSITIVE_PATH.fullmatch(part) for part in parts
-        ):
+        )):
             raise ValueError(f"Unexpected release input: {os.fsdecode(path)}")
         entries[path] = (mode, blob)
-    for path in ("package.json", "package-lock.json", "src/main.js", "vite.config.js",
+    for path in (".env.production", "package.json", "package-lock.json", "src/main.js", "vite.config.js",
                  "backend/data/tfda_first_batch.json"):
         if os.fsencode(path) not in entries:
             raise ValueError(f"Missing committed frontend input: {path}")
@@ -57,7 +57,7 @@ def release_tree(entries, source, build_script):
     package["scripts"]["build"] = "node scripts/build_frontend_release.mjs"
     stage_generated_file(entries, "package.json", (json.dumps(package, indent=2) + "\n").encode())
     stage_generated_file(entries, "scripts/build_frontend_release.mjs", build_script)
-    for name in ("Dockerfile", "nginx.conf", "configure-firebase.sh"):
+    for name in ("Dockerfile", "nginx.conf"):
         template = f"scripts/frontend_release/{name}"
         target = name if name == "Dockerfile" else template
         stage_generated_file(entries, target, git("show", f"{source}:{template}"))
