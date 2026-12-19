@@ -24,7 +24,7 @@ const required = {
 }
 
 // Require literal assignments so platform variables cannot expand into the bundle.
-export function productionSettings(source = readFileSync(new URL('../.env.production', import.meta.url), 'utf8')) {
+export function parseSettings(source) {
   const settings = {}
   for (const line of source.split(/\r?\n/)) {
     if (!line.trim() || line.startsWith('#')) continue
@@ -41,6 +41,24 @@ export function productionSettings(source = readFileSync(new URL('../.env.produc
   }
   if (Number(settings.VITE_RECOGNITION_TIMEOUT_MS) > 1800000) {
     throw new Error('Invalid production setting: VITE_RECOGNITION_TIMEOUT_MS')
+  }
+  return settings
+}
+
+// Some static builders omit all .env files before copying the build context.
+export function productionSettings(read = readFileSync) {
+  const mirror = parseSettings(read(new URL('./public-production.txt', import.meta.url), 'utf8'))
+  let source
+  try {
+    source = read(new URL('../.env.production', import.meta.url), 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    console.warn('Missing .env.production in build context, using validated public-production.txt')
+    return mirror
+  }
+  const settings = parseSettings(source)
+  for (const key of Object.keys(settings)) {
+    if (settings[key] !== mirror[key]) throw new Error(`Public production files disagree: ${key}`)
   }
   return settings
 }

@@ -97,7 +97,9 @@ Use a Firebase CLI account that can deploy Hosting in `renalplate-ff553`.
 Firebase Hosting is the primary production site. Both production build commands
 validate the public settings in `.env.production`. Platform variables and
 `.env.local` cannot override them. Never put private credentials in this file.
-Development still uses local settings.
+Development still uses local settings. Keep `vite-plugins/public-production.txt`
+in sync with `.env.production`. Deployxa may omit dotfiles, so the build validates
+this public copy too and rejects any mismatch when both files are present.
 Build from the reviewed source commit, then deploy:
 
 ```powershell
