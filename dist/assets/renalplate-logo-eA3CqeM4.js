@@ -1,0 +1,1 @@
+var e=`/assets/renalplate-logo-CYBQghGq.png`;export{e as t};

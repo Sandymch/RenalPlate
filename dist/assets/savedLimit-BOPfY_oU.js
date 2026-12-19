@@ -1,0 +1,1 @@
+var e=`You can save up to 5 items. Remove one to save another.`;function t(t){if(t>=5)throw Error(e)}export{t as n,e as t};
