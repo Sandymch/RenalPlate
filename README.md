@@ -98,3 +98,9 @@ Without local settings, the development server uses browser storage and sample r
 We want to expand the food catalogue and portion references, improve recognition of mixed meals and reduce the wait for a cold model instance. We also plan to test the app with people living with CKD and seek feedback from renal dietitians.
 
 Longer-term ideas include an appointment calendar, a diary for care-team questions, meal comparisons and a way to review food logs alongside lab results during appointments.
+
+## License
+
+**All rights reserved.** The source code is provided for viewing and evaluation. See [LICENSE](LICENSE) for the terms covering original project materials. Third-party materials remain subject to their respective licenses and terms.
+
+See [Third-party notices](THIRD_PARTY_NOTICES.md) for the Qwen3-VL-4B-Instruct model source, Apache License 2.0 and how RenalPlate uses the model.

@@ -278,6 +278,7 @@ const storageSummary = inDemo ? storageCopy.explanation : storageCopy.summary
                     <h3 class="about__title">About RenalPlate</h3>
                     <p>RenalPlate helps people living with chronic kidney disease track everyday food intake, understand their recorded protein and energy, and prepare for more informed conversations with their care team.</p>
                     <p class="muted">RenalPlate supports nutrition awareness and is not a replacement for personalised medical advice.</p>
+                    <p>RenalPlate uses <a href="https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct" target="_blank" rel="noopener noreferrer">Qwen3-VL-4B-Instruct</a> by Qwen for meal photo recognition under the <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">Apache License 2.0</a>.</p>
                 </div>
             </GlassCard>
 
