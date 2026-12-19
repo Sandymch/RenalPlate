@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:release": "node scripts/build_frontend_release.mjs --firebase-hosting",
     "preview": "vite preview",
     "test": "node --test",
     "lint": "run-s \"lint:*\"",
